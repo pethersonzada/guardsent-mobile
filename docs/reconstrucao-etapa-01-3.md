@@ -27,3 +27,17 @@ Workflow `.github/workflows/android-ci.yml`: valida wrapper; instala JDK/SDK; ex
 ## Limitações
 
 A validação física no Samsung Galaxy A15 depende da instalação manual do APK no aparelho. Os resultados do workflow, logs e checksums devem ser conferidos na execução correspondente.
+
+## Validação experimental do CI
+
+- Execução inicial `50691415265`: falha no setup-android v3 por busca do pacote obsoleto `tools`.
+- Execução `50691512967`: `sdkmanager` não estava no PATH do runner; foi localizado explicitamente dentro do Android SDK.
+- Execução `50691564865`: BOM Compose 2026.09.00 resolveu Compose 1.12.1, que exige API 37 e AGP 9.1; incompatível com a fundação API 36/AGP 8.13.2.
+- Execução `50691757186`, tentativa 1: Maven Central respondeu HTTP 429 ao resolver Kotlin/Coroutines; tentativa 2 aprovada em build debug, release, teste unitário e Lint.
+- O BOM foi fixado em 2025.10.01, Activity Compose em 1.11.0. Kotlin 2.3.20, Gradle 8.13, AGP 8.13.2, Core KTX 1.17.0, SDK 36 foram mantidos.
+- Lint inicial aprovado com 0 erros e 7 avisos. Corrigidos posteriormente ícone ausente e regra explícita de extração, para desautorizar backup/transferência. Avisos de versões fixadas são deliberados.
+- `app-debug.apk` na execução aprovada tinha 28.010.072 bytes, package `com.guardsent.app`, versionCode `1`, versionName `0.1.0`, minSdk 34, targetSdk 36.
+- SHA-256 do APK dessa tentativa: `74216a51d7b14b13453bbb1b0a4f7cb356c4c4a60186fa2b120f0754109393f1`; certificado Debug Android, assinatura v2 verificada.
+- Manifesto mesclado continha apenas permissão interna `com.guardsent.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` com proteção `signature`. Nenhum serviço declarado.
+- Os testes instrumentados não foram executados: runner sem emulador configurado.
+- As mudanças finais em backup/ícone requerem nova execução do CI; resultados anteriores não certificam a revisão subsequente.
