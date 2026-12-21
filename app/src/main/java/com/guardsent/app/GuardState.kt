@@ -45,15 +45,15 @@ object GuardState {
 
 /** Deterministic event-driven lock state; no screen content is ever consumed. */
 class GuardMachine(private val ownPackage: String) {
-    private var protected = emptySet<String>()
+    private var protectedPackages = emptySet<String>()
     private var foreground: String? = null
     private var released: String? = null
     private var blocked: String? = null
 
     @Synchronized fun updateProtected(packages: Set<String>) {
-        protected = packages - ownPackage
-        if (blocked !in protected) blocked = null
-        if (released !in protected) released = null
+        protectedPackages = packages - ownPackage
+        if (blocked !in protectedPackages) blocked = null
+        if (released !in protectedPackages) released = null
     }
 
     @Synchronized fun onForeground(pkg: String?): Decision {
@@ -61,7 +61,7 @@ class GuardMachine(private val ownPackage: String) {
         if (pkg == foreground) return Decision.IGNORE
         foreground = pkg
         if (released != null && released != pkg) released = null
-        if (pkg !in protected) {
+        if (pkg !in protectedPackages) {
             blocked = null
             return Decision.HIDE
         }
