@@ -49,7 +49,8 @@ Depois de configurar e verificar os Secrets e fazer merge autorizado para `main`
 
 - `android.permission.INTERNET`: necessário para a API pública do GitHub e assets do atualizador; não é usado pelo serviço de bloqueio.
 - `android.permission.REQUEST_INSTALL_PACKAGES`: necessário para iniciar o instalador Android para um APK baixado pelo próprio app. O usuário ainda confirma a instalação e pode controlar “Permitir desta origem”.
-- A biblioteca WorkManager pode acrescentar permissões de infraestrutura (por exemplo, rede, wake lock e boot) ao manifesto mesclado. O CI existente salva o manifesto mesclado como relatório; confirme esse artefato na execução do PR/publicação. Não foram adicionadas permissões para overlay, uso de apps ou acesso a conteúdo.
+- O manifesto mesclado no CI inclui `WAKE_LOCK` (execução do trabalho agendado), `ACCESS_NETWORK_STATE` (restrição `CONNECTED`), `RECEIVE_BOOT_COMPLETED` (restauração do agendamento após reinício) e `FOREGROUND_SERVICE` (permissão declarada pela infraestrutura WorkManager para workers em foreground; este atualizador não inicia um worker foreground). `com.guardsent.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` é interna do AndroidX Startup/WorkManager e não é uma permissão concedida ao usuário.
+- `BIND_ACCESSIBILITY_SERVICE` continua sendo apenas a proteção de binding do serviço da etapa 02, não um `uses-permission` solicitado ao usuário. `queries` e FileProvider não são permissões. Não foram adicionadas permissões para overlay, uso de apps ou acesso a conteúdo.
 - FileProvider é privado/exportado como `false` e concede URI apenas ao instalador. O acesso de rede não é necessário para bloquear apps; desligar a rede não altera a etapa 02.
 
 ## Riscos e limites
