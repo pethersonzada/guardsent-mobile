@@ -1,11 +1,14 @@
 package com.guardsent.app
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,11 +19,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -28,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,18 +42,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import android.content.Context
+import com.guardsent.app.updates.UpdateController
+import com.guardsent.app.updates.UpdateScreenState
+import java.util.Date
 
 class MainActivity : ComponentActivity() {
     private val active = mutableStateOf(false)
+    private lateinit var updateController: UpdateController
+
     override fun onResume() {
         super.onResume()
         active.value = isAccessibilityEnabled(this)
+        if (::updateController.isInitialized) updateController.onResume()
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         active.value = isAccessibilityEnabled(this)
-        setContent { GuardsentApp(active.value) }
+        updateController = UpdateController(this)
+        setContent { GuardsentApp(active.value, updateController) }
+        updateController.onAppOpened()
+    }
+
+    override fun onDestroy() {
+        updateController.close()
+        super.onDestroy()
     }
 }
 
@@ -78,16 +96,30 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GuardsentApp(enabled: Boolean) {
+internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val context = LocalContext.current
+    val updateState by updates.state.collectAsState()
     val selected by GuardState.selected.collectAsState()
     val connected by GuardState.connected.collectAsState()
     val apps = remember { queryLaunchableApps(context) }
     var info by remember { mutableStateOf(false) }
+    var showUpdates by remember { mutableStateOf(false) }
     MaterialTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Scaffold(topBar = { TopAppBar(title = { Text("Guardsent") }) }) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
+                if (showUpdates) {
+                    UpdateSettingsScreen(
+                        state = updateState,
+                        onBack = { showUpdates = false },
+                        onCheck = updates::checkForUpdates,
+                        onAutomaticChecksChanged = updates::setAutomaticChecks,
+                        onIntervalChanged = updates::setIntervalDays,
+                        onDownload = updates::startDownload,
+                        onCancelDownload = updates::cancelDownload,
+                        onInstall = { updates.install(context as Activity) },
+                        modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
+                    )
+                } else Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
                     if (info) {
                         Text("Privacidade e testes", style = MaterialTheme.typography.headlineMedium)
                         Spacer(Modifier.height(12.dp))
@@ -126,6 +158,10 @@ fun GuardsentApp(enabled: Boolean) {
                                 HorizontalDivider()
                             }
                         }
+                        Button(onClick = { showUpdates = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Atualizações")
+                        }
+                        Spacer(Modifier.height(8.dp))
                         Button(onClick = { info = true }, modifier = Modifier.fillMaxWidth()) { Text("Informações e limitações") }
                     }
                 }
@@ -133,3 +169,102 @@ fun GuardsentApp(enabled: Boolean) {
         }
     }
 }
+
+@Composable
+private fun UpdateSettingsScreen(
+    state: UpdateScreenState,
+    onBack: () -> Unit,
+    onCheck: () -> Unit,
+    onAutomaticChecksChanged: (Boolean) -> Unit,
+    onIntervalChanged: (Int) -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Atualizações", style = MaterialTheme.typography.headlineMedium)
+        Text("Versão instalada: ${state.installedVersionName} (${state.installedVersionCode})")
+        Text(
+            when {
+                state.checking -> "Verificando atualizações…"
+                state.downloading -> "Baixando atualização…"
+                state.error != null -> "Falha: ${state.error}"
+                state.available != null -> "Versão ${state.available.versionName} disponível"
+                else -> "Nenhuma atualização disponível"
+            },
+            style = MaterialTheme.typography.bodyLarge
+        )
+        state.lastCheckedAt.takeIf { it > 0L }?.let {
+            Text(
+                "Última verificação: ${DateFormat.getDateTimeFormat(LocalContext.current).format(Date(it))}",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Button(
+            onClick = onCheck,
+            enabled = !state.checking && !state.downloading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (state.checking) "Verificando…" else "Verificar agora")
+        }
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = state.automaticChecks,
+                onCheckedChange = onAutomaticChecksChanged
+            )
+            Text("Verificação automática periódica")
+        }
+        androidx.compose.foundation.layout.Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(onClick = { onIntervalChanged(1) }, enabled = state.intervalDays != 1) {
+                Text("Diária")
+            }
+            Button(onClick = { onIntervalChanged(7) }, enabled = state.intervalDays != 7) {
+                Text("Semanal")
+            }
+        }
+        state.available?.let { release ->
+            HorizontalDivider()
+            Text("Versão disponível: ${release.versionName} (VersionCode ${release.versionCode})")
+            Text("Novidades", style = MaterialTheme.typography.titleMedium)
+            Text(release.changelog.ifBlank { "Sem changelog publicado." })
+            if (state.downloading) {
+                if (state.totalBytes > 0L) {
+                    LinearProgressIndicator(
+                        progress = { state.downloadedBytes.toFloat() / state.totalBytes.toFloat() },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "${formatBytes(state.downloadedBytes)} / ${formatBytes(state.totalBytes)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text("${formatBytes(state.downloadedBytes)} baixados", style = MaterialTheme.typography.bodySmall)
+                }
+                Button(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancelar download")
+                }
+            } else if (state.downloadedFile != null) {
+                Button(onClick = onInstall, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (state.canInstallUnknownApps) "Instalar atualização" else "Permitir instalação")
+                }
+            } else {
+                Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (state.error == null) "Baixar atualização" else "Tentar novamente")
+                }
+            }
+        }
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Voltar") }
+    }
+}
+
+private fun formatBytes(bytes: Long): String =
+    if (bytes < 1024 * 1024) "${bytes / 1024} KB" else "%.1f MB".format(bytes / (1024f * 1024f))

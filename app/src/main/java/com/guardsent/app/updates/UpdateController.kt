@@ -1,0 +1,274 @@
+package com.guardsent.app.updates
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.net.Uri
+import android.provider.Settings
+import android.util.Log
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class UpdateScreenState(
+    val installedVersionName: String,
+    val installedVersionCode: Long,
+    val available: ReleaseInfo?,
+    val checking: Boolean,
+    val downloading: Boolean,
+    val downloadedFile: File?,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val automaticChecks: Boolean,
+    val intervalDays: Int,
+    val lastCheckedAt: Long,
+    val canInstallUnknownApps: Boolean,
+    val error: String?
+)
+
+internal class UpdateController(context: Context) {
+    private val appContext = context.applicationContext
+    private val store = UpdateStore(appContext)
+    private val client = ReleaseClient(appContext.cacheDir)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(createInitialState())
+    val state: StateFlow<UpdateScreenState> = _state.asStateFlow()
+    private val storeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        val current = _state.value
+        _state.value = current.copy(
+            available = store.readRelease(current.installedVersionCode),
+            lastCheckedAt = store.lastCheckedAt()
+        )
+    }
+    private var checkJob: Job? = null
+    private var downloadJob: Job? = null
+
+    init {
+        store.observe(storeListener)
+    }
+
+    fun onAppOpened() {
+        client.cleanupTemporaryFiles(removeDownloadedApks = true)
+        UpdateWork.configure(
+            appContext,
+            _state.value.automaticChecks,
+            _state.value.intervalDays
+        )
+        checkForUpdates()
+    }
+
+    fun onResume() {
+        val installed = installedVersion()
+        val old = _state.value
+        val completedInstall = installed.second > old.installedVersionCode
+        if (completedInstall) {
+            File(appContext.cacheDir, ReleaseClient.UPDATE_DIRECTORY)
+                .listFiles()?.filter { it.extension == "apk" }?.forEach(File::delete)
+        }
+        _state.value = old.copy(
+            installedVersionName = installed.first,
+            installedVersionCode = installed.second,
+            downloadedFile = if (completedInstall) null else old.downloadedFile,
+            canInstallUnknownApps = appContext.packageManager.canRequestPackageInstalls()
+        )
+    }
+
+    fun checkForUpdates() {
+        if (checkJob?.isActive == true || downloadJob?.isActive == true) return
+        checkJob = scope.launch {
+            _state.value = _state.value.copy(checking = true, error = null)
+            try {
+                val release = client.checkForUpdate(_state.value.installedVersionCode)
+                store.save(release)
+                val oldFile = _state.value.downloadedFile
+                val downloadedFile = if (_state.value.available?.versionCode == release?.versionCode) {
+                    oldFile
+                } else {
+                    oldFile?.delete()
+                    null
+                }
+                _state.value = _state.value.copy(
+                    available = release,
+                    checking = false,
+                    downloadedFile = downloadedFile,
+                    lastCheckedAt = store.lastCheckedAt(),
+                    error = null
+                )
+            } catch (cancelled: CancellationException) {
+                _state.value = _state.value.copy(checking = false)
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(TAG, "Update check failed", failure)
+                _state.value = _state.value.copy(
+                    checking = false,
+                    error = failure.message ?: "Falha de conexão"
+                )
+            }
+        }
+    }
+
+    fun startDownload() {
+        val release = _state.value.available ?: return
+        if (downloadJob?.isActive == true) return
+        downloadJob = scope.launch {
+            _state.value = _state.value.copy(
+                downloading = true,
+                downloadedBytes = 0L,
+                totalBytes = 0L,
+                downloadedFile = null,
+                error = null
+            )
+            try {
+                val apk = client.download(release) { downloaded, total ->
+                    _state.value = _state.value.copy(
+                        downloadedBytes = downloaded,
+                        totalBytes = total
+                    )
+                }
+                try {
+                    if (_state.value.available?.versionCode != release.versionCode) {
+                        throw IOException("A versão disponível mudou durante o download")
+                    }
+                    withContext(Dispatchers.IO) {
+                        if (!UpdateSecurity.validateApk(appContext, apk, release)) {
+                            throw IOException("O APK não passou na validação de segurança")
+                        }
+                    }
+                } catch (failure: Throwable) {
+                    apk.delete()
+                    throw failure
+                }
+                _state.value = _state.value.copy(
+                    downloading = false,
+                    downloadedFile = apk,
+                    error = null
+                )
+            } catch (cancelled: CancellationException) {
+                _state.value = _state.value.copy(
+                    downloading = false,
+                    downloadedBytes = 0L,
+                    totalBytes = 0L,
+                    error = null
+                )
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(TAG, "Update download failed", failure)
+                _state.value = _state.value.copy(
+                    downloading = false,
+                    downloadedBytes = 0L,
+                    totalBytes = 0L,
+                    downloadedFile = null,
+                    error = failure.message ?: "Falha no download"
+                )
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+    }
+
+    fun setAutomaticChecks(enabled: Boolean) {
+        preferences.edit().putBoolean(KEY_AUTOMATIC_CHECKS, enabled).apply()
+        _state.value = _state.value.copy(automaticChecks = enabled)
+        UpdateWork.configure(appContext, enabled, _state.value.intervalDays)
+    }
+
+    fun setIntervalDays(days: Int) {
+        val interval = if (days == 7) 7 else 1
+        preferences.edit().putInt(KEY_INTERVAL_DAYS, interval).apply()
+        _state.value = _state.value.copy(intervalDays = interval)
+        UpdateWork.configure(appContext, _state.value.automaticChecks, interval)
+    }
+
+    fun install(activity: Activity) {
+        val file = _state.value.downloadedFile ?: return
+        val release = _state.value.available ?: return
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            activity.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}")
+                )
+            )
+            return
+        }
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (!UpdateSecurity.validateApk(appContext, file, release)) {
+                        throw IOException("O APK não passou na validação de segurança")
+                    }
+                }
+                val contentUri = FileProvider.getUriForFile(
+                    activity,
+                    "${activity.packageName}.updates",
+                    file
+                )
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(contentUri, APK_MIME_TYPE)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                _state.value = _state.value.copy(error = "Instalador do Android indisponível")
+            } catch (failure: Exception) {
+                Log.w(TAG, "Could not start Android package installer", failure)
+                _state.value = _state.value.copy(error = failure.message ?: "Não foi possível instalar")
+            }
+        }
+    }
+
+    fun close() {
+        store.stopObserving(storeListener)
+        scope.cancel()
+    }
+
+    private fun createInitialState(): UpdateScreenState {
+        val installed = installedVersion()
+        val automatic = preferences.getBoolean(KEY_AUTOMATIC_CHECKS, true)
+        val interval = preferences.getInt(KEY_INTERVAL_DAYS, 1).let { if (it == 7) 7 else 1 }
+        return UpdateScreenState(
+            installedVersionName = installed.first,
+            installedVersionCode = installed.second,
+            available = store.readRelease(installed.second),
+            checking = false,
+            downloading = false,
+            downloadedFile = null,
+            downloadedBytes = 0L,
+            totalBytes = 0L,
+            automaticChecks = automatic,
+            intervalDays = interval,
+            lastCheckedAt = store.lastCheckedAt(),
+            canInstallUnknownApps = appContext.packageManager.canRequestPackageInstalls(),
+            error = null
+        )
+    }
+
+    private fun installedVersion(): Pair<String, Long> {
+        val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        return (info.versionName ?: "desconhecida") to info.longVersionCode
+    }
+
+    companion object {
+        private const val PREFERENCES = "guardsent_update_preferences"
+        private const val KEY_AUTOMATIC_CHECKS = "automatic_checks"
+        private const val KEY_INTERVAL_DAYS = "interval_days"
+        private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+        private const val TAG = "GuardsentUpdates"
+    }
+}

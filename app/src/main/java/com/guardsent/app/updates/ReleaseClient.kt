@@ -1,0 +1,226 @@
+package com.guardsent.app.updates
+
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+
+data class ReleaseInfo(
+    val versionCode: Int,
+    val versionName: String,
+    val tagName: String,
+    val changelog: String,
+    val apkFileName: String,
+    val apkUrl: String,
+    val checksumUrl: String,
+    val sha256: String
+)
+
+internal class ReleaseClient(
+    private val cacheDirectory: File,
+    private val httpClient: OkHttpClient = OkHttpClient(),
+    private val apiUrl: HttpUrl = LATEST_RELEASE_URL,
+    private val releaseRoot: HttpUrl = RELEASE_ROOT
+) {
+    suspend fun checkForUpdate(installedVersionCode: Long): ReleaseInfo? = withContext(Dispatchers.IO) {
+        val releaseJson = requestBytes(apiUrl, MAX_METADATA_BYTES)
+        if (releaseJson.isEmpty()) return@withContext null
+        val release = JSONObject(releaseJson.toString(Charsets.UTF_8))
+        val tag = release.getString("tag_name")
+        require(tag.matches(Regex("v\\d+\\.\\d+\\.\\d+"))) { "Tag de release inválida" }
+        val assets = release.getJSONArray("assets")
+        val assetUrls = buildMap {
+            for (index in 0 until assets.length()) {
+                val asset = assets.getJSONObject(index)
+                put(asset.getString("name"), asset.getString("browser_download_url"))
+            }
+        }
+        val metadataUrl = officialAssetUrl(tag, "release-metadata.json")
+        require(assetUrls["release-metadata.json"] == metadataUrl.toString()) {
+            "Metadados de release ausentes ou com origem inválida"
+        }
+        val metadata = JSONObject(requestBytes(metadataUrl, MAX_METADATA_BYTES).toString(Charsets.UTF_8))
+        require(metadata.getString("packageName") == APP_PACKAGE) { "Package da release não corresponde" }
+        val versionCode = metadata.getInt("versionCode")
+        val versionName = metadata.getString("versionName")
+        val apkName = metadata.getString("apkFile")
+        val checksumName = metadata.getString("checksumFile")
+        require(versionCode > 0) { "VersionCode inválido" }
+        require(versionName.matches(Regex("\\d+\\.\\d+\\.\\d+")) && tag == "v$versionName") {
+            "Versão e tag da release não correspondem"
+        }
+        require(apkName == "guardsent-$tag.apk" && checksumName == "$apkName.sha256") {
+            "Nomes de assets da release inválidos"
+        }
+        val apkUrl = officialAssetUrl(tag, apkName)
+        val checksumUrl = officialAssetUrl(tag, checksumName)
+        require(assetUrls[apkName] == apkUrl.toString() && assetUrls[checksumName] == checksumUrl.toString()) {
+            "Assets da release ausentes ou com origem inválida"
+        }
+        val checksumText = requestBytes(checksumUrl, MAX_CHECKSUM_BYTES).toString(Charsets.UTF_8)
+        val checksum = CHECKSUM_PATTERN.matchEntire(checksumText.trim())
+            ?.groupValues?.get(1)?.lowercase()
+            ?: throw IOException("Checksum SHA-256 inválido")
+        if (versionCode <= installedVersionCode) return@withContext null
+        ReleaseInfo(
+            versionCode = versionCode,
+            versionName = versionName,
+            tagName = tag,
+            changelog = release.optString("body").trim(),
+            apkFileName = apkName,
+            apkUrl = apkUrl.toString(),
+            checksumUrl = checksumUrl.toString(),
+            sha256 = checksum
+        )
+    }
+
+    suspend fun download(
+        release: ReleaseInfo,
+        onProgress: (downloaded: Long, total: Long) -> Unit
+    ): File = withContext(Dispatchers.IO) {
+        require(release.apkUrl == officialAssetUrl(release.tagName, release.apkFileName).toString()) {
+            "Origem do APK não é oficial"
+        }
+        require(release.sha256.matches(Regex("[0-9a-f]{64}"))) { "Checksum SHA-256 inválido" }
+
+        val updateDirectory = File(cacheDirectory, UPDATE_DIRECTORY)
+        if (!updateDirectory.exists() && !updateDirectory.mkdirs()) {
+            throw IOException("Não foi possível preparar o armazenamento temporário")
+        }
+        updateDirectory.listFiles()?.filter { it.name.endsWith(".part") }?.forEach(File::delete)
+
+        val partialFile = File(updateDirectory, "${release.versionName}.apk.part")
+        val finalFile = File(updateDirectory, "${release.versionName}.apk")
+        val request = Request.Builder().url(release.apkUrl).header("User-Agent", USER_AGENT).build()
+        val call = httpClient.newCall(request)
+        val job = currentCoroutineContext()[Job]
+        val cancellation = job?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) call.cancel()
+        }
+        try {
+            call.execute().use { response ->
+                if (!isTrustedDownloadHost(response.request.url)) throw IOException("Redirecionamento para origem não confiável")
+                if (!response.isSuccessful) throw IOException("Download falhou (HTTP ${response.code})")
+                val body = response.body ?: throw IOException("Resposta sem conteúdo")
+                val total = body.contentLength()
+                if (total == 0L || total > MAX_APK_BYTES) throw IOException("Tamanho do APK inválido")
+                val digest = MessageDigest.getInstance("SHA-256")
+                var downloaded = 0L
+                body.byteStream().use { input ->
+                    FileOutputStream(partialFile).use { output ->
+                        val buffer = ByteArray(DOWNLOAD_BUFFER_SIZE)
+                        while (true) {
+                            job?.ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            downloaded += count
+                            if (downloaded > MAX_APK_BYTES || (total > 0 && downloaded > total)) {
+                                throw IOException("O APK excede o tamanho informado")
+                            }
+                            digest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                            onProgress(downloaded, total)
+                        }
+                    }
+                }
+                if (downloaded == 0L || (total > 0 && downloaded != total)) {
+                    throw IOException("Download interrompido ou incompleto")
+                }
+                if (!digest.digest().toHex().equals(release.sha256, ignoreCase = true)) {
+                    throw IOException("SHA-256 do APK não corresponde ao publicado")
+                }
+            }
+            if (finalFile.exists() && !finalFile.delete()) throw IOException("Não foi possível substituir o APK anterior")
+            if (!partialFile.renameTo(finalFile)) throw IOException("Não foi possível finalizar o download")
+            finalFile
+        } catch (failure: Throwable) {
+            partialFile.delete()
+            throw failure
+        } finally {
+            cancellation?.dispose()
+        }
+    }
+
+    fun cleanupTemporaryFiles(removeDownloadedApks: Boolean = false) {
+        File(cacheDirectory, UPDATE_DIRECTORY).listFiles()
+            ?.filter { it.name.endsWith(".part") || removeDownloadedApks && it.name.endsWith(".apk") }
+            ?.forEach(File::delete)
+    }
+
+    private suspend fun requestBytes(url: HttpUrl, limit: Int): ByteArray {
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        val call = httpClient.newCall(request)
+        val job = currentCoroutineContext()[Job]
+        val cancellation = job?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) call.cancel()
+        }
+        try {
+            call.execute().use { response ->
+                if (response.request.url.host != url.host && !isTrustedDownloadHost(response.request.url)) {
+                    throw IOException("Redirecionamento para origem não confiável")
+                }
+                if (!response.isSuccessful) {
+                    if (response.code == 404 && url == apiUrl) return ByteArray(0)
+                    throw IOException("Verificação falhou (HTTP ${response.code})")
+                }
+                val body = response.body ?: throw IOException("Resposta sem conteúdo")
+                if (body.contentLength() > limit) throw IOException("Resposta excede o tamanho permitido")
+                val output = ByteArrayOutputStream(minOf(limit, 8 * 1024))
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(8 * 1024)
+                    while (true) {
+                        job?.ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > limit) {
+                            throw IOException("Resposta excede o tamanho permitido")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+                return output.toByteArray()
+            }
+        } finally {
+            cancellation?.dispose()
+        }
+    }
+
+    private fun officialAssetUrl(tag: String, fileName: String): HttpUrl =
+        releaseRoot.newBuilder().addPathSegment(tag).addPathSegment(fileName).build()
+
+    private fun isTrustedDownloadHost(url: HttpUrl): Boolean =
+        (url.isHttps || releaseRoot.scheme == "http" && url.host == releaseRoot.host) && (
+            url.host == releaseRoot.host ||
+                url.host == "release-assets.githubusercontent.com" ||
+                url.host == "objects.githubusercontent.com"
+            )
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+    companion object {
+        const val APP_PACKAGE = "com.guardsent.app"
+        const val UPDATE_DIRECTORY = "updates"
+        private const val USER_AGENT = "Guardsent-Android-Updater"
+        private const val MAX_METADATA_BYTES = 1024 * 1024
+        private const val MAX_CHECKSUM_BYTES = 1024
+        private const val MAX_APK_BYTES = 200L * 1024 * 1024
+        private const val DOWNLOAD_BUFFER_SIZE = 16 * 1024
+        private val CHECKSUM_PATTERN = Regex("^([a-fA-F0-9]{64})(?:\\s+\\*?.+)?$")
+        private val LATEST_RELEASE_URL =
+            "https://api.github.com/repos/pethersonzada/guardsent-mobile/releases/latest".toHttpUrl()
+        private val RELEASE_ROOT =
+            "https://github.com/pethersonzada/guardsent-mobile/releases/download".toHttpUrl()
+    }
+}
