@@ -25,6 +25,8 @@ Nenhuma chave ou senha foi criada/configurada por esta implementação. Antes de
 
 Use sempre o mesmo keystore, alias e credenciais. A chave não pode ser regenerada para uma nova versão. Se for perdida, usuários precisarão desinstalar o pacote e instalar uma distribuição assinada por outra chave; dados privados do app seriam removidos.
 
+**Recuperação:** restaure uma cópia criptografada em ambiente confiável, confira o fingerprint SHA-256 do certificado contra uma release assinada existente e recodifique o mesmo arquivo Base64. Pela página móvel de Secrets, recrie/atualize os quatro valores antes da próxima publicação. Se perder apenas os Secrets, o backup restaura a continuidade; se perder a chave privada, nenhum Secret novo pode recuperar a identidade anterior.
+
 ### Publicar uma release
 
 Depois de configurar e verificar os Secrets e fazer merge autorizado para `main`, abra **Actions → Publish signed Android release → Run workflow** no navegador móvel e confirme a execução. O workflow executa testes unitários, Lint, assina o APK, verifica pacote e assinatura, cria SHA-256, metadados e changelog, e publica esses arquivos como assets do GitHub Release. A publicação não acontece por push/CI. A tag `v<versionName>` deve ser única; um versionCode crescente precisa estar no commit de `main`.
