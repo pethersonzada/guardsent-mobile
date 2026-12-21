@@ -123,7 +123,7 @@ internal class ReleaseClient(
                     FileOutputStream(partialFile).use { output ->
                         val buffer = ByteArray(DOWNLOAD_BUFFER_SIZE)
                         while (true) {
-                            job?.ensureActive()
+                            currentCoroutineContext().ensureActive()
                             val count = input.read(buffer)
                             if (count < 0) break
                             downloaded += count
@@ -174,7 +174,7 @@ internal class ReleaseClient(
                 body.byteStream().use { input ->
                     val buffer = ByteArray(8 * 1024)
                     while (true) {
-                        job?.ensureActive()
+                        currentCoroutineContext().ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         if (output.size() + count > limit) {
