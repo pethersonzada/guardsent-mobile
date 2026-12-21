@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Guardsent</string>
+    <string name="accessibility_description">Detecta apenas a identificação de aplicativos em primeiro plano para apresentar um bloqueio experimental. Não lê conteúdo das telas.</string>
 </resources>

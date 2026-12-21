@@ -1,0 +1,66 @@
+package com.guardsent.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class GuardMachineTest {
+    private fun machine() = GuardMachine("com.guardsent.app").apply {
+        updateProtected(setOf("com.test.protected", "com.guardsent.app"))
+    }
+
+    @Test fun protectedPackageTriggersOverlay() {
+        assertEquals(GuardMachine.Decision.SHOW, machine().onForeground("com.test.protected"))
+    }
+
+    @Test fun duplicateEventsNeverReopen() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun transitionToOtherPackageHidesOverlay() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.other"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun ownPackageIsIgnored() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.guardsent.app"))
+    }
+
+    @Test fun releaseOnlyForCurrentProtectedPackage() {
+        val m = machine()
+        assertNull(m.releaseForTesting())
+        m.onForeground("com.test.protected")
+        assertEquals("com.test.protected", m.releaseForTesting())
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun releaseExpiresWhenSwitchingAway() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        m.releaseForTesting()
+        m.onForeground("com.test.other")
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun resetDisablesCurrentSession() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        m.reset()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun unprotectedPackageIsIgnoredForLocking() {
+        assertEquals(GuardMachine.Decision.HIDE, machine().onForeground("com.test.other"))
+    }
+
+    @Test fun protectedSelectionRemovalStopsLocking() {
+        val m = machine()
+        m.updateProtected(emptySet())
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.protected"))
+    }
+}

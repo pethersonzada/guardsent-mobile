@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Escudo em G, traçado geométrico da referência fornecida; centrado na área segura 72dp. -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,22 L78,34 L78,45 L70.7,45 L70.7,40 L54,33 L37.3,40 L37.3,52 C37.3,61 44.5,70.5 54,76 L54,87 C40,80 30,68 30,52 L30,34 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M52,49 L78,49 L78,55 C78,70 65,81 54,87 L54,76 C63,70.7 69.1,63.4 70.8,56 L52,56 Z"/>
+</vector>

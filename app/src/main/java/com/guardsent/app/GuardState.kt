@@ -1,0 +1,94 @@
+package com.guardsent.app
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Ephemeral, process-local proof of concept. Nothing here is persisted.
+ * Accessibility callbacks run on the main thread; the state machine also synchronizes its own methods.
+ */
+object GuardState {
+    private val selectedMutable = MutableStateFlow<Set<String>>(emptySet())
+    val selected = selectedMutable.asStateFlow()
+
+    private val connectedMutable = MutableStateFlow(false)
+    val connected = connectedMutable.asStateFlow()
+
+    val machine = GuardMachine(BuildConfig.APPLICATION_ID)
+
+    fun toggle(packageName: String) {
+        if (!isSelectablePackage(packageName)) return
+        val next = selectedMutable.value.toMutableSet()
+        if (!next.add(packageName)) next.remove(packageName)
+        selectedMutable.value = next
+        machine.updateProtected(next)
+    }
+
+    fun serviceConnected(yes: Boolean) {
+        connectedMutable.value = yes
+        if (!yes) machine.reset()
+    }
+
+    /** Reusable safety filter. The launcher and operating system must stay recoverable. */
+    fun isSelectablePackage(pkg: String): Boolean =
+        pkg.isNotBlank() &&
+        pkg != BuildConfig.APPLICATION_ID &&
+        pkg != "android" &&
+        pkg != "com.android.systemui" &&
+        pkg != "com.android.settings" &&
+        pkg != "com.google.android.permissioncontroller" &&
+        pkg != "com.samsung.android.permissioncontroller" &&
+        !pkg.contains("launcher", ignoreCase = true) &&
+        !pkg.contains("settings", ignoreCase = true) &&
+        !pkg.contains("permissioncontroller", ignoreCase = true)
+}
+
+/** Deterministic event-driven lock state; no screen content is ever consumed. */
+class GuardMachine(private val ownPackage: String) {
+    private var protected = emptySet<String>()
+    private var foreground: String? = null
+    private var released: String? = null
+    private var blocked: String? = null
+
+    @Synchronized fun updateProtected(packages: Set<String>) {
+        protected = packages - ownPackage
+        if (blocked !in protected) blocked = null
+        if (released !in protected) released = null
+    }
+
+    @Synchronized fun onForeground(pkg: String?): Decision {
+        if (pkg.isNullOrBlank() || pkg == ownPackage) return Decision.IGNORE
+        if (pkg == foreground) return Decision.IGNORE
+        foreground = pkg
+        if (released != null && released != pkg) released = null
+        if (pkg !in protected) {
+            blocked = null
+            return Decision.HIDE
+        }
+        if (pkg == released) return Decision.HIDE
+        if (pkg == blocked) return Decision.IGNORE
+        blocked = pkg
+        return Decision.SHOW
+    }
+
+    @Synchronized fun releaseForTesting(): String? {
+        val pkg = blocked ?: return null
+        released = pkg
+        blocked = null
+        return pkg
+    }
+
+    @Synchronized fun returnHome() {
+        foreground = null
+        released = null
+        blocked = null
+    }
+
+    @Synchronized fun reset() {
+        foreground = null
+        released = null
+        blocked = null
+    }
+
+    enum class Decision { IGNORE, SHOW, HIDE }
+}
