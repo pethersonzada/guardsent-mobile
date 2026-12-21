@@ -182,6 +182,7 @@ private fun UpdateSettingsScreen(
     onInstall: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -200,7 +201,7 @@ private fun UpdateSettingsScreen(
         )
         state.lastCheckedAt.takeIf { it > 0L }?.let {
             Text(
-                "Última verificação: ${DateFormat.getDateTimeFormat(LocalContext.current).format(Date(it))}",
+                "Última verificação: ${DateFormat.getDateFormat(context).format(Date(it))} ${DateFormat.getTimeFormat(context).format(Date(it))}",
                 style = MaterialTheme.typography.bodySmall
             )
         }
