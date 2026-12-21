@@ -96,7 +96,7 @@ class GuardAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.OPAQUE
-        ).apply { gravity = Gravity.TOP or Gravity.START; title = "Guardsent: bloqueio experimental" }
+        ).apply { gravity = Gravity.TOP or Gravity.START; setTitle("Guardsent: bloqueio experimental") }
         try {
             manager.addView(layout, params)
             overlay = layout
