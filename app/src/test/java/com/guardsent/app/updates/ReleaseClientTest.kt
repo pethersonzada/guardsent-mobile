@@ -113,6 +113,38 @@ class ReleaseClientTest {
         }
     }
 
+
+    @Test
+    fun refusesUntrustedIntermediateRedirectBeforeSendingRequest(): Unit = runBlocking {
+        val release = candidate("apk".toByteArray())
+        server.enqueue(
+            MockResponse().setResponseCode(302)
+                .setHeader("Location", "https://attacker.invalid/steal")
+        )
+        assertThrows(java.io.IOException::class.java) {
+            runBlocking { client().download(release) { _, _ -> } }
+        }
+        assertFalse(File(cache, "${ReleaseClient.UPDATE_DIRECTORY}/0.2.0.apk.part").exists())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun followsValidatedRelativeRedirectsAndRejectsLoops(): Unit = runBlocking {
+        val bytes = "apk bytes".toByteArray()
+        val release = candidate(bytes)
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/download/redirected"))
+        server.enqueue(MockResponse().setBody(bytes.toString(Charsets.UTF_8)))
+        val file = client().download(release) { _, _ -> }
+        assertTrue(UpdateSecurity.checksumMatches(file, release.sha256))
+
+        repeat(6) {
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/download/redirected"))
+        }
+        assertThrows(java.io.IOException::class.java) {
+            runBlocking { client().download(release) { _, _ -> } }
+        }
+    }
+
     private fun enqueueValidRelease(apk: ByteArray) {
         enqueueRelease(apk, metadata(apk), sha256(apk))
     }
