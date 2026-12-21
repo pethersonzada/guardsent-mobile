@@ -39,7 +39,7 @@ class ReleaseClientTest {
     }
 
     @Test
-    fun parsesOfficialReleaseAndRejectsSameOrOlderVersions() = runBlocking {
+    fun parsesOfficialReleaseAndRejectsSameOrOlderVersions(): Unit = runBlocking {
         enqueueValidRelease("release apk".toByteArray())
         val candidate = client().checkForUpdate(1)
         assertNotNull(candidate)
@@ -52,7 +52,7 @@ class ReleaseClientTest {
     }
 
     @Test
-    fun rejectsInvalidPackageMetadataAndChecksumResponses() = runBlocking {
+    fun rejectsInvalidPackageMetadataAndChecksumResponses(): Unit = runBlocking {
         val invalidMetadata = JSONObject(metadata("release apk".toByteArray())).put("packageName", "other.package")
         enqueueApiAndMetadata(invalidMetadata.toString())
         assertThrows(IllegalArgumentException::class.java) {
@@ -66,7 +66,7 @@ class ReleaseClientTest {
     }
 
     @Test
-    fun reportsHttpAndConnectionFailures() = runBlocking {
+    fun reportsHttpAndConnectionFailures(): Unit = runBlocking {
         server.enqueue(MockResponse().setResponseCode(503).setBody("unavailable"))
         assertThrows(java.io.IOException::class.java) {
             runBlocking { client().checkForUpdate(1) }
@@ -79,7 +79,7 @@ class ReleaseClientTest {
     }
 
     @Test
-    fun verifiesDownloadAndRemovesTruncatedPartialFiles() = runBlocking {
+    fun verifiesDownloadAndRemovesTruncatedPartialFiles(): Unit = runBlocking {
         val bytes = "complete apk".toByteArray()
         val release = candidate(bytes)
         server.enqueue(
@@ -99,7 +99,7 @@ class ReleaseClientTest {
     }
 
     @Test
-    fun refusesChecksumMismatchAndUntrustedDownloadUrls() = runBlocking {
+    fun refusesChecksumMismatchAndUntrustedDownloadUrls(): Unit = runBlocking {
         val bytes = "different apk".toByteArray()
         val wrongChecksum = candidate("expected apk".toByteArray())
         server.enqueue(MockResponse().setBody(bytes.toString(Charsets.UTF_8)))
