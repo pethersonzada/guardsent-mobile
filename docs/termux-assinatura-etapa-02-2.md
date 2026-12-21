@@ -55,7 +55,7 @@ Use copiar/colar somente em ambiente privado e limpe a área de transferência d
 
 ## 4. Controle de publicação
 
-O workflow de publicação só deve ser executado após merge **autorizado** da branch do PR #1 na `main`, backup confirmado e Secrets configurados. Na ação manual, forneça `CONFIRMAR_PUBLICACAO` conforme solicitado; isso efetivamente cria uma release pública, portanto requer autorização explícita distinta desta etapa.
+O workflow de publicação só deve ser executado após merge **autorizado** da branch do PR #1 na `main`, backup confirmado e Secrets configurados. Na ação manual, digite exatamente `PUBLICAR` no campo de confirmação; isso efetivamente cria uma release pública, portanto requer autorização explícita distinta desta etapa.
 
 **0.2.0**: `versionName=0.2.0`, `versionCode=2`, tag `v0.2.0`, APK `guardsent-v0.2.0.apk`.
 

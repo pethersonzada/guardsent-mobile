@@ -95,7 +95,7 @@ jobs:
           test -s CHANGELOG.md
           printf '{"packageName":"com.guardsent.app","versionCode":%s,"versionName":"%s","apkFile":"%s","checksumFile":"%s.sha256"}\n' \
             "$VERSION_CODE" "$VERSION_NAME" "$APK_NAME" "$APK_NAME" > release-metadata.json
-          LATEST_TAG="$(gh api repos/"$GITHUB_REPOSITORY"/releases/latest --jq '.tag_name' 2>/dev/null || true)"
+          LATEST_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" --jq '.[0].tag_name // ""')"
           if test -n "$LATEST_TAG" && test "$LATEST_TAG" != null; then
             mkdir -p "$RUNNER_TEMP/latest-release"
             gh release download "$LATEST_TAG" --pattern release-metadata.json --dir "$RUNNER_TEMP/latest-release"
