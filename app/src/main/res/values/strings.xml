@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Guardsent</string>
-    <string name="accessibility_description">Identifica o aplicativo em primeiro plano para exibir um bloqueio experimental. Não solicita leitura do conteúdo da tela, capturas ou gestos. Pode ser desativado nas configurações.</string>
 </resources>

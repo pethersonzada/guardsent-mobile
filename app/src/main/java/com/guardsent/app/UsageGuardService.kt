@@ -1,0 +1,177 @@
+package com.guardsent.app
+
+import android.app.AppOpsManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import android.provider.Settings
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * Experimental user-started foreground monitor. Uses only usage-event package names.
+ * No accessibility, screen capture, node inspection or background activity launches.
+ */
+class UsageGuardService : Service() {
+    companion object {
+        private const val CHANNEL = "guardsent_monitor"
+        private const val NOTIFICATION_ID = 20
+        fun hasUsageAccess(context: Context): Boolean {
+            val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
+        }
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
+    private val usage by lazy { getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager }
+    private var overlay: View? = null
+    private var running = false
+    private var lastEventTime = 0L
+    private val poll = object : Runnable {
+        override fun run() {
+            if (!running) return
+            if (!hasUsageAccess(this@UsageGuardService) || !Settings.canDrawOverlays(this@UsageGuardService)) {
+                stopSelf()
+                return
+            }
+            try {
+                val now = System.currentTimeMillis()
+                val events = usage.queryEvents((now - 15_000L).coerceAtLeast(lastEventTime + 1L), now)
+                val event = UsageEvents.Event()
+                var newest: String? = null
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(event)
+                    if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                        newest = event.packageName
+                        lastEventTime = event.timeStamp
+                    }
+                }
+                if (newest != null) {
+                    when (GuardState.machine.onForeground(newest)) {
+                        GuardMachine.Decision.SHOW -> showOverlay()
+                        GuardMachine.Decision.HIDE -> hideOverlay()
+                        GuardMachine.Decision.IGNORE -> Unit
+                    }
+                }
+            } catch (_: SecurityException) {
+                stopSelf()
+                return
+            }
+            handler.postDelayed(this, 750L)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        GuardState.initialize(this)
+        val notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Monitoramento Guardsent", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!hasUsageAccess(this) || !Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("Guardsent monitorando")
+            .setContentText("Toque para gerenciar ou interromper a proteção experimental")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        if (!running) {
+            running = true
+            GuardState.serviceConnected(true)
+            handler.post(poll)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun showOverlay() {
+        if (overlay != null) return
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+            setBackgroundColor(Color.BLACK)
+        }
+        layout.addView(TextView(this).apply {
+            text = "Guardsent: bloqueio experimental"
+            textSize = 24f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        layout.addView(Button(this).apply {
+            text = "Voltar à tela inicial"
+            setOnClickListener {
+                GuardState.machine.returnHome()
+                hideOverlay()
+                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(home)
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Liberar para teste (sem autenticação)"
+            setOnClickListener {
+                GuardState.machine.releaseForTesting()
+                hideOverlay()
+            }
+        })
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.OPAQUE
+        )
+        try {
+            windowManager.addView(layout, params)
+            overlay = layout
+        } catch (_: WindowManager.BadTokenException) {
+            GuardState.machine.reset()
+        } catch (_: SecurityException) {
+            GuardState.machine.reset()
+        } catch (_: IllegalArgumentException) {
+            GuardState.machine.reset()
+        }
+    }
+
+    private fun hideOverlay() {
+        val view = overlay ?: return
+        overlay = null
+        try { windowManager.removeViewImmediate(view) } catch (_: IllegalArgumentException) { }
+    }
+
+    override fun onDestroy() {
+        running = false
+        handler.removeCallbacks(poll)
+        hideOverlay()
+        GuardState.serviceConnected(false)
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}

@@ -1,15 +1,12 @@
 package com.guardsent.app
 
-import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
-import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +49,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        active.value = isAccessibilityEnabled(this)
+        active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
         if (::updateController.isInitialized) updateController.onResume()
     }
 
@@ -69,14 +66,6 @@ class MainActivity : ComponentActivity() {
         updateController.close()
         super.onDestroy()
     }
-}
-
-/** Queries the actual enabled services, not a stored preference. */
-fun isAccessibilityEnabled(context: Context): Boolean {
-    val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-    val expected = ComponentName(context, GuardAccessibilityService::class.java)
-    return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-        .any { it.resolveInfo.serviceInfo.let { info -> info.packageName == expected.packageName && info.name == expected.className } }
 }
 
 data class LaunchableApp(val label: String, val packageName: String)
@@ -130,15 +119,21 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     } else {
                         Text("Proteção em desenvolvimento", style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.height(10.dp))
-                        Text(if (enabled && connected) "Serviço ativo e conectado" else if (enabled) "Serviço habilitado; aguardando conexão" else "Serviço de acessibilidade desativado")
+                        Text(if (enabled && connected) "Monitoramento ativo" else if (enabled) "Permissões concedidas; inicie o monitoramento" else "Conceda acesso ao uso e permissão de sobreposição")
                         Spacer(Modifier.height(8.dp))
-                        Text("Permissão sensível: o Guardsent identifica o aplicativo em primeiro plano para exibir um bloqueio experimental. Não solicita leitura do conteúdo das telas, capturas ou gestos.")
+                        Text("O Guardsent consulta os eventos de uso para identificar o aplicativo em primeiro plano e mostra uma sobreposição de bloqueio. Não usa acessibilidade. O monitoramento funciona somente enquanto o serviço estiver ativo.")
                         Spacer(Modifier.height(8.dp))
-                        Text("O Play Protect pode bloquear essa permissão. Não desative as proteções do Android para usar o Guardsent. Você pode desativar o serviço quando quiser.")
+                        Text("As duas permissões são sensíveis. O Android pode restringir seu uso. Não desative o Play Protect. O bloqueio continua experimental e sem autenticação.")
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Abrir configurações de acessibilidade") }
+                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Conceder acesso ao uso")
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))) }, modifier = Modifier.fillMaxWidth()) { Text("Conceder sobreposição") }
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { if (UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)) { androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java)) } }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Iniciar monitoramento") }
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { context.stopService(Intent(context, UsageGuardService::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Parar monitoramento") } }
                         Spacer(Modifier.height(12.dp))
                         Text("Aplicativos protegidos (experimental)", style = MaterialTheme.typography.titleMedium)
                         Text("Nunca selecione apps essenciais. A liberação não valida identidade.", style = MaterialTheme.typography.bodySmall)
