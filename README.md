@@ -19,7 +19,7 @@ O canal está implementado no aplicativo, em **Atualizações**, usando as vers�
 - Verificação da origem HTTPS, do SHA-256, do pacote, da versão e da compatibilidade do certificado de assinatura.
 - Instalação iniciada somente por ação do usuário, com confirmação do instalador do Android.
 
-**Disponibilidade:** o canal só oferece APKs quando existir uma release publicada. A assinatura permanente foi inicializada no GitHub Actions, mas a primeira release assinada `v0.2.0` ainda precisa ser publicada. O aplicativo não instala atualizações silenciosamente.
+**Disponibilidade:** o canal só oferece APKs quando existir uma release publicada. A primeira release assinada [`v0.2.0`](https://github.com/pethersonzada/guardsent-mobile/releases/tag/v0.2.0) foi publicada em 22/12/2026, com APK e checksum SHA-256. Essa release foi construída a partir de `a9e08a4` e não inclui necessariamente as correções posteriores da branch `main`. O aplicativo não instala atualizações silenciosamente.
 
 **Atenção:** APKs de debug ou assinados com outra chave não recebem atualização por cima da versão oficial. A primeira instalação oficial e as versões posteriores precisam usar o mesmo certificado.
 
