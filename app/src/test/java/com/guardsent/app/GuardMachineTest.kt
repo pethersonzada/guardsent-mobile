@@ -9,6 +9,32 @@ class GuardMachineTest {
         updateProtected(setOf("com.test.protected", "com.guardsent.app"))
     }
 
+    @Test fun switchingBetweenProtectedAppsRequiresBlockForEach() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.first"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.second"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.first"))
+    }
+
+    @Test fun temporaryReleaseExpiresAfterVisitingAnotherProtectedApp() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.first"))
+        assertEquals("com.test.first", m.releaseForTesting())
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.first"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.second"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.first"))
+    }
+
+    @Test fun returnHomeClearsTemporaryRelease() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        m.releaseForTesting()
+        m.returnHome()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
     @Test fun criticalPackagesAreRejectedEvenWhenPassedDirectlyToMachine() {
         val m = GuardMachine("com.guardsent.app")
         m.updateProtected(setOf(
