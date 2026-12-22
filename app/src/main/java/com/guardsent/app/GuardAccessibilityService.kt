@@ -105,6 +105,8 @@ class GuardAccessibilityService : AccessibilityService() {
             GuardState.machine.reset()
         } catch (_: SecurityException) {
             GuardState.machine.reset()
+        } catch (_: IllegalArgumentException) {
+            GuardState.machine.reset()
         }
     }
 
@@ -115,6 +117,8 @@ class GuardAccessibilityService : AccessibilityService() {
             manager.removeViewImmediate(current)
         } catch (_: IllegalArgumentException) {
             // A system-driven window removal can race with service shutdown.
+        } catch (_: SecurityException) {
+            // Permission can be revoked while the accessibility service shuts down.
         }
     }
 }
