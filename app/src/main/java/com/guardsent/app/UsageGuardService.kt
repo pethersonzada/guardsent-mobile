@@ -36,6 +36,7 @@ class UsageGuardService : Service() {
         private const val CHANNEL = "guardsent_monitor"
         private const val NOTIFICATION_ID = 20
         const val ACTION_AUTHENTICATED = "com.guardsent.app.AUTHENTICATED"
+        const val ACTION_AUTH_CANCELLED = "com.guardsent.app.AUTH_CANCELLED"
         fun hasUsageAccess(context: Context): Boolean {
             val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
             return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
@@ -94,6 +95,10 @@ class UsageGuardService : Service() {
             hideOverlay()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_AUTH_CANCELLED) {
+            if (GuardState.machine.blockedPackage() != null) showOverlay()
+            return START_NOT_STICKY
+        }
         if (!hasUsageAccess(this) || !Settings.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
@@ -142,10 +147,17 @@ class UsageGuardService : Service() {
             text = "Desbloquear com biometria ou PIN"
             setOnClickListener {
                 val target = GuardState.machine.blockedPackage() ?: return@setOnClickListener
-                startActivity(Intent(this@UsageGuardService, UnlockActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtra(UnlockActivity.EXTRA_PACKAGE, target)
-                })
+                try {
+                    startActivity(Intent(this@UsageGuardService, UnlockActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        putExtra(UnlockActivity.EXTRA_PACKAGE, target)
+                    })
+                    hideOverlay()
+                } catch (_: android.content.ActivityNotFoundException) {
+                    showOverlay()
+                } catch (_: SecurityException) {
+                    showOverlay()
+                }
             }
         })
 
