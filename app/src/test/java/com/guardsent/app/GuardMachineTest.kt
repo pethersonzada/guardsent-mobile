@@ -56,6 +56,13 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
+    @Test fun changingSelectionRetriesOverlayForAlreadyBlockedPackage() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        m.updateProtected(setOf("com.test.protected", "com.test.other"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
     @Test fun protectedPackageTriggersOverlay() {
         assertEquals(GuardMachine.Decision.SHOW, machine().onForeground("com.test.protected"))
     }

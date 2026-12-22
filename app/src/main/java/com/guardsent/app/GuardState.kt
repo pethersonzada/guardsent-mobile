@@ -105,7 +105,7 @@ class GuardMachine(private val ownPackage: String) {
             return Decision.HIDE
         }
         if (pkg == released) return Decision.HIDE
-        if (pkg == blocked) return Decision.IGNORE
+        if (pkg == blocked) return Decision.SHOW
         blocked = pkg
         return Decision.SHOW
     }
