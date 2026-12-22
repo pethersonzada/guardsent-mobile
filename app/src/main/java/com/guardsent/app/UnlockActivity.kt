@@ -4,6 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.graphics.Color
 import android.widget.TextView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Button
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.biometric.BiometricManager
@@ -19,19 +22,34 @@ class UnlockActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         window.setBackgroundDrawableResource(android.R.color.black)
-        setContentView(TextView(this).apply {
-            text = "Autenticação Guardsent"
-            textSize = 22f
-            setTextColor(Color.WHITE)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        window.decorView.systemUiVisibility = 0
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
             setBackgroundColor(Color.BLACK)
-        })
+        }
+        setContentView(content)
         GuardState.initialize(this)
         val target = intent.getStringExtra(EXTRA_PACKAGE)
         if (target.isNullOrBlank() || GuardState.machine.blockedPackage() != target) {
             finish()
             return
         }
+        try {
+            content.addView(ImageView(this).apply {
+                setImageDrawable(packageManager.getApplicationIcon(target))
+                contentDescription = "Aplicativo protegido"
+            }, LinearLayout.LayoutParams(128, 128).apply { bottomMargin = 24 })
+        } catch (_: Exception) { }
+        content.addView(TextView(this).apply {
+            text = "Aplicativo bloqueado"
+            textSize = 24f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        })
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val manager = BiometricManager.from(this)
@@ -39,6 +57,17 @@ class UnlockActivity : FragmentActivity() {
             finish()
             return
         }
+        content.addView(Button(this).apply {
+            text = "Autenticar novamente"
+            setOnClickListener { showPrompt() }
+        })
+        showPrompt()
+    }
+
+    private fun showPrompt() {
+        val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
         val prompt = BiometricPrompt(
             this,
             ContextCompat.getMainExecutor(this),
@@ -53,9 +82,8 @@ class UnlockActivity : FragmentActivity() {
                     }
                     finish()
                 }
-
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    finish()
+                    // Keep the blocked screen visible so authentication can be retried.
                 }
             }
         )
