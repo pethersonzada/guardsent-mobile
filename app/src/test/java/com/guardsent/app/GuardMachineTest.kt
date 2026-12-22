@@ -31,6 +31,31 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
+    @Test fun reconnectAfterInterruptedSessionRequiresFreshBlock() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        m.reset()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun restoredSelectionDoesNotRestoreTemporaryRelease() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        m.releaseForTesting()
+        m.reset()
+        m.updateProtected(setOf("com.test.protected"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun selectionChangeClearsTemporaryReleaseForRemovedApp() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        m.releaseForTesting()
+        m.updateProtected(emptySet())
+        m.updateProtected(setOf("com.test.protected"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
     @Test fun protectedPackageTriggersOverlay() {
         assertEquals(GuardMachine.Decision.SHOW, machine().onForeground("com.test.protected"))
     }
