@@ -110,7 +110,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
         primary = Color(0xFF6244B5), background = Color(0xFFF5F3FA),
         surface = Color(0xFFFFFBFF), primaryContainer = Color(0xFFE6DFFF)
     )
-    var dismissedUpdate by remember { mutableStateOf<Long?>(null) }
+    var dismissedUpdate by remember { mutableStateOf<Int?>(null) }
     var dismissedPermissions by remember { mutableStateOf(false) }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
     MaterialTheme(colorScheme = colors) {
