@@ -95,125 +95,215 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     var page by remember { mutableStateOf("inicio") }
     val usageGranted = UsageGuardService.hasUsageAccess(context)
     val overlayGranted = Settings.canDrawOverlays(context)
+    val ready = usageGranted && overlayGranted
+    val cs = MaterialTheme.colorScheme
     MaterialTheme {
-        Surface(color = MaterialTheme.colorScheme.background) {
-            Scaffold(topBar = { TopAppBar(title = { Text("Guardsent") }) }) { padding ->
-                when (page) {
-                    "atualizacoes" -> UpdateSettingsScreen(
-                        state = updateState,
-                        onBack = { page = "inicio" },
-                        onCheck = updates::checkForUpdates,
-                        onAutomaticChecksChanged = updates::setAutomaticChecks,
-                        onIntervalChanged = updates::setIntervalDays,
-                        onDownload = updates::startDownload,
-                        onCancelDownload = updates::cancelDownload,
-                        onInstall = { updates.install(context as Activity) },
-                        modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
-                    )
-                    "aplicativos" -> Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
-                        Text("Aplicativos protegidos", style = MaterialTheme.typography.headlineSmall)
-                        Text("${selected.size} selecionados. O bloqueio ainda é experimental.", style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = { page = "inicio" }) { Text("Voltar") }
-                        LazyColumn(Modifier.weight(1f)) {
-                            items(apps, key = { it.packageName }) { app ->
-                                androidx.compose.foundation.layout.Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = app.packageName in selected,
-                                        onCheckedChange = { GuardState.toggle(app.packageName) }
-                                    )
-                                    Column(Modifier.weight(1f)) {
-                                        Text(app.label)
-                                        Text(app.packageName, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                                HorizontalDivider()
-                            }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("GUARDSENT", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                            Text("Controle de aplicativos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    actions = {
+                        if (page != "inicio") androidx.compose.material3.TextButton(onClick = { page = "inicio" }) {
+                            Text("Voltar")
                         }
                     }
-                    else -> Column(
-                        Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Painel de proteção", style = MaterialTheme.typography.headlineMedium)
+                )
+            }
+        ) { padding ->
+            when (page) {
+                "atualizacoes" -> UpdateSettingsScreen(
+                    state = updateState,
+                    onBack = { page = "inicio" },
+                    onCheck = updates::checkForUpdates,
+                    onAutomaticChecksChanged = updates::setAutomaticChecks,
+                    onIntervalChanged = updates::setIntervalDays,
+                    onDownload = updates::startDownload,
+                    onCancelDownload = updates::cancelDownload,
+                    onInstall = { updates.install(context as Activity) },
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
+                )
+                "aplicativos" -> Column(
+                    Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
+                ) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Aplicativos", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        "${selected.size} selecionados · seleção salva neste aparelho",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Text(
-                            if (connected) "Monitoramento ativo"
-                            else if (enabled) "Pronto para iniciar"
-                            else "Monitoramento indisponível: permissões pendentes",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        androidx.compose.material3.ElevatedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Permissões do Android", style = MaterialTheme.typography.titleMedium)
-                                Text("Acesso ao uso: " + if (usageGranted) "Concedido" else "Bloqueado ou pendente")
-                                Button(
-                                    onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Abrir acesso ao uso") }
-                                HorizontalDivider()
-                                Text("Sobreposição: " + if (overlayGranted) "Concedida" else "Bloqueada ou pendente")
-                                Button(
-                                    onClick = {
-                                        context.startActivity(Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            android.net.Uri.parse("package:${context.packageName}")
-                                        ))
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Abrir sobreposição") }
-                                if (!usageGranted || !overlayGranted) {
-                                    Text(
-                                        "O Android 16 pode restringir estas autorizações em APKs instalados fora de lojas. O Guardsent não consegue liberar permissões bloqueadas pelo sistema.",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                            }
-                        }
-                        androidx.compose.material3.ElevatedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Teste sem sobreposição", style = MaterialTheme.typography.titleMedium)
-                                Text("Abre uma tela manualmente, mesmo sem permissões. Ainda não bloqueia outros apps.")
-                                Button(
-                                    onClick = { context.startActivity(Intent(context, LockActivityDiagnostic::class.java)) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Abrir tela de teste") }
-                            }
-                        }
-                        androidx.compose.material3.ElevatedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Monitoramento experimental", style = MaterialTheme.typography.titleMedium)
-                                Button(
-                                    onClick = {
-                                        androidx.core.content.ContextCompat.startForegroundService(
-                                            context, Intent(context, UsageGuardService::class.java)
-                                        )
-                                    },
-                                    enabled = enabled && !connected,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Iniciar monitoramento") }
-                                Button(
-                                    onClick = { context.stopService(Intent(context, UsageGuardService::class.java)) },
-                                    enabled = connected,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Parar monitoramento") }
-                            }
-                        }
-                        Button(onClick = { page = "aplicativos" }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Aplicativos protegidos (${selected.size})")
-                        }
-                        Button(onClick = { page = "atualizacoes" }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Atualizações")
-                        }
-                        Text(
-                            "Proteção experimental, sem autenticação. Não desative o Play Protect.",
+                            "O bloqueio automático exige as duas permissões. Não selecione aplicativos essenciais.",
+                            modifier = Modifier.padding(14.dp),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                    Spacer(Modifier.height(12.dp))
+                    LazyColumn(Modifier.weight(1f)) {
+                        items(apps, key = { it.packageName }) { app ->
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        app.packageName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Checkbox(
+                                    checked = app.packageName in selected,
+                                    onCheckedChange = { GuardState.toggle(app.packageName) }
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                }
+                else -> Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text("Visão geral", style = MaterialTheme.typography.headlineMedium)
+                    androidx.compose.material3.Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = androidx.compose.material3.CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
+                        )
+                    ) {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                if (connected) "PROTEÇÃO EM EXECUÇÃO" else if (ready) "PRONTO PARA INICIAR" else "CONFIGURAÇÃO PENDENTE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                if (connected) "Monitoramento ativo"
+                                else if (ready) "Permissões concedidas"
+                                else "Permissões bloqueadas",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                            )
+                            Text(
+                                if (ready) "${selected.size} aplicativos selecionados."
+                                else "O Android ainda não autorizou o acesso necessário para detectar e bloquear outros aplicativos.",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            if (ready) {
+                                Button(
+                                    onClick = {
+                                        if (connected) context.stopService(Intent(context, UsageGuardService::class.java))
+                                        else androidx.core.content.ContextCompat.startForegroundService(
+                                            context, Intent(context, UsageGuardService::class.java)
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (connected) "Parar monitoramento" else "Iniciar monitoramento") }
+                            }
+                        }
+                    }
+                    Text("Permissões", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PermissionActionRow(
+                                title = "Acesso aos dados de uso",
+                                subtitle = "Detecta qual aplicativo está em primeiro plano",
+                                granted = usageGranted,
+                                onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                            )
+                            HorizontalDivider()
+                            PermissionActionRow(
+                                title = "Sobreposição",
+                                subtitle = "Permite exibir a tela de bloqueio sobre outros apps",
+                                granted = overlayGranted,
+                                onClick = {
+                                    context.startActivity(Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        android.net.Uri.parse("package:${context.packageName}")
+                                    ))
+                                }
+                            )
+                        }
+                    }
+                    if (!ready) {
+                        Text(
+                            "Se os controles estiverem cinza nas configurações, a restrição vem do Android. Este aplicativo não pode desbloqueá-los sozinho.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text("Ferramentas", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Prévia da tela de bloqueio", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Teste visual manual. Funciona sem permissões, mas não ativa o bloqueio automático.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = { context.startActivity(Intent(context, LockActivityDiagnostic::class.java)) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Abrir prévia") }
+                        }
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { page = "aplicativos" },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Gerenciar aplicativos (${selected.size})") }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { page = "atualizacoes" },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Atualizações") }
+                    Text(
+                        "Versão experimental · sem PIN ou biometria · não desative o Play Protect.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PermissionActionRow(
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    onClick: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(
+                if (granted) "Concedido" else "Pendente",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            )
+        }
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        androidx.compose.material3.TextButton(onClick = onClick) {
+            Text("Abrir configurações")
         }
     }
 }
