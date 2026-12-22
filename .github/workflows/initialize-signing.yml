@@ -1,0 +1,96 @@
+name: Inicializar assinatura permanente do Guardsent
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Digite CRIAR para gerar a primeira chave permanente'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  initialize:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'CRIAR'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.SIGNING_BOOTSTRAP_TOKEN }}
+      BACKUP_PASSPHRASE: ${{ secrets.SIGNING_BACKUP_PASSPHRASE }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verificar autorização e ausência de assinatura anterior
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$CONFIRMATION" = CRIAR
+          test -n "$GH_TOKEN"
+          test -n "$BACKUP_PASSPHRASE"
+          test "${#BACKUP_PASSPHRASE}" -ge 20
+          for secret in SIGNING_KEYSTORE_BASE64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD; do
+            if gh api "repos/$GH_REPO/actions/secrets/$secret" >/dev/null 2>&1; then
+              echo "::error::A assinatura já foi configurada ($secret). Inicialização cancelada."
+              exit 1
+            fi
+          done
+          gh api "repos/$GH_REPO/actions/secrets" --jq '.total_count' >/dev/null
+
+      - name: Gerar keystore e backup criptografado
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/guardsent-signing" "$RUNNER_TEMP/guardsent-backup"
+          KEYSTORE="$RUNNER_TEMP/guardsent-signing/guardsent-release.jks"
+          STORE_PASSWORD="$(openssl rand -hex 32)"
+          printf '%s' "$STORE_PASSWORD" > "$RUNNER_TEMP/guardsent-signing/password"
+          keytool -genkeypair -noprompt \
+            -keystore "$KEYSTORE" -storetype PKCS12 \
+            -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD" \
+            -alias guardsent-release -keyalg RSA -keysize 3072 \
+            -validity 10000 -dname "CN=Guardsent Release, O=Guardsent"
+          keytool -list -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -alias guardsent-release >/dev/null
+          tar -C "$RUNNER_TEMP/guardsent-signing" -czf "$RUNNER_TEMP/guardsent-signing/backup.tar.gz" guardsent-release.jks password
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 \
+            --output "$RUNNER_TEMP/guardsent-backup/guardsent-signing-backup.tar.gz.gpg" \
+            "$RUNNER_TEMP/guardsent-signing/backup.tar.gz"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --decrypt --output "$RUNNER_TEMP/guardsent-signing/verify.tar.gz" \
+            "$RUNNER_TEMP/guardsent-backup/guardsent-signing-backup.tar.gz.gpg"
+          cmp "$RUNNER_TEMP/guardsent-signing/backup.tar.gz" "$RUNNER_TEMP/guardsent-signing/verify.tar.gz"
+          keytool -list -v -keystore "$KEYSTORE" -storepass "$STORE_PASSWORD" -alias guardsent-release |
+            grep 'SHA256:' | head -n 1
+
+      - name: Disponibilizar backup criptografado
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardsent-backup-assinatura-criptografado
+          path: ${{ runner.temp }}/guardsent-backup/guardsent-signing-backup.tar.gz.gpg
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Configurar os quatro Secrets da assinatura
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/guardsent-signing/guardsent-release.jks"
+          STORE_PASSWORD="$(cat "$RUNNER_TEMP/guardsent-signing/password")"
+          base64 -w 0 "$KEYSTORE" | gh secret set SIGNING_KEYSTORE_BASE64 --repo "$GH_REPO"
+          printf '%s' "$STORE_PASSWORD" | gh secret set SIGNING_STORE_PASSWORD --repo "$GH_REPO"
+          printf '%s' guardsent-release | gh secret set SIGNING_KEY_ALIAS --repo "$GH_REPO"
+          printf '%s' "$STORE_PASSWORD" | gh secret set SIGNING_KEY_PASSWORD --repo "$GH_REPO"
+          for secret in SIGNING_KEYSTORE_BASE64 SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD; do
+            gh api "repos/$GH_REPO/actions/secrets/$secret" --jq '.name' >/dev/null
+          done
+
+      - name: Apagar material temporário
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/guardsent-signing" "$RUNNER_TEMP/guardsent-backup"
