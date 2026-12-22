@@ -36,6 +36,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -96,8 +100,57 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val usageGranted = UsageGuardService.hasUsageAccess(context)
     val overlayGranted = Settings.canDrawOverlays(context)
     val ready = usageGranted && overlayGranted
-    val cs = MaterialTheme.colorScheme
-    MaterialTheme {
+    var theme by remember { mutableStateOf(context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("theme", "system") ?: "system") }
+    val dark = if (theme == "system") isSystemInDarkTheme() else theme == "dark"
+    val colors = if (dark) darkColorScheme(
+        primary = Color(0xFFBCA9FF), background = Color(0xFF101018),
+        surface = Color(0xFF1B1925), primaryContainer = Color(0xFF35265D),
+        onPrimaryContainer = Color(0xFFF0E8FF)
+    ) else lightColorScheme(
+        primary = Color(0xFF6244B5), background = Color(0xFFF5F3FA),
+        surface = Color(0xFFFFFBFF), primaryContainer = Color(0xFFE6DFFF)
+    )
+    var dismissedUpdate by remember { mutableStateOf<Long?>(null) }
+    var dismissedPermissions by remember { mutableStateOf(false) }
+    val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
+    MaterialTheme(colorScheme = colors) {
+        if (newRelease != null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { dismissedUpdate = newRelease.versionCode },
+                title = { Text("Atualização disponível") },
+                text = { Text("Uma nova versão da Guardsent está disponível. Deseja ver os detalhes e instalar?") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        dismissedUpdate = newRelease.versionCode
+                        page = "atualizacoes"
+                    }) { Text("Ver atualização") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { dismissedUpdate = newRelease.versionCode }) {
+                        Text("Agora não")
+                    }
+                }
+            )
+        }
+        if (!enabled && !dismissedPermissions && newRelease == null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { dismissedPermissions = true },
+                title = { Text("Permissões necessárias") },
+                text = { Text("Autorize o acesso aos dados de uso e a sobreposição nas configurações do Android para ativar a proteção.") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        dismissedPermissions = true
+                        context.startActivity(
+                            if (!usageGranted) Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                            else Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))
+                        )
+                    }) { Text("Configurar") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { dismissedPermissions = true }) { Text("Depois") }
+                }
+            )
+        }
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -175,6 +228,27 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("Visão geral", style = MaterialTheme.typography.headlineMedium)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("Aparência", style = MaterialTheme.typography.titleMedium)
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("system" to "Sistema", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
+                                    androidx.compose.material3.FilterChip(
+                                        selected = theme == value,
+                                        onClick = {
+                                            theme = value
+                                            context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+                                                .edit().putString("theme", value).apply()
+                                        },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     androidx.compose.material3.Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.CardDefaults.cardColors(
