@@ -23,7 +23,11 @@ object GuardState {
         val prefs = context.applicationContext.getSharedPreferences("guardsent_protection", Context.MODE_PRIVATE)
         val stored = prefs.getStringSet("protected_packages", emptySet()).orEmpty().toSet()
         val restored = filterSelectablePackages(stored)
-        if (restored != stored && !prefs.edit().putStringSet("protected_packages", restored).commit()) return
+        if (restored != stored) {
+            // Keep the safe in-memory selection even if disk cleanup fails.
+            // The next successful toggle persists the sanitized set.
+            prefs.edit().putStringSet("protected_packages", restored).commit()
+        }
         selectedMutable.value = restored
         machine.updateProtected(restored)
         preferences = prefs
