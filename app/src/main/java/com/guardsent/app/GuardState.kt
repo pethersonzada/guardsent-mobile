@@ -60,7 +60,8 @@ class GuardMachine(private val ownPackage: String) {
 
     @Synchronized fun onForeground(pkg: String?): Decision {
         if (pkg.isNullOrBlank()) return Decision.IGNORE
-        if (pkg == foreground) return Decision.IGNORE
+        // Repeated blocked-app events may retry an overlay that Android failed to attach.
+        if (pkg == foreground) return if (pkg == blocked) Decision.SHOW else Decision.IGNORE
         foreground = pkg
         if (released != null && released != pkg) released = null
         if (pkg !in protectedPackages) {

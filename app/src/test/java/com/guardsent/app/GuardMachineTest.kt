@@ -13,10 +13,23 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, machine().onForeground("com.test.protected"))
     }
 
-    @Test fun duplicateEventsNeverReopen() {
+    @Test fun duplicateProtectedEventsRetryOverlayWithoutChangingSession() {
         val m = machine()
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun repeatedEventsAfterTemporaryReleaseDoNotRelock() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        m.releaseForTesting()
         assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun repeatedUnprotectedEventsRemainIgnored() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.other"))
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.other"))
     }
 
     @Test fun transitionToOtherPackageHidesOverlay() {
