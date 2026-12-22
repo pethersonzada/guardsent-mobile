@@ -109,7 +109,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         onInstall = { updates.install(context as Activity) },
                         modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                     )
-                } else Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
+                } else Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
                     if (info) {
                         Text("Privacidade e testes", style = MaterialTheme.typography.headlineMedium)
                         Spacer(Modifier.height(12.dp))
@@ -127,13 +127,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = {
                             context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Conceder acesso ao uso")
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Conceder acesso ao uso") }
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))) }, modifier = Modifier.fillMaxWidth()) { Text("Conceder sobreposição") }
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { if (UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)) { androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java)) } }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Iniciar monitoramento") }
                         Spacer(Modifier.height(8.dp))
-                        Button(onClick = { context.stopService(Intent(context, UsageGuardService::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Parar monitoramento") } }
+                        Button(onClick = { context.stopService(Intent(context, UsageGuardService::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Parar monitoramento") }
                         Spacer(Modifier.height(12.dp))
                         Button(
                             onClick = { context.startActivity(Intent(context, LockActivityDiagnostic::class.java)) },
@@ -144,7 +144,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         Text("Aplicativos protegidos (experimental)", style = MaterialTheme.typography.titleMedium)
                         Text("Nunca selecione apps essenciais. A liberação não valida identidade.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
-                        LazyColumn(Modifier.weight(1f)) {
+                        LazyColumn(Modifier.fillMaxWidth().height(300.dp)) {
                             items(apps, key = { it.packageName }) { app ->
                                 androidx.compose.foundation.layout.Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
