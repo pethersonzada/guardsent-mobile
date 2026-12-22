@@ -23,6 +23,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -107,7 +108,7 @@ class UsageGuardService : Service() {
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle("Guardsent monitorando")
-            .setContentText("Toque para gerenciar ou interromper a proteção experimental")
+            .setContentText("Toque para gerenciar a proteção")
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -128,8 +129,16 @@ class UsageGuardService : Service() {
             setPadding(32, 32, 32, 32)
             setBackgroundColor(Color.BLACK)
         }
+        GuardState.machine.blockedPackage()?.let { target ->
+            try {
+                layout.addView(ImageView(this).apply {
+                    setImageDrawable(packageManager.getApplicationIcon(target))
+                    contentDescription = "Aplicativo protegido"
+                }, LinearLayout.LayoutParams(112, 112).apply { bottomMargin = 28 })
+            } catch (_: Exception) { }
+        }
         layout.addView(TextView(this).apply {
-            text = "Guardsent: bloqueio experimental"
+            text = "Aplicativo bloqueado"
             textSize = 24f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -144,7 +153,7 @@ class UsageGuardService : Service() {
             }
         })
         layout.addView(Button(this).apply {
-            text = "Desbloquear com biometria ou PIN"
+            text = "Desbloquear com Android"
             setOnClickListener {
                 val target = GuardState.machine.blockedPackage() ?: return@setOnClickListener
                 try {
