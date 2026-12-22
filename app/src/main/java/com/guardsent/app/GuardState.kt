@@ -54,6 +54,8 @@ class GuardMachine(private val ownPackage: String) {
         protectedPackages = packages - ownPackage
         if (blocked !in protectedPackages) blocked = null
         if (released !in protectedPackages) released = null
+        // Reevaluate the current app on the next window event after selection changes.
+        foreground = null
     }
 
     @Synchronized fun onForeground(pkg: String?): Decision {

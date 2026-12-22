@@ -58,6 +58,20 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.HIDE, machine().onForeground("com.test.other"))
     }
 
+    @Test fun selectingForegroundAppReevaluatesOnNextEvent() {
+        val m = GuardMachine("com.guardsent.app")
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.protected"))
+        m.updateProtected(setOf("com.test.protected"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun removingProtectionReevaluatesOnNextEvent() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        m.updateProtected(emptySet())
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.protected"))
+    }
+
     @Test fun protectedSelectionRemovalStopsLocking() {
         val m = machine()
         m.updateProtected(emptySet())
