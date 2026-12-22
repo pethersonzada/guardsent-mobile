@@ -43,9 +43,10 @@ object GuardState {
         machine.updateProtected(next)
     }
 
-    fun serviceConnected(yes: Boolean) {
+    @Synchronized fun serviceConnected(yes: Boolean) {
+        // A rebind starts a fresh session; temporary releases must never survive it.
+        machine.reset()
         connectedMutable.value = yes
-        if (!yes) machine.reset()
     }
 
     internal fun filterSelectablePackages(packages: Set<String>): Set<String> =
