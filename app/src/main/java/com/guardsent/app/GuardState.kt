@@ -63,7 +63,9 @@ class GuardMachine(private val ownPackage: String) {
     private var blocked: String? = null
 
     @Synchronized fun updateProtected(packages: Set<String>) {
-        protectedPackages = packages - ownPackage
+        protectedPackages = packages.filterTo(mutableSetOf()) { pkg ->
+            pkg != ownPackage && GuardState.isSelectablePackage(pkg)
+        }
         if (blocked !in protectedPackages) blocked = null
         if (released !in protectedPackages) released = null
         // Reevaluate the current app on the next window event after selection changes.

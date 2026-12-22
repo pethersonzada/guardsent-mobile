@@ -9,6 +9,28 @@ class GuardMachineTest {
         updateProtected(setOf("com.test.protected", "com.guardsent.app"))
     }
 
+    @Test fun criticalPackagesAreRejectedEvenWhenPassedDirectlyToMachine() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf(
+            "com.android.phone",
+            "com.samsung.android.dialer",
+            "com.android.settings",
+            "com.vendor.emergencyassistant",
+            "com.guardsent.app",
+            "com.test.protected"
+        ))
+        listOf(
+            "com.android.phone",
+            "com.samsung.android.dialer",
+            "com.android.settings",
+            "com.vendor.emergencyassistant",
+            "com.guardsent.app"
+        ).forEach { pkg ->
+            assertEquals(GuardMachine.Decision.HIDE, m.onForeground(pkg))
+        }
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
     @Test fun protectedPackageTriggersOverlay() {
         assertEquals(GuardMachine.Decision.SHOW, machine().onForeground("com.test.protected"))
     }
