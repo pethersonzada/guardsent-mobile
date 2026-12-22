@@ -153,14 +153,19 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
         }
         Scaffold(
             bottomBar = {
-                androidx.compose.material3.NavigationBar {
-                    listOf("inicio" to "Início", "aplicativos" to "Apps", "seguranca" to "Segurança", "atualizacoes" to "Ajustes").forEachIndexed { index, item ->
-                        androidx.compose.material3.NavigationBarItem(
-                            selected = page == item.first,
-                            onClick = { page = item.first },
-                            icon = { Text((index + 1).toString(), style = MaterialTheme.typography.labelSmall) },
-                            label = { Text(item.second) }
-                        )
+                androidx.compose.material3.Surface(tonalElevation = 3.dp) {
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        listOf("inicio" to "Início", "aplicativos" to "Apps", "seguranca" to "Segurança", "atualizacoes" to "Ajustes").forEach { item ->
+                            androidx.compose.material3.TextButton(onClick = { page = item.first }) {
+                                Text(
+                                    item.second,
+                                    color = if (page == item.first) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             },
