@@ -111,6 +111,8 @@ class GuardMachine(private val ownPackage: String) {
         return Decision.SHOW
     }
 
+    @Synchronized fun blockedPackage(): String? = blocked
+
     @Synchronized fun releaseAfterAuthentication(expectedPackage: String): Boolean {
         if (blocked != expectedPackage || foreground != expectedPackage) return false
         released = expectedPackage
