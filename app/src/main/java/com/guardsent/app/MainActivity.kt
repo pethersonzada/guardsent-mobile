@@ -152,6 +152,18 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
             )
         }
         Scaffold(
+            bottomBar = {
+                androidx.compose.material3.NavigationBar {
+                    listOf("inicio" to "Início", "aplicativos" to "Apps", "seguranca" to "Segurança", "atualizacoes" to "Ajustes").forEachIndexed { index, item ->
+                        androidx.compose.material3.NavigationBarItem(
+                            selected = page == item.first,
+                            onClick = { page = item.first },
+                            icon = { Text((index + 1).toString(), style = MaterialTheme.typography.labelSmall) },
+                            label = { Text(item.second) }
+                        )
+                    }
+                }
+            },
             topBar = {
                 TopAppBar(
                     title = {
@@ -180,6 +192,34 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     onInstall = { updates.install(context as Activity) },
                     modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                 )
+                "seguranca" -> Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text("Segurança", style = MaterialTheme.typography.headlineMedium)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Biometria e PIN do dispositivo", style = MaterialTheme.typography.titleLarge)
+                            Text("Integração em desenvolvimento. A proteção atual ainda é experimental.")
+                        }
+                    }
+                    Text("Permissões", style = MaterialTheme.typography.titleLarge)
+                    PermissionActionRow(
+                        title = "Dados de uso",
+                        subtitle = "Detecta aplicativos abertos",
+                        granted = usageGranted,
+                        onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                    )
+                    PermissionActionRow(
+                        title = "Sobreposição",
+                        subtitle = "Mostra a tela de bloqueio",
+                        granted = overlayGranted,
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)))
+                        }
+                    )
+                }
                 "aplicativos" -> Column(
                     Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                 ) {
