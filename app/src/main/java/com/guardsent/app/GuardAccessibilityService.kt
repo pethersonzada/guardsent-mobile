@@ -42,6 +42,12 @@ class GuardAccessibilityService : AccessibilityService() {
         GuardState.machine.reset()
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        hideOverlay()
+        GuardState.serviceConnected(false)
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         hideOverlay()
         GuardState.serviceConnected(false)
