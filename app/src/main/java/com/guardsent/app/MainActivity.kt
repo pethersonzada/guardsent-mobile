@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         active.value = isAccessibilityEnabled(this)
+        GuardState.initialize(this)
         updateController = UpdateController(this)
         setContent { GuardsentApp(active.value, updateController) }
         updateController.onAppOpened()
@@ -123,7 +124,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     if (info) {
                         Text("Privacidade e testes", style = MaterialTheme.typography.headlineMedium)
                         Spacer(Modifier.height(12.dp))
-                        Text("Seleção apenas em memória. Sem coleta de conteúdo, internet ou autenticação. O bloqueio é experimental e pode falhar em algumas transições.")
+                        Text("A seleção de aplicativos é salva apenas neste aparelho. Sem coleta de conteúdo dos aplicativos ou autenticação. O bloqueio é experimental e pode falhar em algumas transições.")
                         Spacer(Modifier.height(16.dp))
                         Button(onClick = { info = false }) { Text("Voltar") }
                     } else {
@@ -137,7 +138,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         }, modifier = Modifier.fillMaxWidth()) { Text("Abrir configurações de acessibilidade") }
                         Spacer(Modifier.height(12.dp))
-                        Text("Seleção temporária para testes", style = MaterialTheme.typography.titleMedium)
+                        Text("Aplicativos protegidos (experimental)", style = MaterialTheme.typography.titleMedium)
                         Text("Nunca selecione apps essenciais. A liberação não valida identidade.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
                         LazyColumn(Modifier.weight(1f)) {

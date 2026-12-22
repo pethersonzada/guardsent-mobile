@@ -1,10 +1,11 @@
 package com.guardsent.app
 
+import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Ephemeral, process-local proof of concept. Nothing here is persisted.
+ * Experimental selection persists locally. No screen content is stored.
  * Accessibility callbacks run on the main thread; the state machine also synchronizes its own methods.
  */
 object GuardState {
@@ -15,11 +16,24 @@ object GuardState {
     val connected = connectedMutable.asStateFlow()
 
     val machine = GuardMachine(BuildConfig.APPLICATION_ID)
+    private var preferences: android.content.SharedPreferences? = null
 
-    fun toggle(packageName: String) {
+    @Synchronized fun initialize(context: Context) {
+        if (preferences != null) return
+        val prefs = context.applicationContext.getSharedPreferences("guardsent_protection", Context.MODE_PRIVATE)
+        val restored = prefs.getStringSet("protected_packages", emptySet()).orEmpty()
+            .filterTo(mutableSetOf())(::isSelectablePackage)
+        selectedMutable.value = restored
+        machine.updateProtected(restored)
+        preferences = prefs
+    }
+
+    @Synchronized fun toggle(packageName: String) {
         if (!isSelectablePackage(packageName)) return
         val next = selectedMutable.value.toMutableSet()
         if (!next.add(packageName)) next.remove(packageName)
+        val prefs = preferences ?: return
+        if (!prefs.edit().putStringSet("protected_packages", next.toSet()).commit()) return
         selectedMutable.value = next
         machine.updateProtected(next)
     }

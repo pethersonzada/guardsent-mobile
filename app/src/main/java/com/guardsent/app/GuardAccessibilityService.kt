@@ -24,6 +24,7 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        GuardState.initialize(this)
         GuardState.serviceConnected(true)
     }
 
