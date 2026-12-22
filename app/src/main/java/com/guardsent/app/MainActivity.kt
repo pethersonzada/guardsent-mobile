@@ -132,7 +132,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         Spacer(Modifier.height(10.dp))
                         Text(if (enabled && connected) "Serviço ativo e conectado" else if (enabled) "Serviço habilitado; aguardando conexão" else "Serviço de acessibilidade desativado")
                         Spacer(Modifier.height(8.dp))
-                        Text("Para ativar, abra Acessibilidade nas configurações, procure Guardsent em aplicativos instalados e habilite manualmente. Você poderá desativar quando quiser.")
+                        Text("Permissão sensível: o Guardsent identifica o aplicativo em primeiro plano para exibir um bloqueio experimental. Não solicita leitura do conteúdo das telas, capturas ou gestos.")
+                        Spacer(Modifier.height(8.dp))
+                        Text("O Play Protect pode bloquear essa permissão. Não desative as proteções do Android para usar o Guardsent. Você pode desativar o serviço quando quiser.")
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = {
                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
