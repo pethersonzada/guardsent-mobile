@@ -111,12 +111,15 @@ class GuardMachine(private val ownPackage: String) {
         return Decision.SHOW
     }
 
-    @Synchronized fun releaseForTesting(): String? {
-        val pkg = blocked ?: return null
-        released = pkg
+    @Synchronized fun releaseAfterAuthentication(expectedPackage: String): Boolean {
+        if (blocked != expectedPackage || foreground != expectedPackage) return false
+        released = expectedPackage
         blocked = null
-        return pkg
+        return true
     }
+
+    @Deprecated("Unsafe unlock disabled")
+    @Synchronized fun releaseForTesting(): String? = null
 
     @Synchronized fun returnHome() {
         foreground = null
