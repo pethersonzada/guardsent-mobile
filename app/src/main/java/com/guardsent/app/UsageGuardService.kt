@@ -35,6 +35,7 @@ class UsageGuardService : Service() {
     companion object {
         private const val CHANNEL = "guardsent_monitor"
         private const val NOTIFICATION_ID = 20
+        const val ACTION_AUTHENTICATED = "com.guardsent.app.AUTHENTICATED"
         fun hasUsageAccess(context: Context): Boolean {
             val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
             return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
@@ -66,7 +67,7 @@ class UsageGuardService : Service() {
                         lastEventTime = event.timeStamp
                     }
                 }
-                if (newest != null) {
+                if (newest != null && newest != packageName) {
                     when (GuardState.machine.onForeground(newest)) {
                         GuardMachine.Decision.SHOW -> showOverlay()
                         GuardMachine.Decision.HIDE -> hideOverlay()
@@ -89,6 +90,10 @@ class UsageGuardService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_AUTHENTICATED) {
+            hideOverlay()
+            return START_NOT_STICKY
+        }
         if (!hasUsageAccess(this) || !Settings.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
@@ -134,12 +139,16 @@ class UsageGuardService : Service() {
             }
         })
         layout.addView(Button(this).apply {
-            text = "Liberar para teste (sem autenticação)"
+            text = "Desbloquear com biometria ou PIN"
             setOnClickListener {
-                GuardState.machine.releaseForTesting()
-                hideOverlay()
+                val target = GuardState.machine.blockedPackage() ?: return@setOnClickListener
+                startActivity(Intent(this@UsageGuardService, UnlockActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(UnlockActivity.EXTRA_PACKAGE, target)
+                })
             }
         })
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
