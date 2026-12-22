@@ -92,11 +92,11 @@ class UsageGuardService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_AUTHENTICATED) {
-            hideOverlay()
+            if (GuardState.machine.blockedPackage() == null) hideOverlay()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUTH_CANCELLED) {
-            if (GuardState.machine.blockedPackage() != null) showOverlay()
+            if (hasUsageAccess(this) && Settings.canDrawOverlays(this) && GuardState.machine.blockedPackage() != null) showOverlay()
             return START_NOT_STICKY
         }
         if (!hasUsageAccess(this) || !Settings.canDrawOverlays(this)) {
