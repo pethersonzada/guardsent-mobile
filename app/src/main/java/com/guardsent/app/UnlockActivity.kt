@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.graphics.Color
 import android.widget.TextView
 import android.view.Gravity
+import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -16,6 +17,7 @@ class UnlockActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         window.setBackgroundDrawableResource(android.R.color.black)
         setContentView(TextView(this).apply {
             text = "Autenticação Guardsent"
@@ -24,8 +26,9 @@ class UnlockActivity : FragmentActivity() {
             gravity = Gravity.CENTER
             setBackgroundColor(Color.BLACK)
         })
+        GuardState.initialize(this)
         val target = intent.getStringExtra(EXTRA_PACKAGE)
-        if (target.isNullOrBlank()) {
+        if (target.isNullOrBlank() || GuardState.machine.blockedPackage() != target) {
             finish()
             return
         }
