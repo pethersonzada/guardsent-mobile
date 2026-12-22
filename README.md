@@ -1,24 +1,40 @@
 # Guardsent
 
-Aplicativo Android nativo de código aberto para proteção de aplicativos. Fundação técnica (etapa 01), sem implementação de bloqueio ou autenticação.
+Aplicativo Android nativo de código aberto para proteção experimental de aplicativos.
 
-## Estado
+## Estado atual
 
-Versão 0.2.0 (versionCode 2), package `com.guardsent.app`, Kotlin, Jetpack Compose, Material 3, Android API 34–36. A etapa 02.1 adiciona verificação e download de atualizações pela API pública do GitHub Releases. O bloqueio e o serviço de acessibilidade permanecem offline; não há backend, cadastro, anúncios ou telemetria.
+Versão **0.2.0** (`versionCode 2`), pacote `com.guardsent.app`, Kotlin, Jetpack Compose, Material 3, Android API 34–36.
 
-**Recuperação:** o ZIP da etapa 01.2 foi identificado na Biblioteca do ChatGPT, porém não pôde ser recuperado como bytes no ambiente de execução. O repositório remoto continha apenas um README. A fundação foi reconstruída a partir dos requisitos conhecidos. Não há equivalência de código comprovada com 01.2. Ver `docs/reconstrucao-etapa-01-3.md`.
+A etapa 02 implementa um protótipo de bloqueio com AccessibilityService e overlay. A seleção de aplicativos fica **somente na memória** e desaparece quando o processo é encerrado. O botão de liberação para testes **não autentica o usuário**. Não trate o protótipo como uma barreira de segurança.
 
-## Build, CI e distribuição
+Não há backend, cadastro, anúncios ou telemetria. A rede é utilizada pelo mecanismo de atualização.
+
+## Canal de atualizações
+
+O canal está implementado no aplicativo, em **Atualizações**, usando as versões estáveis publicadas em [GitHub Releases](https://github.com/pethersonzada/guardsent-mobile/releases). Inclui:
+
+- Verificação ao abrir o aplicativo e verificações periódicas opcionais (diárias ou semanais), via WorkManager.
+- Consulta à release estável, exibição das novidades, download com progresso e cancelamento.
+- Verificação da origem HTTPS, do SHA-256, do pacote, da versão e da compatibilidade do certificado de assinatura.
+- Instalação iniciada somente por ação do usuário, com confirmação do instalador do Android.
+
+**Disponibilidade:** o canal só oferece APKs quando existir uma release publicada. A assinatura permanente foi inicializada no GitHub Actions, mas a primeira release assinada `v0.2.0` ainda precisa ser publicada. O aplicativo não instala atualizações silenciosamente.
+
+**Atenção:** APKs de debug ou assinados com outra chave não recebem atualização por cima da versão oficial. A primeira instalação oficial e as versões posteriores precisam usar o mesmo certificado.
+
+## Build e distribuição
+
+Requisitos: JDK 17, Android SDK 36 e Build Tools 36.0.0. Gradle wrapper 8.13 versionado.
 
 ```sh
-./gradlew --version
-./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-Android SDK 36, Build Tools 36.0.0 e JDK 17. O wrapper oficial Gradle 8.13 está versionado. O CI existente continua produzindo APK debug e relatórios. A publicação assinada está no workflow manual **Publish signed Android release** e depende dos quatro Secrets de assinatura. Consulte [docs/etapa-02.1.md](docs/etapa-02.1.md) antes de configurar credenciais ou publicar.
+O CI compila e executa testes. A publicação assinada ocorre exclusivamente pelo workflow manual [Publicar release assinada](https://github.com/pethersonzada/guardsent-mobile/actions/workflows/publish-release.yml), com confirmação `PUBLICAR` na branch `main`. Não execute novamente o workflow de inicialização da chave. Consulte [docs/etapa-02.1.md](docs/etapa-02.1.md) e [docs/assinatura-sem-termux.md](docs/assinatura-sem-termux.md).
 
-## Escopo
+## Recuperação do projeto
 
-O AccessibilityService e o overlay da etapa 02 são experimentais, não uma barreira de segurança. A assinatura de distribuição não está configurada até que o proprietário crie e armazene a chave persistente nos GitHub Actions Secrets.
+A fundação foi reconstruída a partir dos requisitos conhecidos porque o ZIP anterior não estava disponível como bytes. Não há equivalência de código comprovada com a versão anterior. Consulte [docs/reconstrucao-etapa-01-3.md](docs/reconstrucao-etapa-01-3.md).
 
 Licença MIT.

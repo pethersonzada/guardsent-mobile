@@ -190,6 +190,10 @@ private fun UpdateSettingsScreen(
         Text("Atualizações", style = MaterialTheme.typography.headlineMedium)
         Text("Versão instalada: ${state.installedVersionName} (${state.installedVersionCode})")
         Text(
+            "Canal: GitHub Releases (estável). A instalação exige confirmação no Android.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
             when {
                 state.checking -> "Verificando atualizações…"
                 state.downloading -> "Baixando atualização…"
