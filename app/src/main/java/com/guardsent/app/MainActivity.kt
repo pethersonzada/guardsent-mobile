@@ -9,8 +9,12 @@ import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,6 +49,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.guardsent.app.updates.UpdateController
@@ -97,6 +125,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val connected by GuardState.connected.collectAsState()
     val apps = remember { queryLaunchableApps(context) }
     var page by remember { mutableStateOf("inicio") }
+    var appSearch by remember { mutableStateOf("") }
     val usageGranted = UsageGuardService.hasUsageAccess(context)
     val overlayGranted = Settings.canDrawOverlays(context)
     val ready = usageGranted && overlayGranted
@@ -153,19 +182,20 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
         }
         Scaffold(
             bottomBar = {
-                androidx.compose.material3.Surface(tonalElevation = 3.dp) {
-                    androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        listOf("inicio" to "Início", "aplicativos" to "Apps", "seguranca" to "Segurança", "configuracoes" to "Ajustes").forEach { item ->
-                            androidx.compose.material3.TextButton(onClick = { page = item.first }) {
-                                Text(
-                                    item.second,
-                                    color = if (page == item.first) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+                NavigationBar(modifier = Modifier.navigationBarsPadding(), tonalElevation = 4.dp) {
+                    listOf(
+                        Triple("inicio", "Início", Icons.Outlined.Home),
+                        Triple("aplicativos", "Apps", Icons.Outlined.Apps),
+                        Triple("seguranca", "Segurança", Icons.Outlined.Shield),
+                        Triple("configuracoes", "Ajustes", Icons.Outlined.Settings)
+                    ).forEach { (destination, label, icon) ->
+                        NavigationBarItem(
+                            selected = page == destination || (page == "atualizacoes" && destination == "configuracoes"),
+                            onClick = { page = destination },
+                            icon = { Icon(icon, contentDescription = null) },
+                            label = { Text(label) },
+                            alwaysShowLabel = true
+                        )
                     }
                 }
             },
@@ -204,42 +234,81 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                 ) {
                     Text("Configurações", style = MaterialTheme.typography.headlineMedium)
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text("Aparência", style = MaterialTheme.typography.titleMedium)
-                            androidx.compose.foundation.layout.Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf("system" to "Sistema", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
-                                    androidx.compose.material3.FilterChip(
-                                        selected = theme == value,
-                                        onClick = {
-                                            theme = value
-                                            context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-                                                .edit().putString("theme", value).apply()
-                                        },
-                                        label = { Text(label) }
-                                    )
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Aparência", style = MaterialTheme.typography.titleLarge)
+                            listOf(
+                                Triple("system", "Automático", Icons.Outlined.BrightnessAuto),
+                                Triple("light", "Tema claro", Icons.Outlined.LightMode),
+                                Triple("dark", "Tema escuro", Icons.Outlined.DarkMode)
+                            ).forEach { (value, label, icon) ->
+                                androidx.compose.material3.Surface(
+                                    onClick = {
+                                        theme = value
+                                        context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+                                            .edit().putString("theme", value).apply()
+                                    },
+                                    color = if (theme == value) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(Modifier.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Icon(icon, contentDescription = null)
+                                        Text(label, Modifier.weight(1f))
+                                        androidx.compose.material3.RadioButton(
+                                            selected = theme == value,
+                                            onClick = {
+                                                theme = value
+                                                context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+                                                    .edit().putString("theme", value).apply()
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Atualizações", style = MaterialTheme.typography.titleLarge)
-                            Text("Versão instalada: ${updateState.installedVersionName}")
-                            androidx.compose.material3.Button(onClick = { page = "atualizacoes" }) {
-                                Text("Gerenciar atualizações")
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Update, contentDescription = null)
+                                Text("Atualizações", style = MaterialTheme.typography.titleLarge)
                             }
+                            Text("Versão instalada: ${updateState.installedVersionName}")
+                            Button(onClick = { page = "atualizacoes" }) { Text("Gerenciar atualizações") }
+                        }
+                    }
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Info, contentDescription = null)
+                                Text("Sobre o Guardsent", style = MaterialTheme.typography.titleLarge)
+                            }
+                            Text("Projeto independente, gratuito e sem fins lucrativos.")
+                            androidx.compose.material3.OutlinedButton(onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/pethersonzada")))
+                            }) {
+                                Icon(Icons.Outlined.OpenInNew, contentDescription = null)
+                                Spacer(Modifier.size(8.dp))
+                                Text("Perfil do desenvolvedor")
+                            }
+                            androidx.compose.material3.OutlinedButton(onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/pethersonzada/guardsent-mobile")))
+                            }) { Text("Código-fonte do projeto") }
                         }
                     }
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Ferramentas de diagnóstico", style = MaterialTheme.typography.titleLarge)
-                            Text("Prévia manual da tela de bloqueio.")
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.BugReport, contentDescription = null)
+                                Text("Diagnóstico", style = MaterialTheme.typography.titleLarge)
+                            }
+                            Text("Prévia técnica isolada da tela de bloqueio, sem sobreposição. Não representa a proteção real.")
                             androidx.compose.material3.OutlinedButton(onClick = {
                                 context.startActivity(Intent(context, LockActivityDiagnostic::class.java))
-                            }) { Text("Abrir prévia") }
+                            }) { Text("Abrir prévia técnica") }
                         }
                     }
                 }
@@ -290,12 +359,35 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         )
                     }
                     Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = appSearch,
+                        onValueChange = { appSearch = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Pesquisar aplicativos") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
                     LazyColumn(Modifier.weight(1f)) {
-                        items(apps, key = { it.packageName }) { app ->
+                        items(apps.filter { appSearch.isBlank() || it.label.contains(appSearch, ignoreCase = true) || it.packageName.contains(appSearch, ignoreCase = true) }, key = { it.packageName }) { app ->
                             androidx.compose.foundation.layout.Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                             ) {
+                                val iconBitmap = remember(app.packageName) {
+                                    try {
+                                        val drawable = context.packageManager.getApplicationIcon(app.packageName)
+                                        val bitmap = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+                                        val canvas = android.graphics.Canvas(bitmap)
+                                        drawable.setBounds(0, 0, 96, 96)
+                                        drawable.draw(canvas)
+                                        bitmap.asImageBitmap()
+                                    } catch (_: Exception) { null }
+                                }
+                                if (iconBitmap != null) {
+                                    Image(bitmap = iconBitmap, contentDescription = null, modifier = Modifier.size(40.dp))
+                                    Spacer(Modifier.size(12.dp))
+                                }
                                 Column(Modifier.weight(1f)) {
                                     Text(app.label, style = MaterialTheme.typography.bodyLarge)
                                     Text(
