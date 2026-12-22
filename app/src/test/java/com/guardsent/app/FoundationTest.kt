@@ -28,6 +28,16 @@ class FoundationTest {
     }
 
     @Test
+    fun restoredSelectionRemovesCriticalPackages() {
+        assertEquals(setOf("com.example.notes"), GuardState.filterSelectablePackages(setOf("com.example.notes", "com.android.phone", "com.android.settings")))
+    }
+
+    @Test
+    fun restoredSelectionCanBeEmpty() {
+        assertEquals(emptySet<String>(), GuardState.filterSelectablePackages(setOf("android", "com.android.phone")))
+    }
+
+    @Test
     fun applicationPackageIsStable() {
         assertEquals("com.guardsent.app", BuildConfig.APPLICATION_ID)
     }

@@ -21,8 +21,9 @@ object GuardState {
     @Synchronized fun initialize(context: Context) {
         if (preferences != null) return
         val prefs = context.applicationContext.getSharedPreferences("guardsent_protection", Context.MODE_PRIVATE)
-        val restored = prefs.getStringSet("protected_packages", emptySet()).orEmpty()
-            .filterTo(mutableSetOf())(::isSelectablePackage)
+        val stored = prefs.getStringSet("protected_packages", emptySet()).orEmpty().toSet()
+        val restored = filterSelectablePackages(stored)
+        if (restored != stored && !prefs.edit().putStringSet("protected_packages", restored).commit()) return
         selectedMutable.value = restored
         machine.updateProtected(restored)
         preferences = prefs
@@ -42,6 +43,9 @@ object GuardState {
         connectedMutable.value = yes
         if (!yes) machine.reset()
     }
+
+    internal fun filterSelectablePackages(packages: Set<String>): Set<String> =
+        packages.filterTo(mutableSetOf())(::isSelectablePackage)
 
     /** Reusable safety filter. The launcher and operating system must stay recoverable. */
     fun isSelectablePackage(pkg: String): Boolean =
