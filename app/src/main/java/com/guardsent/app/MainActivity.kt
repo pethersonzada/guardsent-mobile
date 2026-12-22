@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        active.value = isAccessibilityEnabled(this)
+        active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
         GuardState.initialize(this)
         updateController = UpdateController(this)
         setContent { GuardsentApp(active.value, updateController) }
