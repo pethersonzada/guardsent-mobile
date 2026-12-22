@@ -28,7 +28,22 @@ class GuardMachineTest {
 
     @Test fun ownPackageIsIgnored() {
         val m = machine()
-        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.guardsent.app"))
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.guardsent.app"))
+    }
+
+    @Test fun openingGuardsentDismissesProtectedOverlay() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.guardsent.app"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun openingGuardsentExpiresTemporaryRelease() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        m.releaseForTesting()
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.guardsent.app"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
     @Test fun releaseOnlyForCurrentProtectedPackage() {

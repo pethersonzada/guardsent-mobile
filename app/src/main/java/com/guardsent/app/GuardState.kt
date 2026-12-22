@@ -59,7 +59,7 @@ class GuardMachine(private val ownPackage: String) {
     }
 
     @Synchronized fun onForeground(pkg: String?): Decision {
-        if (pkg.isNullOrBlank() || pkg == ownPackage) return Decision.IGNORE
+        if (pkg.isNullOrBlank()) return Decision.IGNORE
         if (pkg == foreground) return Decision.IGNORE
         foreground = pkg
         if (released != null && released != pkg) released = null
