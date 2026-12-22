@@ -2,6 +2,9 @@ package com.guardsent.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.graphics.Color
+import android.widget.TextView
+import android.view.Gravity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -13,6 +16,14 @@ class UnlockActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawableResource(android.R.color.black)
+        setContentView(TextView(this).apply {
+            text = "Autenticação Guardsent"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+        })
         val target = intent.getStringExtra(EXTRA_PACKAGE)
         if (target.isNullOrBlank()) {
             finish()
@@ -52,6 +63,15 @@ class UnlockActivity : FragmentActivity() {
                 .setAllowedAuthenticators(allowed)
                 .build()
         )
+    }
+
+    override fun onDestroy() {
+        if (!completed) {
+            startService(Intent(this, UsageGuardService::class.java).apply {
+                action = UsageGuardService.ACTION_AUTH_CANCELLED
+            })
+        }
+        super.onDestroy()
     }
 
     companion object {
