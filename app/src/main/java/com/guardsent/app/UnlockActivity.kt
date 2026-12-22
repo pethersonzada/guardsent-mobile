@@ -69,7 +69,7 @@ class UnlockActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
-        if (!completed) {
+        if (!completed && !isChangingConfigurations) {
             startService(Intent(this, UsageGuardService::class.java).apply {
                 action = UsageGuardService.ACTION_AUTH_CANCELLED
             })
