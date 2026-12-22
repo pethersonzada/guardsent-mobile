@@ -4,7 +4,7 @@ Aplicativo Android nativo de código aberto para proteção experimental de apli
 
 ## Estado atual
 
-Versão **0.2.0** (`versionCode 2`), pacote `com.guardsent.app`, Kotlin, Jetpack Compose, Material 3, Android API 34–36.
+Versão configurada na branch `main`: **0.2.1** (`versionCode 3`). Última release pública confirmada: **v0.2.0** (`versionCode 2`). Pacote `com.guardsent.app`, Kotlin, Jetpack Compose, Material 3, Android API 34–36.
 
 A etapa 02 implementa um protótipo de bloqueio com AccessibilityService e overlay. A seleção de aplicativos é persistida em armazenamento privado local e restaurada quando o aplicativo ou o serviço de acessibilidade inicia. Pacotes críticos conhecidos são filtrados novamente na restauração. A liberação temporária para testes permanece apenas na memória. O botão de liberação para testes **não autentica o usuário**. Não trate o protótipo como uma barreira de segurança.
 
