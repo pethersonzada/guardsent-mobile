@@ -1,7 +1,8 @@
 package com.guardsent.app
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuardMachineTest {
@@ -21,7 +22,7 @@ class GuardMachineTest {
         val m = GuardMachine("com.guardsent.app")
         m.updateProtected(setOf("com.test.first", "com.test.second"))
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.first"))
-        assertEquals("com.test.first", m.releaseForTesting())
+        assertTrue(m.releaseAfterAuthentication("com.test.first"))
         assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.first"))
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.second"))
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.first"))
@@ -30,7 +31,7 @@ class GuardMachineTest {
     @Test fun returnHomeClearsTemporaryRelease() {
         val m = machine()
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
-        m.releaseForTesting()
+        m.releaseAfterAuthentication("com.test.protected")
         m.returnHome()
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
@@ -67,7 +68,7 @@ class GuardMachineTest {
     @Test fun restoredSelectionDoesNotRestoreTemporaryRelease() {
         val m = machine()
         m.onForeground("com.test.protected")
-        m.releaseForTesting()
+        m.releaseAfterAuthentication("com.test.protected")
         m.reset()
         m.updateProtected(setOf("com.test.protected"))
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
@@ -76,7 +77,7 @@ class GuardMachineTest {
     @Test fun selectionChangeClearsTemporaryReleaseForRemovedApp() {
         val m = machine()
         m.onForeground("com.test.protected")
-        m.releaseForTesting()
+        m.releaseAfterAuthentication("com.test.protected")
         m.updateProtected(emptySet())
         m.updateProtected(setOf("com.test.protected"))
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
@@ -86,6 +87,20 @@ class GuardMachineTest {
         val m = machine()
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
         m.updateProtected(setOf("com.test.protected", "com.test.other"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun wrongPackageCannotUnlock() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        assertFalse(m.releaseAfterAuthentication("com.test.other"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun deprecatedTestUnlockAlwaysFails() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        assertEquals(null, m.releaseForTesting())
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
@@ -102,7 +117,7 @@ class GuardMachineTest {
     @Test fun repeatedEventsAfterTemporaryReleaseDoNotRelock() {
         val m = machine()
         m.onForeground("com.test.protected")
-        m.releaseForTesting()
+        m.releaseAfterAuthentication("com.test.protected")
         assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.protected"))
     }
 
@@ -134,23 +149,23 @@ class GuardMachineTest {
     @Test fun openingGuardsentExpiresTemporaryRelease() {
         val m = machine()
         m.onForeground("com.test.protected")
-        m.releaseForTesting()
+        m.releaseAfterAuthentication("com.test.protected")
         assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.guardsent.app"))
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
     @Test fun releaseOnlyForCurrentProtectedPackage() {
         val m = machine()
-        assertNull(m.releaseForTesting())
+        assertFalse(m.releaseAfterAuthentication("com.test.protected"))
         m.onForeground("com.test.protected")
-        assertEquals("com.test.protected", m.releaseForTesting())
+        assertTrue(m.releaseAfterAuthentication("com.test.protected"))
         assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.protected"))
     }
 
     @Test fun releaseExpiresWhenSwitchingAway() {
         val m = machine()
         m.onForeground("com.test.protected")
-        m.releaseForTesting()
+        m.releaseAfterAuthentication("com.test.protected")
         m.onForeground("com.test.other")
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
