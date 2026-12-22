@@ -45,7 +45,7 @@ object GuardState {
     }
 
     internal fun filterSelectablePackages(packages: Set<String>): Set<String> =
-        packages.filterTo(mutableSetOf())(::isSelectablePackage)
+        packages.filterTo(mutableSetOf(), ::isSelectablePackage)
 
     /** Reusable safety filter. The launcher and operating system must stay recoverable. */
     fun isSelectablePackage(pkg: String): Boolean =
