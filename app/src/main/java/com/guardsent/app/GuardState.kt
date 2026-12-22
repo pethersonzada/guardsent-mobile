@@ -38,9 +38,21 @@ object GuardState {
         pkg != "com.android.settings" &&
         pkg != "com.google.android.permissioncontroller" &&
         pkg != "com.samsung.android.permissioncontroller" &&
+        pkg != "com.android.phone" &&
+        pkg != "com.android.server.telecom" &&
+        pkg != "com.android.dialer" &&
+        pkg != "com.google.android.dialer" &&
+        pkg != "com.samsung.android.dialer" &&
+        pkg != "com.samsung.android.incallui" &&
+        pkg != "com.android.incallui" &&
+        pkg != "com.android.emergency" &&
+        pkg != "com.google.android.emergency" &&
+        pkg != "com.samsung.android.emergency" &&
         !pkg.contains("launcher", ignoreCase = true) &&
         !pkg.contains("settings", ignoreCase = true) &&
-        !pkg.contains("permissioncontroller", ignoreCase = true)
+        !pkg.contains("permissioncontroller", ignoreCase = true) &&
+        !pkg.contains("emergency", ignoreCase = true) &&
+        !pkg.contains("incallui", ignoreCase = true)
 }
 
 /** Deterministic event-driven lock state; no screen content is ever consumed. */
