@@ -135,6 +135,12 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { context.stopService(Intent(context, UsageGuardService::class.java)) }, modifier = Modifier.fillMaxWidth()) { Text("Parar monitoramento") } }
                         Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { context.startActivity(Intent(context, LockActivityDiagnostic::class.java)) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Testar tela sem sobreposição") }
+                        Text("Teste manual de Activity. Não comprova abertura automática em segundo plano.", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(12.dp))
                         Text("Aplicativos protegidos (experimental)", style = MaterialTheme.typography.titleMedium)
                         Text("Nunca selecione apps essenciais. A liberação não valida identidade.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
