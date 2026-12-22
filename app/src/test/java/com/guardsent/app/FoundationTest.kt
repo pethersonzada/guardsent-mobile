@@ -23,6 +23,31 @@ class FoundationTest {
     }
 
     @Test
+    fun criticalPackageNameVariantsAreExcluded() {
+        listOf(
+            "com.vendor.LAUNCHER",
+            "com.vendor.Settings",
+            "com.vendor.PermissionController",
+            "com.vendor.EMERGENCY",
+            "com.vendor.InCallUI",
+            "",
+            "android",
+            BuildConfig.APPLICATION_ID
+        ).forEach { pkg ->
+            assertFalse("Should not protect $pkg", GuardState.isSelectablePackage(pkg))
+        }
+    }
+
+    @Test
+    fun restoredSelectionRetainsOnlyOrdinaryPackages() {
+        val restored = GuardState.filterSelectablePackages(
+            setOf("com.example.notes", "com.example.camera", "com.vendor.LAUNCHER",
+                "com.vendor.Settings", "com.android.phone", BuildConfig.APPLICATION_ID)
+        )
+        assertEquals(setOf("com.example.notes", "com.example.camera"), restored)
+    }
+
+    @Test
     fun ordinaryApplicationsRemainSelectable() {
         assertTrue(GuardState.isSelectablePackage("com.example.notes"))
     }
