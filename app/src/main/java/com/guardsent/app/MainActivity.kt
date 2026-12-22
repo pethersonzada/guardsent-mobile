@@ -158,7 +158,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        listOf("inicio" to "Início", "aplicativos" to "Apps", "seguranca" to "Segurança", "atualizacoes" to "Ajustes").forEach { item ->
+                        listOf("inicio" to "Início", "aplicativos" to "Apps", "seguranca" to "Segurança", "configuracoes" to "Ajustes").forEach { item ->
                             androidx.compose.material3.TextButton(onClick = { page = item.first }) {
                                 Text(
                                     item.second,
@@ -197,6 +197,52 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     onInstall = { updates.install(context as Activity) },
                     modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                 )
+                "configuracoes" -> Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    Text("Configurações", style = MaterialTheme.typography.headlineMedium)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("Aparência", style = MaterialTheme.typography.titleMedium)
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("system" to "Sistema", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
+                                    androidx.compose.material3.FilterChip(
+                                        selected = theme == value,
+                                        onClick = {
+                                            theme = value
+                                            context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+                                                .edit().putString("theme", value).apply()
+                                        },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Atualizações", style = MaterialTheme.typography.titleLarge)
+                            Text("Versão instalada: ${updateState.installedVersionName}")
+                            androidx.compose.material3.Button(onClick = { page = "atualizacoes" }) {
+                                Text("Gerenciar atualizações")
+                            }
+                        }
+                    }
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Ferramentas de diagnóstico", style = MaterialTheme.typography.titleLarge)
+                            Text("Prévia manual da tela de bloqueio.")
+                            androidx.compose.material3.OutlinedButton(onClick = {
+                                context.startActivity(Intent(context, LockActivityDiagnostic::class.java))
+                            }) { Text("Abrir prévia") }
+                        }
+                    }
+                }
                 "seguranca" -> Column(
                     Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 16.dp),
@@ -273,27 +319,6 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("Visão geral", style = MaterialTheme.typography.headlineMedium)
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text("Aparência", style = MaterialTheme.typography.titleMedium)
-                            androidx.compose.foundation.layout.Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf("system" to "Sistema", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
-                                    androidx.compose.material3.FilterChip(
-                                        selected = theme == value,
-                                        onClick = {
-                                            theme = value
-                                            context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-                                                .edit().putString("theme", value).apply()
-                                        },
-                                        label = { Text(label) }
-                                    )
-                                }
-                            }
-                        }
-                    }
                     androidx.compose.material3.Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.CardDefaults.cardColors(
@@ -331,51 +356,6 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             }
                         }
                     }
-                    Text("Permissões", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PermissionActionRow(
-                                title = "Acesso aos dados de uso",
-                                subtitle = "Detecta qual aplicativo está em primeiro plano",
-                                granted = usageGranted,
-                                onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                            )
-                            HorizontalDivider()
-                            PermissionActionRow(
-                                title = "Sobreposição",
-                                subtitle = "Permite exibir a tela de bloqueio sobre outros apps",
-                                granted = overlayGranted,
-                                onClick = {
-                                    context.startActivity(Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        android.net.Uri.parse("package:${context.packageName}")
-                                    ))
-                                }
-                            )
-                        }
-                    }
-                    if (!ready) {
-                        Text(
-                            "Se os controles estiverem cinza nas configurações, a restrição vem do Android. Este aplicativo não pode desbloqueá-los sozinho.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text("Ferramentas", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Prévia da tela de bloqueio", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Teste visual manual. Funciona sem permissões, mas não ativa o bloqueio automático.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Button(
-                                onClick = { context.startActivity(Intent(context, LockActivityDiagnostic::class.java)) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Abrir prévia") }
-                        }
-                    }
                     androidx.compose.material3.OutlinedButton(
                         onClick = { page = "aplicativos" },
                         modifier = Modifier.fillMaxWidth()
@@ -385,7 +365,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Atualizações") }
                     Text(
-                        "Versão experimental · sem PIN ou biometria · não desative o Play Protect.",
+                        "Proteção com autenticação em desenvolvimento. Não desative o Play Protect.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
