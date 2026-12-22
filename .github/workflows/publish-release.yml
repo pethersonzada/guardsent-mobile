@@ -25,9 +25,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Explicit publication confirmation
+        env:
+          PUBLICATION_CONFIRMATION: ${{ inputs.confirmation }}
         run: |
           test "$GITHUB_REF" = 'refs/heads/main'
-          test "${{ inputs.confirmation }}" = 'PUBLICAR'
+          test "$PUBLICATION_CONFIRMATION" = 'PUBLICAR'
       - name: Require signing secrets
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -74,7 +76,7 @@ jobs:
           test -n "$VERSION_NAME"
           test -n "$VERSION_CODE"
           [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] && test "$VERSION_CODE" -ge 2
-          [[ "$VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if git rev-parse "refs/tags/v$VERSION_NAME" >/dev/null 2>&1; then
             echo "Tag already exists"; exit 1
           fi
@@ -124,3 +126,8 @@ jobs:
             --title "Guardsent $TAG" \
             --notes-file CHANGELOG.md \
             --target "$GITHUB_SHA"
+
+      - name: Remove temporary signing material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/guardsent-release.jks"
