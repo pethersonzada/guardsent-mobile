@@ -59,13 +59,19 @@ class UnlockActivity : FragmentActivity() {
                 }
             }
         )
-        prompt.authenticate(
-            BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Desbloquear aplicativo")
-                .setSubtitle("Confirme sua identidade para continuar")
-                .setAllowedAuthenticators(allowed)
-                .build()
-        )
+        try {
+            prompt.authenticate(
+                BiometricPrompt.PromptInfo.Builder()
+                    .setTitle("Desbloquear aplicativo")
+                    .setSubtitle("Confirme sua identidade para continuar")
+                    .setAllowedAuthenticators(allowed)
+                    .build()
+            )
+        } catch (_: IllegalArgumentException) {
+            finish()
+        } catch (_: IllegalStateException) {
+            finish()
+        }
     }
 
     override fun onDestroy() {
