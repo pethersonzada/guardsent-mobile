@@ -4,9 +4,9 @@ Aplicativo Android nativo de código aberto para proteção experimental de apli
 
 ## Estado atual
 
-Versão configurada na branch `main`: **0.2.1** (`versionCode 3`). Última release pública confirmada: **v0.2.0** (`versionCode 2`). Pacote `com.guardsent.app`, Kotlin, Jetpack Compose, Material 3, Android API 34–36.
+Versão configurada na branch `main`: **0.3.0** (`versionCode 5`). Última release pública confirmada: **v0.2.2** (`versionCode 4`). Pacote `com.guardsent.app`, Kotlin, Jetpack Compose, Material 3, Android API 34–36.
 
-A etapa 02 implementa um protótipo de bloqueio com AccessibilityService e overlay. A seleção de aplicativos é persistida em armazenamento privado local e restaurada quando o aplicativo ou o serviço de acessibilidade inicia. Pacotes críticos conhecidos são filtrados novamente na restauração. A liberação temporária para testes permanece apenas na memória. O botão de liberação para testes **não autentica o usuário**. Não trate o protótipo como uma barreira de segurança.
+A branch `main` agora contém um protótipo alternativo sem AccessibilityService: detecta aplicativos por eventos de uso (`UsageStatsManager`) e exibe uma sobreposição (`TYPE_APPLICATION_OVERLAY`) a partir de um serviço em primeiro plano iniciado pelo usuário. Exige autorização manual de acesso ao uso e sobreposição. A seleção de aplicativos permanece salva localmente. A liberação para testes **não autentica o usuário**. O monitoramento pode atrasar, parar ou ser restringido pelo Android; não trate este protótipo como uma barreira de segurança.
 
 Não há backend, cadastro, anúncios ou telemetria. A rede é utilizada pelo mecanismo de atualização.
 
@@ -19,7 +19,7 @@ O canal está implementado no aplicativo, em **Atualizações**, usando as vers�
 - Verificação da origem HTTPS, do SHA-256, do pacote, da versão e da compatibilidade do certificado de assinatura.
 - Instalação iniciada somente por ação do usuário, com confirmação do instalador do Android.
 
-**Disponibilidade:** o canal só oferece APKs quando existir uma release publicada. A primeira release assinada [`v0.2.0`](https://github.com/pethersonzada/guardsent-mobile/releases/tag/v0.2.0) foi publicada em 22/12/2026, com APK e checksum SHA-256. Essa release foi construída a partir de `a9e08a4` e não inclui necessariamente as correções posteriores da branch `main`. O aplicativo não instala atualizações silenciosamente.
+**Disponibilidade:** o canal só oferece APKs quando existir uma release publicada. A última release pública confirmada é a [`v0.2.2`](https://github.com/pethersonzada/guardsent-mobile/releases/tag/v0.2.2). A arquitetura de monitoramento por uso da `main` ainda não foi publicada nem validada no Galaxy A15. O aplicativo não instala atualizações silenciosamente.
 
 **Atenção:** APKs de debug ou assinados com outra chave não recebem atualização por cima da versão oficial. A primeira instalação oficial e as versões posteriores precisam usar o mesmo certificado.
 
