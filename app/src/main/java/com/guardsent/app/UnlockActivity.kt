@@ -24,6 +24,7 @@ class UnlockActivity : FragmentActivity() {
     private var completed = false
     private var promptActive = false
     private var autoPromptAttempted = false
+    private var authenticationAvailable = false
     private var screenReadyNotified = false
     private var expectedBlockSession = -1L
 
@@ -87,7 +88,8 @@ class UnlockActivity : FragmentActivity() {
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val manager = BiometricManager.from(this)
-        if (manager.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+        authenticationAvailable = manager.canAuthenticate(allowed) == BiometricManager.BIOMETRIC_SUCCESS
+        if (!authenticationAvailable) {
             content.addView(TextView(this).apply {
                 text = "Configure uma senha, PIN ou biometria nas configurações do celular para desbloquear este aplicativo."
                 textSize = 16f
@@ -143,7 +145,7 @@ class UnlockActivity : FragmentActivity() {
             putExtra(EXTRA_PACKAGE, target)
             putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
         })
-        if (!autoPromptAttempted) {
+        if (authenticationAvailable && !autoPromptAttempted) {
             autoPromptAttempted = true
             window.decorView.post { showPrompt() }
         }
@@ -153,7 +155,7 @@ class UnlockActivity : FragmentActivity() {
         allowed: Int = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
     ) {
-        if (promptActive || completed || isFinishing || isDestroyed) return
+        if (!authenticationAvailable || promptActive || completed || isFinishing || isDestroyed) return
         val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
         // Do not show or retry a prompt belonging to an invalidated lock session.
         if (expectedBlockSession < 0 ||
