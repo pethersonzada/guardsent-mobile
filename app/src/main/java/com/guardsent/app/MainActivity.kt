@@ -426,11 +426,27 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(Modifier.height(12.dp))
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                    if (!ready) {
+                        androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Permissões necessárias",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    "Autorize o acesso de uso e a sobreposição para bloquear os aplicativos escolhidos.",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                androidx.compose.material3.TextButton(onClick = { page = "seguranca" }) {
+                                    Text("Configurar permissões")
+                                }
+                            }
+                        }
+                    } else if (selected.isEmpty()) {
                         Text(
-                            "Para bloquear aplicativos, autorize Acesso de uso e Sobreposição em Segurança.",
-                            modifier = Modifier.padding(14.dp),
-                            style = MaterialTheme.typography.bodySmall
+                            "Toque em um aplicativo abaixo para começar a protegê-lo.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(Modifier.height(12.dp))
