@@ -251,8 +251,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                 NavigationBar(tonalElevation = 4.dp) {
                     listOf(
                         Triple("inicio", "Início", Icons.Outlined.Home),
-                        Triple("aplicativos", "Apps", Icons.Outlined.Apps),
-                        Triple("seguranca", "Segurança", Icons.Outlined.Shield),
+                        Triple("aplicativos", "Bloquear", Icons.Outlined.Apps),
+                        Triple("seguranca", "Permissões", Icons.Outlined.Shield),
                         Triple("configuracoes", "Ajustes", Icons.Outlined.Settings)
                     ).forEach { (destination, label, icon) ->
                         NavigationBarItem(
@@ -383,7 +383,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text("Segurança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    Text("Segurança e permissões", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Biometria e PIN do dispositivo", style = MaterialTheme.typography.titleLarge)
@@ -419,7 +419,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                 ) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    Text("Bloquear aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     Text(
                         "Escolha os aplicativos que vão pedir biometria ou PIN ao abrir. Selecionados: ${selected.size}.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
