@@ -49,6 +49,7 @@ class UsageGuardService : Service() {
     private val usage by lazy { getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager }
     private var overlay: View? = null
     private var running = false
+    private var awaitingAuthWindow = false
     private var lastEventTime = 0L
     private val poll = object : Runnable {
         override fun run() {
@@ -94,14 +95,19 @@ class UsageGuardService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_AUTH_SCREEN_VISIBLE) {
             val target = intent.getStringExtra(UnlockActivity.EXTRA_PACKAGE)
-            if (target != null && GuardState.machine.blockedPackage() == target) hideOverlay()
+            if (target != null && GuardState.machine.blockedPackage() == target) {
+                awaitingAuthWindow = false
+                hideOverlay()
+            }
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUTHENTICATED) {
+            awaitingAuthWindow = false
             if (GuardState.machine.blockedPackage() == null) hideOverlay()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUTH_CANCELLED) {
+            awaitingAuthWindow = false
             if (hasUsageAccess(this) && Settings.canDrawOverlays(this) && GuardState.machine.blockedPackage() != null) showOverlay()
             return START_NOT_STICKY
         }
@@ -128,6 +134,7 @@ class UsageGuardService : Service() {
 
     private fun showOverlay() {
         if (overlay != null) {
+            if (awaitingAuthWindow) return
             val view = overlay ?: return
             val params = view.layoutParams as? WindowManager.LayoutParams ?: return
             if (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) {
@@ -171,10 +178,13 @@ class UsageGuardService : Service() {
                     })
                     // Keep the protected app covered, but let UnlockActivity gain focus.
                     // A focusable overlay would prevent onWindowFocusChanged(true).
+                    awaitingAuthWindow = true
                     yieldOverlayFocus()
                 } catch (_: android.content.ActivityNotFoundException) {
+                    awaitingAuthWindow = false
                     showOverlay()
                 } catch (_: SecurityException) {
+                    awaitingAuthWindow = false
                     showOverlay()
                 }
             }
@@ -221,6 +231,7 @@ class UsageGuardService : Service() {
     }
 
     private fun hideOverlay() {
+        awaitingAuthWindow = false
         val view = overlay ?: return
         overlay = null
         try { windowManager.removeViewImmediate(view) } catch (_: IllegalArgumentException) { }
