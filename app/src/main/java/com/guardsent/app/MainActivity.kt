@@ -500,13 +500,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                if (connected) "PROTEÇÃO EM EXECUÇÃO" else if (ready) "PRONTO PARA INICIAR" else "CONFIGURAÇÃO PENDENTE",
+                                if (connected && selected.isNotEmpty()) "PROTEÇÃO EM EXECUÇÃO" else if (!ready) "CONFIGURAÇÃO PENDENTE" else if (selected.isEmpty()) "ESCOLHA OS APLICATIVOS" else "PRONTO PARA INICIAR",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                if (connected) "Monitoramento ativo"
-                                else if (ready) "Permissões concedidas"
+                                if (connected && selected.isNotEmpty()) "Monitoramento ativo"
+                                else if (ready && selected.isEmpty()) "Nenhum app protegido"
+                                else if (ready) "Pronto para proteger"
                                 else "Permissões bloqueadas",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
@@ -519,13 +520,17 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             if (ready) {
                                 Button(
                                     onClick = {
+                                        if (!connected && selected.isEmpty()) {
+                                            page = "aplicativos"
+                                            return@Button
+                                        }
                                         if (connected) context.stopService(Intent(context, UsageGuardService::class.java))
                                         else androidx.core.content.ContextCompat.startForegroundService(
                                             context, Intent(context, UsageGuardService::class.java)
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth()
-                                ) { Text(if (connected) "Parar monitoramento" else "Iniciar monitoramento") }
+                                ) { Text(if (connected) "Parar monitoramento" else if (selected.isEmpty()) "Escolher aplicativos" else "Iniciar monitoramento") }
                             }
                         }
                     }
