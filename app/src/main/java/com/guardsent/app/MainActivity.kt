@@ -252,11 +252,10 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     listOf(
                         Triple("inicio", "Início", Icons.Outlined.Home),
                         Triple("aplicativos", "Bloquear", Icons.Outlined.Apps),
-                        Triple("seguranca", "Permissões", Icons.Outlined.Shield),
                         Triple("configuracoes", "Ajustes", Icons.Outlined.Settings)
                     ).forEach { (destination, label, icon) ->
                         NavigationBarItem(
-                            selected = page == destination || (page == "atualizacoes" && destination == "configuracoes"),
+                            selected = page == destination || ((page == "atualizacoes" || page == "seguranca") && destination == "configuracoes"),
                             onClick = { page = destination },
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) },
@@ -275,7 +274,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     },
                     actions = {
                         if (page != "inicio") androidx.compose.material3.TextButton(onClick = { page = "inicio" }) {
-                            Text("Voltar")
+                            Text("Início")
                         }
                     }
                 )
@@ -299,6 +298,27 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     Text("Configurações", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    androidx.compose.material3.OutlinedCard(
+                        onClick = { page = "seguranca" },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.padding(18.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Outlined.Shield, contentDescription = null)
+                            Column(Modifier.weight(1f)) {
+                                Text("Segurança e permissões", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    if (ready) "Permissões de proteção concedidas"
+                                    else "Configuração necessária para bloquear aplicativos",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Aparência", style = MaterialTheme.typography.titleLarge)
