@@ -50,6 +50,12 @@ class UsageGuardService : Service() {
     private var overlay: View? = null
     private var running = false
     private var awaitingAuthWindow = false
+    private val authWindowTimeout = Runnable {
+        if (awaitingAuthWindow) {
+            awaitingAuthWindow = false
+            if (GuardState.machine.blockedPackage() != null) showOverlay()
+        }
+    }
     private var lastEventTime = 0L
     private val poll = object : Runnable {
         override fun run() {
@@ -97,17 +103,20 @@ class UsageGuardService : Service() {
             val target = intent.getStringExtra(UnlockActivity.EXTRA_PACKAGE)
             if (target != null && GuardState.machine.blockedPackage() == target) {
                 awaitingAuthWindow = false
+                handler.removeCallbacks(authWindowTimeout)
                 hideOverlay()
             }
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUTHENTICATED) {
             awaitingAuthWindow = false
+            handler.removeCallbacks(authWindowTimeout)
             if (GuardState.machine.blockedPackage() == null) hideOverlay()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUTH_CANCELLED) {
             awaitingAuthWindow = false
+            handler.removeCallbacks(authWindowTimeout)
             if (hasUsageAccess(this) && Settings.canDrawOverlays(this) && GuardState.machine.blockedPackage() != null) showOverlay()
             return START_NOT_STICKY
         }
@@ -180,6 +189,8 @@ class UsageGuardService : Service() {
                     // A focusable overlay would prevent onWindowFocusChanged(true).
                     awaitingAuthWindow = true
                     yieldOverlayFocus()
+                    handler.removeCallbacks(authWindowTimeout)
+                    handler.postDelayed(authWindowTimeout, 5_000L)
                 } catch (_: android.content.ActivityNotFoundException) {
                     awaitingAuthWindow = false
                     showOverlay()
@@ -232,6 +243,7 @@ class UsageGuardService : Service() {
 
     private fun hideOverlay() {
         awaitingAuthWindow = false
+        handler.removeCallbacks(authWindowTimeout)
         val view = overlay ?: return
         overlay = null
         try { windowManager.removeViewImmediate(view) } catch (_: IllegalArgumentException) { }
@@ -240,6 +252,7 @@ class UsageGuardService : Service() {
     override fun onDestroy() {
         running = false
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(authWindowTimeout)
         hideOverlay()
         GuardState.serviceConnected(false)
         super.onDestroy()
