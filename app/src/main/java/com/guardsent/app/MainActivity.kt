@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
@@ -106,7 +108,7 @@ class MainActivity : FragmentActivity() {
                     ) {
                         Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(64.dp))
                         Spacer(Modifier.height(20.dp))
-                        Text("Guardsent protegida", style = MaterialTheme.typography.headlineSmall)
+                        Text("Guardsent protegida", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
                         Spacer(Modifier.height(12.dp))
                         Text("Confirme sua identidade para gerenciar a proteção.")
                         Spacer(Modifier.height(20.dp))
@@ -296,7 +298,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Text("Configurações", style = MaterialTheme.typography.headlineMedium)
+                    Text("Configurações", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Aparência", style = MaterialTheme.typography.titleLarge)
@@ -381,7 +383,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text("Segurança", style = MaterialTheme.typography.headlineMedium)
+                    Text("Segurança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Biometria e PIN do dispositivo", style = MaterialTheme.typography.titleLarge)
@@ -416,7 +418,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                 ) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Aplicativos", style = MaterialTheme.typography.headlineMedium)
+                    Text("Aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     Text(
                         "${selected.size} aplicativos protegidos. Toque em um aplicativo para alterar",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -488,7 +490,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text("Visão geral", style = MaterialTheme.typography.headlineMedium)
+                    Text("Visão geral", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     androidx.compose.material3.Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.CardDefaults.cardColors(
