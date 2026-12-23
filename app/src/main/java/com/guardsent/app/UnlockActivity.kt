@@ -131,6 +131,7 @@ class UnlockActivity : FragmentActivity() {
         startService(Intent(this, UsageGuardService::class.java).apply {
             action = UsageGuardService.ACTION_AUTH_SCREEN_VISIBLE
             putExtra(EXTRA_PACKAGE, target)
+            putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
         })
         if (!autoPromptAttempted) {
             autoPromptAttempted = true
@@ -200,5 +201,6 @@ class UnlockActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_PACKAGE = "com.guardsent.app.EXTRA_PACKAGE"
+        const val EXTRA_BLOCK_SESSION = "com.guardsent.app.EXTRA_BLOCK_SESSION"
     }
 }
