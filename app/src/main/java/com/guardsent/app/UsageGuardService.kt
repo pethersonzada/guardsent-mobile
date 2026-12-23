@@ -202,7 +202,14 @@ class UsageGuardService : Service() {
             contentDescription = "Desbloquear aplicativo com biometria ou PIN do Android"
             minHeight = dp(48)
             setOnClickListener {
-                val target = GuardState.machine.blockedPackage() ?: return@setOnClickListener
+                // Ignore taps on an obsolete overlay during a rapid app switch.
+                if (GuardState.machine.blockedPackage() != blockedPackage ||
+                    GuardState.machine.blockedSession() != blockedSession
+                ) {
+                    showOverlay()
+                    return@setOnClickListener
+                }
+                val target = blockedPackage
                 try {
                     startActivity(Intent(this@UsageGuardService, UnlockActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
