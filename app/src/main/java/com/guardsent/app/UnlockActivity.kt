@@ -20,6 +20,7 @@ import androidx.fragment.app.FragmentActivity
 
 /** Authentication is delegated to Android. No PIN or biometric data is stored. */
 class UnlockActivity : FragmentActivity() {
+    private lateinit var promptStatus: TextView
     private var completed = false
     private var promptActive = false
     private var autoPromptAttempted = false
@@ -103,7 +104,7 @@ class UnlockActivity : FragmentActivity() {
             })
             return
         }
-        val promptStatus = TextView(this).apply {
+        promptStatus = TextView(this).apply {
             text = "Confirme sua identidade para continuar."
             textSize = 16f
             setTextColor(Color.WHITE)
