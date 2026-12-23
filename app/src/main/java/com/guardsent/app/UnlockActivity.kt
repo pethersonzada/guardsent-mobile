@@ -24,6 +24,7 @@ class UnlockActivity : FragmentActivity() {
     private var promptActive = false
     private var autoPromptAttempted = false
     private var screenReadyNotified = false
+    private var expectedBlockSession = -1L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +62,7 @@ class UnlockActivity : FragmentActivity() {
             finish()
             return
         }
+        expectedBlockSession = GuardState.machine.blockedSession()
         try {
             content.addView(ImageView(this).apply {
                 setImageDrawable(packageManager.getApplicationIcon(target))
@@ -148,7 +150,7 @@ class UnlockActivity : FragmentActivity() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     promptActive = false
                     if (completed) return
-                    if (GuardState.machine.releaseAfterAuthentication(target)) {
+                    if (GuardState.machine.releaseAfterAuthentication(target, expectedBlockSession)) {
                         completed = true
                         startService(Intent(this@UnlockActivity, UsageGuardService::class.java).apply {
                             action = UsageGuardService.ACTION_AUTHENTICATED
