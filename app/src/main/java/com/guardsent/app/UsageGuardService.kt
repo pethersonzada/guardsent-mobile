@@ -49,6 +49,7 @@ class UsageGuardService : Service() {
     private val usage by lazy { getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager }
     private var overlay: View? = null
     private var overlayPackage: String? = null
+    private var overlaySession: Long = -1L
     private var running = false
     private var awaitingAuthWindow = false
     private val authWindowTimeout = Runnable {
@@ -149,9 +150,10 @@ class UsageGuardService : Service() {
 
     private fun showOverlay() {
         val blockedPackage = GuardState.machine.blockedPackage() ?: return
+        val blockedSession = GuardState.machine.blockedSession()
         // A different protected app needs a fresh overlay and accessibility label.
         // Never keep the previous app's icon or controls on the new lock session.
-        if (overlay != null && overlayPackage != blockedPackage) {
+        if (overlay != null && (overlayPackage != blockedPackage || overlaySession != blockedSession)) {
             hideOverlay()
         }
         if (overlay != null) {
@@ -247,6 +249,7 @@ class UsageGuardService : Service() {
             windowManager.addView(layout, params)
             overlay = layout
             overlayPackage = blockedPackage
+            overlaySession = blockedSession
         } catch (_: WindowManager.BadTokenException) {
             GuardState.machine.reset()
         } catch (_: SecurityException) {
@@ -270,10 +273,12 @@ class UsageGuardService : Service() {
         handler.removeCallbacks(authWindowTimeout)
         val view = overlay ?: run {
             overlayPackage = null
+            overlaySession = -1L
             return
         }
         overlay = null
         overlayPackage = null
+        overlaySession = -1L
         try { windowManager.removeViewImmediate(view) } catch (_: IllegalArgumentException) { }
     }
 
