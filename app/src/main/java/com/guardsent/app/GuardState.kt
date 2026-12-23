@@ -90,8 +90,11 @@ class GuardMachine(private val ownPackage: String) {
         protectedPackages = packages.filterTo(mutableSetOf()) { pkg ->
             pkg != ownPackage && GuardState.isSelectablePackage(pkg)
         }
-        if (blocked != null && blocked !in protectedPackages) { blocked = null; blockSession++ }
+        if (blocked != null && blocked !in protectedPackages) blocked = null
         if (released !in protectedPackages) released = null
+        // Every selection update invalidates an in-flight biometric prompt.
+        // A fresh foreground event must establish a new blocked session.
+        blockSession++
         // Reevaluate the current app on the next window event after selection changes.
         foreground = null
     }
