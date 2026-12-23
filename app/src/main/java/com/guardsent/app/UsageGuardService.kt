@@ -52,6 +52,7 @@ class UsageGuardService : Service() {
     private var overlaySession: Long = -1L
     private var running = false
     private var awaitingAuthWindow = false
+    private var autoAuthAttemptedSession = -1L
     private val authWindowTimeout = Runnable {
         if (awaitingAuthWindow) {
             awaitingAuthWindow = false
@@ -217,25 +218,7 @@ class UsageGuardService : Service() {
                     showOverlay()
                     return@setOnClickListener
                 }
-                val target = blockedPackage
-                try {
-                    startActivity(Intent(this@UsageGuardService, UnlockActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        putExtra(UnlockActivity.EXTRA_PACKAGE, target)
-                    })
-                    // Keep the protected app covered, but let UnlockActivity gain focus.
-                    // A focusable overlay would prevent onWindowFocusChanged(true).
-                    awaitingAuthWindow = true
-                    yieldOverlayFocus()
-                    handler.removeCallbacks(authWindowTimeout)
-                    handler.postDelayed(authWindowTimeout, 5_000L)
-                } catch (_: android.content.ActivityNotFoundException) {
-                    awaitingAuthWindow = false
-                    showOverlay()
-                } catch (_: SecurityException) {
-                    awaitingAuthWindow = false
-                    showOverlay()
-                }
+                launchAuthentication(blockedPackage, blockedSession)
             }
         })
 
@@ -265,12 +248,40 @@ class UsageGuardService : Service() {
             overlay = layout
             overlayPackage = blockedPackage
             overlaySession = blockedSession
+            // Best-effort automatic authentication. Android 16 may reject
+            // background Activity launches; the overlay button remains the fallback.
+            if (autoAuthAttemptedSession != blockedSession) {
+                autoAuthAttemptedSession = blockedSession
+                handler.post { launchAuthentication(blockedPackage, blockedSession) }
+            }
         } catch (_: WindowManager.BadTokenException) {
             GuardState.machine.reset()
         } catch (_: SecurityException) {
             GuardState.machine.reset()
         } catch (_: IllegalArgumentException) {
             GuardState.machine.reset()
+        }
+    }
+
+    private fun launchAuthentication(target: String, session: Long) {
+        if (awaitingAuthWindow || GuardState.machine.blockedPackage() != target ||
+            GuardState.machine.blockedSession() != session) return
+        try {
+            startActivity(Intent(this, UnlockActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                putExtra(UnlockActivity.EXTRA_PACKAGE, target)
+                putExtra(UnlockActivity.EXTRA_BLOCK_SESSION, session)
+            })
+            awaitingAuthWindow = true
+            yieldOverlayFocus()
+            handler.removeCallbacks(authWindowTimeout)
+            handler.postDelayed(authWindowTimeout, 5_000L)
+        } catch (_: android.content.ActivityNotFoundException) {
+            awaitingAuthWindow = false
+            showOverlay()
+        } catch (_: SecurityException) {
+            awaitingAuthWindow = false
+            showOverlay()
         }
     }
 
