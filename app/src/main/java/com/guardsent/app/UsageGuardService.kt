@@ -35,6 +35,7 @@ class UsageGuardService : Service() {
     companion object {
         private const val CHANNEL = "guardsent_monitor"
         private const val NOTIFICATION_ID = 20
+        const val ACTION_AUTH_SCREEN_VISIBLE = "com.guardsent.app.AUTH_SCREEN_VISIBLE"
         const val ACTION_AUTHENTICATED = "com.guardsent.app.AUTHENTICATED"
         const val ACTION_AUTH_CANCELLED = "com.guardsent.app.AUTH_CANCELLED"
         fun hasUsageAccess(context: Context): Boolean {
@@ -91,6 +92,11 @@ class UsageGuardService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_AUTH_SCREEN_VISIBLE) {
+            val target = intent.getStringExtra(UnlockActivity.EXTRA_PACKAGE)
+            if (target != null && GuardState.machine.blockedPackage() == target) hideOverlay()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_AUTHENTICATED) {
             if (GuardState.machine.blockedPackage() == null) hideOverlay()
             return START_NOT_STICKY
@@ -155,7 +161,7 @@ class UsageGuardService : Service() {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         putExtra(UnlockActivity.EXTRA_PACKAGE, target)
                     })
-                    hideOverlay()
+                    // Keep the protected app covered until UnlockActivity is visible.
                 } catch (_: android.content.ActivityNotFoundException) {
                     showOverlay()
                 } catch (_: SecurityException) {
