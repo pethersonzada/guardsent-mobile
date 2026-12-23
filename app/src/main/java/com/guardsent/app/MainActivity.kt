@@ -418,7 +418,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     Spacer(Modifier.height(12.dp))
                     Text("Aplicativos", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "${selected.size} selecionados · seleção salva neste aparelho",
+                        "${selected.size} aplicativos protegidos. Toque em um aplicativo para alterar",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -442,8 +442,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(Modifier.weight(1f)) {
                         items(apps.filter { appSearch.isBlank() || it.label.contains(appSearch, ignoreCase = true) || it.packageName.contains(appSearch, ignoreCase = true) }, key = { it.packageName }) { app ->
+                            androidx.compose.material3.Surface(
+                                onClick = { GuardState.toggle(app.packageName) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.small
+                            ) {
                             androidx.compose.foundation.layout.Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 8.dp),
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                             ) {
                                 val iconBitmap = remember(app.packageName) {
@@ -470,8 +475,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                 }
                                 Checkbox(
                                     checked = app.packageName in selected,
-                                    onCheckedChange = { GuardState.toggle(app.packageName) }
+                                    onCheckedChange = null
                                 )
+                            }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
