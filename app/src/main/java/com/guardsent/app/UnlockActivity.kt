@@ -22,7 +22,6 @@ import androidx.fragment.app.FragmentActivity
 class UnlockActivity : FragmentActivity() {
     private var completed = false
     private var promptActive = false
-    private var expectedSession = -1L
     private var autoPromptAttempted = false
     private var screenReadyNotified = false
     private var expectedBlockSession = -1L
@@ -64,7 +63,6 @@ class UnlockActivity : FragmentActivity() {
             return
         }
         expectedBlockSession = GuardState.machine.blockedSession()
-        expectedSession = GuardState.machine.blockedSession()
         try {
             content.addView(ImageView(this).apply {
                 setImageDrawable(packageManager.getApplicationIcon(target))
@@ -105,6 +103,15 @@ class UnlockActivity : FragmentActivity() {
             })
             return
         }
+        val promptStatus = TextView(this).apply {
+            text = "Confirme sua identidade para continuar."
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(8))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        content.addView(promptStatus)
         content.addView(Button(this).apply {
             text = "Tentar novamente"
             contentDescription = "Tentar desbloquear usando biometria ou PIN do Android"
@@ -173,7 +180,8 @@ class UnlockActivity : FragmentActivity() {
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     promptActive = false
-                    // Keep the blocked screen visible so authentication can be retried.
+                    // The app stays blocked. Explain how to retry after cancellation or failure.
+                    promptStatus.text = "Autenticação não concluída. Tente novamente ou use o PIN do celular."
                 }
             }
         )
@@ -187,8 +195,10 @@ class UnlockActivity : FragmentActivity() {
             )
         } catch (_: IllegalArgumentException) {
             promptActive = false
+            promptStatus.text = "Não foi possível iniciar a autenticação. Tente usar o PIN do celular."
         } catch (_: IllegalStateException) {
             promptActive = false
+            promptStatus.text = "Autenticação indisponível no momento. Tente novamente."
         }
     }
 
