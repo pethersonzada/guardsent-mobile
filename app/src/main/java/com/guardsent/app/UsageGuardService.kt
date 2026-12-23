@@ -173,6 +173,8 @@ class UsageGuardService : Service() {
             textSize = 24f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
+            // Expose the main lock message as a heading to TalkBack.
+            isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout.addView(Button(this).apply {
             text = "Desbloquear"
@@ -212,6 +214,8 @@ class UsageGuardService : Service() {
                 startActivity(home)
             }
         })
+        // The overlay covers the app content; system bars belong to the underlying
+        // app and may still be styled differently by Android.
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
