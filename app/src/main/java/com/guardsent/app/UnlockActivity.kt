@@ -209,6 +209,8 @@ class UnlockActivity : FragmentActivity() {
         if (!completed && !isChangingConfigurations) {
             startService(Intent(this, UsageGuardService::class.java).apply {
                 action = UsageGuardService.ACTION_AUTH_CANCELLED
+                putExtra(EXTRA_PACKAGE, intent.getStringExtra(EXTRA_PACKAGE))
+                putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
             })
         }
         super.onDestroy()
