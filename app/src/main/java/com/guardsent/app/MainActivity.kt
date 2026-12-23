@@ -273,8 +273,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         }
                     },
                     actions = {
-                        if (page != "inicio") androidx.compose.material3.TextButton(onClick = { page = "inicio" }) {
-                            Text("Início")
+                        if (page == "seguranca" || page == "atualizacoes") {
+                            androidx.compose.material3.TextButton(onClick = { page = "configuracoes" }) {
+                                Text("Voltar aos ajustes")
+                            }
+                        } else if (page != "inicio") {
+                            androidx.compose.material3.TextButton(onClick = { page = "inicio" }) {
+                                Text("Início")
+                            }
                         }
                     }
                 )
@@ -283,7 +289,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
             when (page) {
                 "atualizacoes" -> UpdateSettingsScreen(
                     state = updateState,
-                    onBack = { page = "inicio" },
+                    onBack = { page = "configuracoes" },
                     onCheck = updates::checkForUpdates,
                     onAutomaticChecksChanged = updates::setAutomaticChecks,
                     onIntervalChanged = updates::setIntervalDays,
