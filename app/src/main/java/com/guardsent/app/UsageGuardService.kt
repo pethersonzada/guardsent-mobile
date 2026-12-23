@@ -164,7 +164,14 @@ class UsageGuardService : Service() {
             try {
                 layout.addView(ImageView(this).apply {
                     setImageDrawable(packageManager.getApplicationIcon(target))
-                    contentDescription = "Aplicativo protegido"
+                    val appName = try {
+                        packageManager.getApplicationLabel(
+                            packageManager.getApplicationInfo(target, 0)
+                        ).toString()
+                    } catch (_: Exception) {
+                        target
+                    }
+                    contentDescription = "Ícone do aplicativo bloqueado: $appName"
                 }, LinearLayout.LayoutParams(dp(88), dp(88)).apply { bottomMargin = dp(20) })
             } catch (_: Exception) { }
         }
