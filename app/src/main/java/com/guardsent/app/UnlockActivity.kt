@@ -22,6 +22,7 @@ import androidx.fragment.app.FragmentActivity
 class UnlockActivity : FragmentActivity() {
     private var completed = false
     private var promptActive = false
+    private var autoPromptAttempted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,7 +68,20 @@ class UnlockActivity : FragmentActivity() {
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val manager = BiometricManager.from(this)
         if (manager.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
-            finish()
+            content.addView(TextView(this).apply {
+                text = "Configure uma senha, PIN ou biometria nas configurações do celular para desbloquear este aplicativo."
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+            })
+            content.addView(Button(this).apply {
+                text = "Voltar ao início"
+                setOnClickListener {
+                    GuardState.machine.returnHome()
+                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                    finish()
+                }
+            })
             return
         }
         content.addView(Button(this).apply {
@@ -91,7 +105,10 @@ class UnlockActivity : FragmentActivity() {
             action = UsageGuardService.ACTION_AUTH_SCREEN_VISIBLE
             putExtra(EXTRA_PACKAGE, target)
         })
-        window.decorView.post { showPrompt() }
+        if (!autoPromptAttempted) {
+            autoPromptAttempted = true
+            window.decorView.post { showPrompt() }
+        }
     }
 
     private fun showPrompt(
