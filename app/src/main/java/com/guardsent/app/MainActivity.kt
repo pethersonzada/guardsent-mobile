@@ -74,6 +74,7 @@ import java.util.Date
 
 class MainActivity : FragmentActivity() {
     private val authenticated = mutableStateOf(false)
+    private var authenticationPromptActive = false
     private val authenticationAvailable = mutableStateOf(false)
     private val active = mutableStateOf(false)
     private lateinit var updateController: UpdateController
@@ -83,6 +84,7 @@ class MainActivity : FragmentActivity() {
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
         active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
         if (::updateController.isInitialized) updateController.onResume()
+        window.decorView.post { requestAuthentication() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -122,9 +124,6 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-        if (authenticationAvailable.value) {
-            window.decorView.post { requestAuthentication() }
-        }
         updateController.onAppOpened()
     }
 
@@ -136,13 +135,18 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun requestAuthentication() {
-        if (authenticated.value || !authenticationAvailable.value || isFinishing || isDestroyed) return
+        if (authenticated.value || authenticationPromptActive || !authenticationAvailable.value || isFinishing || isDestroyed) return
+        authenticationPromptActive = true
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    authenticationPromptActive = false
                     authenticated.value = true
+                }
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    authenticationPromptActive = false
                 }
             })
         try {
@@ -151,8 +155,8 @@ class MainActivity : FragmentActivity() {
                 .setSubtitle("Use a biometria ou a senha do seu dispositivo")
                 .setAllowedAuthenticators(allowed)
                 .build())
-        } catch (_: IllegalArgumentException) { }
-        catch (_: IllegalStateException) { }
+        } catch (_: IllegalArgumentException) { authenticationPromptActive = false }
+        catch (_: IllegalStateException) { authenticationPromptActive = false }
     }
 
     override fun onDestroy() {
