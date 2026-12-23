@@ -226,4 +226,40 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.protected"))
     }
 
+    @Test fun blankForegroundEventCannotReleaseOrDismissCurrentBlock() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground(null))
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground(""))
+        assertEquals("com.test.protected", m.blockedPackage())
+        assertFalse(m.releaseAfterAuthentication("com.test.other"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun authenticationForPreviousAppFailsAfterSwitchToUnprotectedApp() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.other"))
+        assertFalse(m.releaseAfterAuthentication("com.test.protected"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun cancelledAuthenticationDoesNotChangeBlockedState() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        // A cancelled Android prompt never calls releaseAfterAuthentication.
+        assertEquals("com.test.protected", m.blockedPackage())
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun switchingProtectionWhileBlockedInvalidatesOldAuthentication() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        m.onForeground("com.test.first")
+        m.updateProtected(setOf("com.test.second"))
+        assertFalse(m.releaseAfterAuthentication("com.test.first"))
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.first"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.second"))
+    }
+
 }
