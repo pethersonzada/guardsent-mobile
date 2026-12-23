@@ -78,9 +78,9 @@ jobs:
               author=missing
             fi
             echo "Release $tag current owner: $author"
-            if test "$author" = "pethersonzada"; then
-              echo "Already owner-authored: $tag"
-              continue
+            if test "$author" != missing; then
+              echo "Release $tag already exists (owner: $author). Refusing to delete or overwrite it."
+              exit 1
             fi
             title="$(jq -r .name "$dir/release.json")"
             target="$(jq -r .target_commitish "$dir/release.json")"
@@ -89,7 +89,6 @@ jobs:
             test "$draft" = false
             test "$prerelease" = false
             test -n "$target"
-            if test "$author" != missing; then gh release delete "$tag" --yes; fi
             echo "Creating release record for $tag"
             gh api --method POST "repos/$GH_REPO/releases" \
               -f tag_name="$tag" \
