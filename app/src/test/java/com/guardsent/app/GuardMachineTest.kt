@@ -360,4 +360,16 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
+    @Test fun rapidSwitchAwayAndBackRequiresNewAuthentication() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        val firstSession = m.blockedSession()
+        assertTrue(m.releaseAfterAuthentication("com.test.protected", firstSession))
+        // Both events can arrive in one UsageStats polling batch.
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.other"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        assertFalse(m.releaseAfterAuthentication("com.test.protected", firstSession))
+        assertEquals("com.test.protected", m.blockedPackage())
+    }
+
 }
