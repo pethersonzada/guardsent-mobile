@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Process
-import android.os.SystemClock
 import android.provider.Settings
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -123,10 +122,12 @@ class UsageGuardService : Service() {
 
     private fun showOverlay() {
         if (overlay != null) return
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density + 0.5f).toInt()
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(Color.BLACK)
         }
         GuardState.machine.blockedPackage()?.let { target ->
@@ -134,7 +135,7 @@ class UsageGuardService : Service() {
                 layout.addView(ImageView(this).apply {
                     setImageDrawable(packageManager.getApplicationIcon(target))
                     contentDescription = "Aplicativo protegido"
-                }, LinearLayout.LayoutParams(112, 112).apply { bottomMargin = 28 })
+                }, LinearLayout.LayoutParams(dp(88), dp(88)).apply { bottomMargin = dp(20) })
             } catch (_: Exception) { }
         }
         layout.addView(TextView(this).apply {
@@ -144,7 +145,7 @@ class UsageGuardService : Service() {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout.addView(Button(this).apply {
-            text = "Voltar à tela inicial"
+            text = "Sair do aplicativo"
             setOnClickListener {
                 GuardState.machine.returnHome()
                 hideOverlay()
@@ -153,7 +154,7 @@ class UsageGuardService : Service() {
             }
         })
         layout.addView(Button(this).apply {
-            text = "Desbloquear com Android"
+            text = "Usar biometria ou PIN"
             setOnClickListener {
                 val target = GuardState.machine.blockedPackage() ?: return@setOnClickListener
                 try {
