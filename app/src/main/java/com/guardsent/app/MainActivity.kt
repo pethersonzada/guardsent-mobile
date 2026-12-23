@@ -87,6 +87,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
         active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
         if (::updateController.isInitialized) updateController.onResume()
     }
@@ -132,6 +133,11 @@ class MainActivity : FragmentActivity() {
             window.decorView.post { requestAuthentication() }
         }
         updateController.onAppOpened()
+    }
+
+    override fun onStop() {
+        authenticated.value = false
+        super.onStop()
     }
 
     private fun requestAuthentication() {
@@ -381,7 +387,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Biometria e PIN do dispositivo", style = MaterialTheme.typography.titleLarge)
-                            Text("Integração em desenvolvimento. A proteção atual ainda é experimental.")
+                            Text("Use sua biometria ou senha do Android para acessar a Guardsent.")
+                        }
+                    }
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.Shield, contentDescription = null)
+                            Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleLarge)
+                            Text("O acesso à Guardsent é protegido. O Android ainda permite remover o aplicativo pelas configurações do aparelho.")
+                            Text("Para controle parental adicional, use os recursos de supervisão familiar do Android.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Text("Permissões", style = MaterialTheme.typography.titleLarge)
