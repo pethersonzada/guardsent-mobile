@@ -311,4 +311,33 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
+    @Test fun duplicateEventsKeepSameSessionForAutomaticAuthentication() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        val session = m.blockedSession()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        assertEquals(session, m.blockedSession())
+        assertTrue(m.releaseAfterAuthentication("com.test.protected", session))
+    }
+
+    @Test fun oldSessionCannotUnlockAfterReturningToSameApp() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val firstSession = m.blockedSession()
+        m.onForeground("com.test.other")
+        m.onForeground("com.test.protected")
+        assertFalse(m.releaseAfterAuthentication("com.test.protected", firstSession))
+        assertEquals("com.test.protected", m.blockedPackage())
+    }
+
+    @Test fun cancelledPromptCannotAccidentallyReleaseBlockedApp() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val session = m.blockedSession()
+        // Dismissing the Android prompt does not call releaseAfterAuthentication.
+        assertEquals("com.test.protected", m.blockedPackage())
+        assertEquals(session, m.blockedSession())
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
 }
