@@ -4,23 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: 'Digite MIGRAR_UMA_RELEASE para migrar somente a versão escolhida'
+        description: 'Digite MIGRAR_TODAS para migrar as nove releases em uma execução'
         required: true
         type: string
-      tag:
-        description: 'Tag exata a migrar (comece por v0.2.1)'
-        required: true
-        type: choice
-        options:
-          - v0.2.1
-          - v0.2.2
-          - v0.3.0
-          - v0.3.1
-          - v0.3.2
-          - v0.3.3
-          - v0.3.5
-          - v0.3.6
-          - v0.3.7
 
 permissions:
   contents: write
@@ -28,7 +14,7 @@ permissions:
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'MIGRAR_UMA_RELEASE'
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'MIGRAR_TODAS'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -66,49 +52,54 @@ jobs:
           path: ${{ runner.temp }}/release-backup/
           retention-days: 30
           if-no-files-found: error
-      - name: Migrate one release with validated backup
-        env:
-          SELECTED_TAG: ${{ inputs.tag }}
+      - name: Migrate all nine historical releases using owner identity
         run: |
           set -euo pipefail
-          case "$SELECTED_TAG" in
-            v0.2.1|v0.2.2|v0.3.0|v0.3.1|v0.3.2|v0.3.3|v0.3.5|v0.3.6|v0.3.7) ;;
-            *) echo "Tag not allowed"; exit 1 ;;
-          esac
-          tag="$SELECTED_TAG"
-          dir="$RUNNER_TEMP/release-backup/$tag"
-          current="$dir/current-release.json"
-          test -s "$current"
-          test "$(jq -r .author.login "$current")" = "github-actions[bot]" || {
-            echo "Expected existing bot-authored release; refusing mutation"; exit 1;
-          }
-          test "$(jq -r .draft "$current")" = false
-          test "$(jq -r .prerelease "$current")" = false
-          title="$(jq -r .name "$current")"
-          jq -r '.body // ""' "$current" > "$dir/notes.md"
-          test -n "$title"
           test "$(gh api user --jq .login)" = "pethersonzada"
-          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .id)" = "$(jq -r .id "$current")"
-          echo "Verified backup, author, assets and unchanged release ID for $tag"
-          echo "Removing only the GitHub release record (not the Git tag): $tag"
-          gh release delete "$tag" --yes
-          echo "Recreating $tag under owner identity"
-          gh release create "$tag" \
-            "$dir/guardsent-$tag.apk" \
-            "$dir/guardsent-$tag.apk.sha256" \
-            "$dir/CHANGELOG.md" \
-            "$dir/release-metadata.json" \
-            --verify-tag \
-            --title "$title" \
-            --notes-file "$dir/notes.md"
-          echo "Verifying published release"
-          gh api "repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/restored-release.json"
-          test "$(jq -r .author.login "$RUNNER_TEMP/restored-release.json")" = "pethersonzada"
-          test "$(jq -r .draft "$RUNNER_TEMP/restored-release.json")" = false
-          test "$(jq -r .prerelease "$RUNNER_TEMP/restored-release.json")" = false
-          test "$(jq -r '.assets | length' "$RUNNER_TEMP/restored-release.json")" = 4
-          for name in "guardsent-$tag.apk" "guardsent-$tag.apk.sha256" CHANGELOG.md release-metadata.json; do
-            jq -e --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded" and .size > 0)' "$RUNNER_TEMP/restored-release.json" >/dev/null
+          tags='v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7'
+          for tag in $tags; do
+            dir="$RUNNER_TEMP/release-backup/$tag"
+            current="$dir/current-release.json"
+            live="$RUNNER_TEMP/live-$tag.json"
+            gh api "repos/$GH_REPO/releases/tags/$tag" > "$live"
+            owner="$(jq -r .author.login "$live")"
+            if test "$owner" = pethersonzada; then
+              echo "Already migrated: $tag"
+              continue
+            fi
+            test "$owner" = 'github-actions[bot]'
+            test "$(jq -r .id "$live")" = "$(jq -r .id "$current")"
+            test "$(jq -r .draft "$live")" = false
+            test "$(jq -r .prerelease "$live")" = false
+            test "$(jq -r '.assets | length' "$live")" = 4
+            title="$(jq -r .name "$live")"
+            test -n "$title"
+            jq -r '.body // ""' "$live" > "$dir/notes.md"
+            echo "Migrating $tag with verified backup and unchanged release ID"
+            gh release delete "$tag" --yes
+            # A failed create stops immediately. The verified backup remains available.
+            gh release create "$tag" \
+              "$dir/guardsent-$tag.apk" \
+              "$dir/guardsent-$tag.apk.sha256" \
+              "$dir/CHANGELOG.md" \
+              "$dir/release-metadata.json" \
+              --verify-tag \
+              --title "$title" \
+              --notes-file "$dir/notes.md"
+            gh api "repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/migrated-$tag.json"
+            result="$RUNNER_TEMP/migrated-$tag.json"
+            test "$(jq -r .author.login "$result")" = pethersonzada
+            test "$(jq -r .draft "$result")" = false
+            test "$(jq -r .prerelease "$result")" = false
+            test "$(jq -r '.assets | length' "$result")" = 4
+            for name in "guardsent-$tag.apk" "guardsent-$tag.apk.sha256" CHANGELOG.md release-metadata.json; do
+              jq -e --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded" and .size > 0)' "$result" >/dev/null
+            done
+            test "$(jq -r .body "$result")" = "$(cat "$dir/notes.md")"
+            echo "SUCCESS: $tag published by pethersonzada"
           done
-          test "$(jq -r .body "$RUNNER_TEMP/restored-release.json")" = "$(cat "$dir/notes.md")"
-          echo "SUCCESS: $tag now published by pethersonzada"
+          echo "Final authorship inventory:"
+          for tag in v0.2.0 $tags; do
+            test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = pethersonzada
+            echo "$tag: pethersonzada"
+          done
