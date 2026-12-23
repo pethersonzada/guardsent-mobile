@@ -7,7 +7,11 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateFormat
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +79,9 @@ import com.guardsent.app.updates.UpdateController
 import com.guardsent.app.updates.UpdateScreenState
 import java.util.Date
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private val authenticated = mutableStateOf(false)
+    private val authenticationAvailable = mutableStateOf(false)
     private val active = mutableStateOf(false)
     private lateinit var updateController: UpdateController
 
@@ -90,8 +96,54 @@ class MainActivity : ComponentActivity() {
         active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
         GuardState.initialize(this)
         updateController = UpdateController(this)
-        setContent { GuardsentApp(active.value, updateController) }
+        val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(allowed) == BiometricManager.BIOMETRIC_SUCCESS
+        setContent {
+            if (!authenticationAvailable.value || authenticated.value) {
+                GuardsentApp(active.value, updateController)
+            } else {
+                MaterialTheme {
+                    Column(
+                        Modifier.fillMaxSize().padding(28.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(64.dp))
+                        Spacer(Modifier.height(20.dp))
+                        Text("Guardsent protegida", style = MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Confirme sua identidade para gerenciar a proteção.")
+                        Spacer(Modifier.height(20.dp))
+                        Button(onClick = { requestAuthentication() }) { Text("Desbloquear Guardsent") }
+                    }
+                }
+            }
+        }
+        if (authenticationAvailable.value) {
+            window.decorView.post { requestAuthentication() }
+        }
         updateController.onAppOpened()
+    }
+
+    private fun requestAuthentication() {
+        if (authenticated.value || !authenticationAvailable.value) return
+        val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    authenticated.value = true
+                }
+            })
+        try {
+            prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Desbloquear Guardsent")
+                .setSubtitle("Use a biometria ou a senha do seu dispositivo")
+                .setAllowedAuthenticators(allowed)
+                .build())
+        } catch (_: IllegalArgumentException) { }
+        catch (_: IllegalStateException) { }
     }
 
     override fun onDestroy() {
