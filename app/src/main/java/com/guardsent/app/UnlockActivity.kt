@@ -80,7 +80,18 @@ class UnlockActivity : FragmentActivity() {
             contentDescription = "Abrir a autenticação com a senha, PIN ou padrão do Android"
             setOnClickListener { showPrompt(BiometricManager.Authenticators.DEVICE_CREDENTIAL) }
         })
-        showPrompt()
+        // Wait until this Activity owns the screen before presenting Android biometrics.
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
+        if (GuardState.machine.blockedPackage() != target || completed) return
+        startService(Intent(this, UsageGuardService::class.java).apply {
+            action = UsageGuardService.ACTION_AUTH_SCREEN_VISIBLE
+            putExtra(EXTRA_PACKAGE, target)
+        })
+        window.decorView.post { showPrompt() }
     }
 
     private fun showPrompt(
