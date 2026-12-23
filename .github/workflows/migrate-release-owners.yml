@@ -4,9 +4,23 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: 'Digite RESTAURAR_V0_2_0 para restaurar somente a release ausente com seu PAT'
+        description: 'Digite MIGRAR_UMA_RELEASE para migrar somente a versão escolhida'
         required: true
         type: string
+      tag:
+        description: 'Tag exata a migrar (comece por v0.2.1)'
+        required: true
+        type: choice
+        options:
+          - v0.2.1
+          - v0.2.2
+          - v0.3.0
+          - v0.3.1
+          - v0.3.2
+          - v0.3.3
+          - v0.3.5
+          - v0.3.6
+          - v0.3.7
 
 permissions:
   contents: write
@@ -14,7 +28,7 @@ permissions:
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'RESTAURAR_V0_2_0'
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'MIGRAR_UMA_RELEASE'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -52,50 +66,49 @@ jobs:
           path: ${{ runner.temp }}/release-backup/
           retention-days: 30
           if-no-files-found: error
-      - name: Preflight test release creation using owner token
-        if: inputs.confirmation == 'MIGRAR_10_RELEASES'
+      - name: Migrate one release with validated backup
+        env:
+          SELECTED_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          TEST_TAG="guardsent-migration-permission-check-${GITHUB_RUN_ID}"
-          gh api --method POST "repos/$GH_REPO/releases" -f tag_name="$TEST_TAG" -f name="Temporary permission check" -F draft=true -F prerelease=true --jq '.id' > "$RUNNER_TEMP/test-release-id"
-          test -s "$RUNNER_TEMP/test-release-id"
-          gh api --method DELETE "repos/$GH_REPO/releases/$(cat "$RUNNER_TEMP/test-release-id")"
-      - name: Restore missing historical release using owner PAT
-        run: |
-          set -euo pipefail
-          TAGS='v0.2.0'
-          for tag in $TAGS; do
-            dir="$RUNNER_TEMP/release-backup/$tag"
-            if gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login > "$RUNNER_TEMP/current-author" 2>/dev/null; then
-              author="$(cat "$RUNNER_TEMP/current-author")"
-            else
-              author=missing
-            fi
-            echo "Release $tag current owner: $author"
-            if test "$author" != missing; then
-              echo "Release $tag already exists (owner: $author). Refusing to delete or overwrite it."
-              exit 1
-            fi
-            title="$(jq -r .name "$dir/release.json")"
-            target="$(jq -r .target_commitish "$dir/release.json")"
-            draft="$(jq -r .draft "$dir/release.json")"
-            prerelease="$(jq -r .prerelease "$dir/release.json")"
-            test "$draft" = false
-            test "$prerelease" = false
-            test -n "$target"
-            echo "Publishing backed-up release for $tag as $(gh api user --jq .login)"
-            # Use the same owner-authenticated gh release create flow as regular publishing.
-            # Never delete an existing release or mutate the historical Git tag.
-            gh release create "$tag" \
-              "$dir/guardsent-$tag.apk" \
-              "$dir/guardsent-$tag.apk.sha256" \
-              "$dir/CHANGELOG.md" \
-              "$dir/release-metadata.json" \
-              --verify-tag \
-              --title "$title" \
-              --notes-file "$dir/notes.md"
-            echo "Verifying assets for $tag"
-            test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets | length')" = 4
-            test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = "pethersonzada"
-            echo "Migrated: $tag"
+          case "$SELECTED_TAG" in
+            v0.2.1|v0.2.2|v0.3.0|v0.3.1|v0.3.2|v0.3.3|v0.3.5|v0.3.6|v0.3.7) ;;
+            *) echo "Tag not allowed"; exit 1 ;;
+          esac
+          tag="$SELECTED_TAG"
+          dir="$RUNNER_TEMP/release-backup/$tag"
+          current="$dir/current-release.json"
+          test -s "$current"
+          test "$(jq -r .author.login "$current")" = "github-actions[bot]" || {
+            echo "Expected existing bot-authored release; refusing mutation"; exit 1;
+          }
+          test "$(jq -r .draft "$current")" = false
+          test "$(jq -r .prerelease "$current")" = false
+          title="$(jq -r .name "$current")"
+          jq -r '.body // ""' "$current" > "$dir/notes.md"
+          test -n "$title"
+          test "$(gh api user --jq .login)" = "pethersonzada"
+          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .id)" = "$(jq -r .id "$current")"
+          echo "Verified backup, author, assets and unchanged release ID for $tag"
+          echo "Removing only the GitHub release record (not the Git tag): $tag"
+          gh release delete "$tag" --yes
+          echo "Recreating $tag under owner identity"
+          gh release create "$tag" \
+            "$dir/guardsent-$tag.apk" \
+            "$dir/guardsent-$tag.apk.sha256" \
+            "$dir/CHANGELOG.md" \
+            "$dir/release-metadata.json" \
+            --verify-tag \
+            --title "$title" \
+            --notes-file "$dir/notes.md"
+          echo "Verifying published release"
+          gh api "repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/restored-release.json"
+          test "$(jq -r .author.login "$RUNNER_TEMP/restored-release.json")" = "pethersonzada"
+          test "$(jq -r .draft "$RUNNER_TEMP/restored-release.json")" = false
+          test "$(jq -r .prerelease "$RUNNER_TEMP/restored-release.json")" = false
+          test "$(jq -r '.assets | length' "$RUNNER_TEMP/restored-release.json")" = 4
+          for name in "guardsent-$tag.apk" "guardsent-$tag.apk.sha256" CHANGELOG.md release-metadata.json; do
+            jq -e --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded" and .size > 0)' "$RUNNER_TEMP/restored-release.json" >/dev/null
           done
+          test "$(jq -r .body "$RUNNER_TEMP/restored-release.json")" = "$(cat "$dir/notes.md")"
+          echo "SUCCESS: $tag now published by pethersonzada"
