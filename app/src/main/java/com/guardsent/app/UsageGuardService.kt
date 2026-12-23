@@ -122,9 +122,17 @@ class UsageGuardService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUTH_CANCELLED) {
-            awaitingAuthWindow = false
-            handler.removeCallbacks(authWindowTimeout)
-            if (hasUsageAccess(this) && Settings.canDrawOverlays(this) && GuardState.machine.blockedPackage() != null) showOverlay()
+            val target = intent.getStringExtra(UnlockActivity.EXTRA_PACKAGE)
+            val session = intent.getLongExtra(UnlockActivity.EXTRA_BLOCK_SESSION, -1L)
+            // A stale Activity must not interrupt a newer authentication session.
+            if (target != null && session >= 0 &&
+                GuardState.machine.blockedPackage() == target &&
+                GuardState.machine.blockedSession() == session
+            ) {
+                awaitingAuthWindow = false
+                handler.removeCallbacks(authWindowTimeout)
+                if (hasUsageAccess(this) && Settings.canDrawOverlays(this)) showOverlay()
+            }
             return START_NOT_STICKY
         }
         if (!hasUsageAccess(this) || !Settings.canDrawOverlays(this)) {
