@@ -84,12 +84,13 @@ class GuardMachine(private val ownPackage: String) {
     private var foreground: String? = null
     private var released: String? = null
     private var blocked: String? = null
+    private var blockSession = 0L
 
     @Synchronized fun updateProtected(packages: Set<String>) {
         protectedPackages = packages.filterTo(mutableSetOf()) { pkg ->
             pkg != ownPackage && GuardState.isSelectablePackage(pkg)
         }
-        if (blocked !in protectedPackages) blocked = null
+        if (blocked != null && blocked !in protectedPackages) { blocked = null; blockSession++ }
         if (released !in protectedPackages) released = null
         // Reevaluate the current app on the next window event after selection changes.
         foreground = null
@@ -102,16 +103,26 @@ class GuardMachine(private val ownPackage: String) {
         foreground = pkg
         if (released != null && released != pkg) released = null
         if (pkg !in protectedPackages) {
+            if (blocked != null) blockSession++
             blocked = null
             return Decision.HIDE
         }
         if (pkg == released) return Decision.HIDE
         if (pkg == blocked) return Decision.SHOW
         blocked = pkg
+        blockSession++
         return Decision.SHOW
     }
 
     @Synchronized fun blockedPackage(): String? = blocked
+
+    /** A new blocked session invalidates callbacks from an older biometric prompt. */
+    @Synchronized fun blockedSession(): Long = blockSession
+
+    @Synchronized fun releaseAfterAuthentication(expectedPackage: String, expectedSession: Long): Boolean {
+        if (expectedSession != blockSession) return false
+        return releaseAfterAuthentication(expectedPackage)
+    }
 
     @Synchronized fun releaseAfterAuthentication(expectedPackage: String): Boolean {
         if (blocked != expectedPackage || foreground != expectedPackage) return false
@@ -124,12 +135,14 @@ class GuardMachine(private val ownPackage: String) {
     @Synchronized fun releaseForTesting(): String? = null
 
     @Synchronized fun returnHome() {
+        blockSession++
         foreground = null
         released = null
         blocked = null
     }
 
     @Synchronized fun reset() {
+        blockSession++
         foreground = null
         released = null
         blocked = null
