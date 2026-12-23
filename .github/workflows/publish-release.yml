@@ -115,8 +115,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Publish GitHub Release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GUARDSENT_RELEASE_TOKEN }}
         run: |
+          test -n "$GH_TOKEN" || { echo "Missing GUARDSENT_RELEASE_TOKEN"; exit 1; }
+          ACTOR="$(gh api user --jq .login)"
+          test "$ACTOR" = "pethersonzada" || { echo "Release token belongs to $ACTOR, expected pethersonzada"; exit 1; }
           TAG="v${{ steps.release.outputs.version_name }}"
           gh release create "$TAG" \
             "guardsent-$TAG.apk" \
