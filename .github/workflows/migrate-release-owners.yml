@@ -93,7 +93,7 @@ jobs:
               -f name="$title" \
               -f target_commitish="$target" \
               -f body="$(cat "$dir/notes.md")" \
-              -F draft=false -F prerelease=false --jq .id > "$RUNNER_TEMP/created-release-id"
+              -F draft=true -F prerelease=false --jq .id > "$RUNNER_TEMP/created-release-id"
             test -s "$RUNNER_TEMP/created-release-id"
             echo "Uploading backed-up assets for $tag"
             gh release upload "$tag" \
@@ -101,6 +101,8 @@ jobs:
               "$dir/guardsent-$tag.apk.sha256" \
               "$dir/CHANGELOG.md" \
               "$dir/release-metadata.json"
+            echo "Publishing verified draft release for $tag"
+            gh api --method PATCH "repos/$GH_REPO/releases/$(cat "$RUNNER_TEMP/created-release-id")" -F draft=false --jq '.draft' | grep -Fx false
             echo "Verifying assets for $tag"
             test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets | length')" = 4
             test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = "pethersonzada"
