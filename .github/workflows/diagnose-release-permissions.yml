@@ -1,0 +1,42 @@
+name: Diagnose historical release permissions
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type DIAGNOSTICAR to run read-only checks'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'DIAGNOSTICAR'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect repository and historical tag without mutations
+        env:
+          GH_TOKEN: ${{ secrets.GUARDSENT_RELEASE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          echo "Token account: $(gh api user --jq .login)"
+          echo "Repository release-related settings:"
+          gh api "repos/$GH_REPO" --jq '{full_name,has_downloads,archived,disabled,permissions,visibility}'
+          echo "Historical tag:"
+          gh api "repos/$GH_REPO/git/ref/tags/v0.2.0" --jq '{ref,object}'
+          echo "Release existence:"
+          if gh api "repos/$GH_REPO/releases/tags/v0.2.0" --jq '{id,tag_name,draft}' ; then
+            echo "Release already exists"
+          else
+            echo "Release absent"
+          fi
+          echo "Rulesets:"
+          gh api "repos/$GH_REPO/rulesets" --jq '[.[] | {id,name,enforcement}]'
+          echo "Token access headers on read-only release API:"
+          gh api -i "repos/$GH_REPO/releases?per_page=1" 2>&1 | grep -Ei '^(HTTP/|x-accepted-github-permissions:|x-oauth-scopes:|x-github-request-id:)' || true
+          echo "No releases or tags were created, changed or deleted."
