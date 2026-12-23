@@ -100,7 +100,7 @@ class MainActivity : FragmentActivity() {
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(allowed) == BiometricManager.BIOMETRIC_SUCCESS
         setContent {
-            if (!authenticationAvailable.value || authenticated.value) {
+            if (authenticated.value) {
                 GuardsentApp(active.value, updateController)
             } else {
                 MaterialTheme {
@@ -115,7 +115,15 @@ class MainActivity : FragmentActivity() {
                         Spacer(Modifier.height(12.dp))
                         Text("Confirme sua identidade para gerenciar a proteção.")
                         Spacer(Modifier.height(20.dp))
-                        Button(onClick = { requestAuthentication() }) { Text("Desbloquear Guardsent") }
+                        if (authenticationAvailable.value) {
+                            Button(onClick = { requestAuthentication() }) { Text("Desbloquear Guardsent") }
+                        } else {
+                            Text("Configure uma senha, PIN ou biometria no Android para acessar a Guardsent.")
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) {
+                                Text("Configurar segurança do Android")
+                            }
+                        }
                     }
                 }
             }
