@@ -292,4 +292,23 @@ class GuardMachineTest {
         assertFalse(m.releaseAfterAuthentication("com.test.protected", oldSession))
     }
 
+    @Test fun updatingProtectionInvalidatesPendingBiometricPromptForSameApp() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val oldSession = m.blockedSession()
+        m.updateProtected(setOf("com.test.protected", "com.test.other"))
+        assertFalse(m.releaseAfterAuthentication("com.test.protected", oldSession))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        assertTrue(m.releaseAfterAuthentication("com.test.protected", m.blockedSession()))
+    }
+
+    @Test fun reapplyingSameProtectionAlsoInvalidatesPendingPrompt() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val oldSession = m.blockedSession()
+        m.updateProtected(setOf("com.test.protected"))
+        assertFalse(m.releaseAfterAuthentication("com.test.protected", oldSession))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
 }
