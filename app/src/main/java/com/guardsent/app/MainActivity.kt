@@ -270,7 +270,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     title = {
                         Column {
                             Text("GUARDSENT", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                            Text("Controle de aplicativos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Proteção de aplicativos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
                     actions = {
@@ -421,14 +421,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     Spacer(Modifier.height(12.dp))
                     Text("Aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "${selected.size} aplicativos protegidos. Toque em um aplicativo para alterar",
+                        "Escolha os aplicativos que vão pedir biometria ou PIN ao abrir. Selecionados: ${selected.size}.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(Modifier.height(12.dp))
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Text(
-                            "O bloqueio automático exige as duas permissões. Não selecione aplicativos essenciais.",
+                            "Para bloquear aplicativos, autorize Acesso de uso e Sobreposição em Segurança.",
                             modifier = Modifier.padding(14.dp),
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -512,7 +512,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                             )
                             Text(
-                                if (ready) "${selected.size} aplicativos selecionados."
+                                if (ready) "${selected.size} apps escolhidos para exigir biometria ou PIN."
                                 else "O Android ainda não autorizou o acesso necessário para detectar e bloquear outros aplicativos.",
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -532,13 +532,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     androidx.compose.material3.OutlinedButton(
                         onClick = { page = "aplicativos" },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Gerenciar aplicativos (${selected.size})") }
+                    ) { Text("Escolher apps para bloquear (${selected.size})") }
                     androidx.compose.material3.OutlinedButton(
                         onClick = { page = "atualizacoes" },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Atualizações") }
                     Text(
-                        "Proteção com autenticação em desenvolvimento. Não desative o Play Protect.",
+                        "Bloquear apps exige monitoramento ativo e permissões concedidas.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
