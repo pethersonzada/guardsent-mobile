@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
+      BACKUP_RUN_ID: '51387835138'
       GH_TOKEN: ${{ secrets.GUARDSENT_RELEASE_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -25,13 +26,18 @@ jobs:
           set -euo pipefail
           test -n "$GH_TOKEN"
           test "$(gh api user --jq .login)" = "pethersonzada"
+          test "$(gh api "repos/$GH_REPO" --jq .permissions.push)" = true || { echo "Token lacks repository write access"; exit 1; }
           mkdir -p "$RUNNER_TEMP/release-backup"
+          gh run download "$BACKUP_RUN_ID" --repo "$GH_REPO" --name guardsent-release-backup-before-migration --dir "$RUNNER_TEMP/release-backup"
+          test -s "$RUNNER_TEMP/release-backup/v0.2.0/release.json"
           for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
             mkdir -p "$RUNNER_TEMP/release-backup/$tag"
-            gh api "repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/release-backup/$tag/release.json"
+            if gh api "repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/release-backup/$tag/current-release.json" 2>/dev/null; then
+              cp "$RUNNER_TEMP/release-backup/$tag/current-release.json" "$RUNNER_TEMP/release-backup/$tag/release.json"
+            fi
             jq -e '.author.login == "github-actions[bot]" or .author.login == "pethersonzada"' "$RUNNER_TEMP/release-backup/$tag/release.json"
             jq -r '.body // ""' "$RUNNER_TEMP/release-backup/$tag/release.json" > "$RUNNER_TEMP/release-backup/$tag/notes.md"
-            gh release download "$tag" --dir "$RUNNER_TEMP/release-backup/$tag" --pattern '*.apk' --pattern '*.sha256' --pattern 'CHANGELOG.md' --pattern 'release-metadata.json'
+            # Use the verified backup from the original run, including deleted releases.
             for file in "guardsent-$tag.apk" "guardsent-$tag.apk.sha256" CHANGELOG.md release-metadata.json; do
               test -s "$RUNNER_TEMP/release-backup/$tag/$file"
             done
@@ -50,7 +56,7 @@ jobs:
           set -euo pipefail
           for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
             dir="$RUNNER_TEMP/release-backup/$tag"
-            author="$(jq -r .author.login "$dir/release.json")"
+            author="$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login 2>/dev/null || echo missing)"
             if test "$author" = "pethersonzada"; then
               echo "Already owner-authored: $tag"
               continue
@@ -62,7 +68,7 @@ jobs:
             test "$draft" = false
             test "$prerelease" = false
             test -n "$target"
-            gh release delete "$tag" --yes
+            if test "$author" != missing; then gh release delete "$tag" --yes; fi
             gh release create "$tag" \
               "$dir/guardsent-$tag.apk" \
               "$dir/guardsent-$tag.apk.sha256" \
