@@ -133,6 +133,21 @@ class UnlockActivity : FragmentActivity() {
             contentDescription = "Abrir a autenticação com a senha, PIN ou padrão do Android"
             setOnClickListener { showPrompt(BiometricManager.Authenticators.DEVICE_CREDENTIAL) }
         })
+        content.addView(Button(this).apply {
+            text = "Voltar ao início"
+            contentDescription = "Sair do aplicativo bloqueado sem desbloqueá-lo"
+            setOnClickListener {
+                // Explicitly invalidate the current lock session before navigating home.
+                // onDestroy's cancellation event must not resurrect this overlay.
+                if (GuardState.machine.blockedPackage() == target &&
+                    GuardState.machine.blockedSession() == expectedBlockSession
+                ) {
+                    GuardState.machine.returnHome()
+                }
+                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                finish()
+            }
+        })
         // Wait until this Activity owns the screen before presenting Android biometrics.
     }
 
