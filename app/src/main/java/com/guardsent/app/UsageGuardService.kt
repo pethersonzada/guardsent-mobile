@@ -127,7 +127,15 @@ class UsageGuardService : Service() {
     }
 
     private fun showOverlay() {
-        if (overlay != null) {\n            val view = overlay ?: return\n            val params = view.layoutParams as? WindowManager.LayoutParams ?: return\n            if (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) {\n                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()\n                try { windowManager.updateViewLayout(view, params) } catch (_: IllegalArgumentException) { }\n            }\n            return\n        }
+        if (overlay != null) {
+            val view = overlay ?: return
+            val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+            if (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) {
+                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                try { windowManager.updateViewLayout(view, params) } catch (_: IllegalArgumentException) { }
+            }
+            return
+        }
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density + 0.5f).toInt()
         val layout = LinearLayout(this).apply {
@@ -161,7 +169,9 @@ class UsageGuardService : Service() {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         putExtra(UnlockActivity.EXTRA_PACKAGE, target)
                     })
-                    // Keep the protected app covered, but let UnlockActivity gain focus.\n                    // A focusable overlay would prevent onWindowFocusChanged(true).\n                    yieldOverlayFocus()
+                    // Keep the protected app covered, but let UnlockActivity gain focus.
+                    // A focusable overlay would prevent onWindowFocusChanged(true).
+                    yieldOverlayFocus()
                 } catch (_: android.content.ActivityNotFoundException) {
                     showOverlay()
                 } catch (_: SecurityException) {
