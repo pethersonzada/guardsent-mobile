@@ -79,7 +79,10 @@ class UnlockActivity : FragmentActivity() {
     ) {
         if (promptActive || completed || isFinishing || isDestroyed) return
         promptActive = true
-        val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
+        val target = intent.getStringExtra(EXTRA_PACKAGE) ?: run {
+            promptActive = false
+            return
+        }
         val prompt = BiometricPrompt(
             this,
             ContextCompat.getMainExecutor(this),
@@ -87,8 +90,8 @@ class UnlockActivity : FragmentActivity() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     promptActive = false
                     if (completed) return
-                    completed = true
                     if (GuardState.machine.releaseAfterAuthentication(target)) {
+                        completed = true
                         startService(Intent(this@UnlockActivity, UsageGuardService::class.java).apply {
                             action = UsageGuardService.ACTION_AUTHENTICATED
                         })
