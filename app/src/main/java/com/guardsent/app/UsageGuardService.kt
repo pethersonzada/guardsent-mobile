@@ -48,6 +48,7 @@ class UsageGuardService : Service() {
     private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
     private val usage by lazy { getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager }
     private var overlay: View? = null
+    private var overlayPackage: String? = null
     private var running = false
     private var awaitingAuthWindow = false
     private val authWindowTimeout = Runnable {
@@ -147,6 +148,12 @@ class UsageGuardService : Service() {
     }
 
     private fun showOverlay() {
+        val blockedPackage = GuardState.machine.blockedPackage() ?: return
+        // A different protected app needs a fresh overlay and accessibility label.
+        // Never keep the previous app's icon or controls on the new lock session.
+        if (overlay != null && overlayPackage != blockedPackage) {
+            hideOverlay()
+        }
         if (overlay != null) {
             if (awaitingAuthWindow) return
             val view = overlay ?: return
@@ -165,7 +172,7 @@ class UsageGuardService : Service() {
             setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(Color.BLACK)
         }
-        GuardState.machine.blockedPackage()?.let { target ->
+        blockedPackage.let { target ->
             try {
                 layout.addView(ImageView(this).apply {
                     setImageDrawable(packageManager.getApplicationIcon(target))
@@ -239,6 +246,7 @@ class UsageGuardService : Service() {
         try {
             windowManager.addView(layout, params)
             overlay = layout
+            overlayPackage = blockedPackage
         } catch (_: WindowManager.BadTokenException) {
             GuardState.machine.reset()
         } catch (_: SecurityException) {
@@ -260,8 +268,12 @@ class UsageGuardService : Service() {
     private fun hideOverlay() {
         awaitingAuthWindow = false
         handler.removeCallbacks(authWindowTimeout)
-        val view = overlay ?: return
+        val view = overlay ?: run {
+            overlayPackage = null
+            return
+        }
         overlay = null
+        overlayPackage = null
         try { windowManager.removeViewImmediate(view) } catch (_: IllegalArgumentException) { }
     }
 
