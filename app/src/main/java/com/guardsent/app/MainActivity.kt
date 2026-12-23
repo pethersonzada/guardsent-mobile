@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -229,8 +228,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
         if (!enabled && !dismissedPermissions && newRelease == null) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { dismissedPermissions = true },
-                title = { Text("Permissões necessárias") },
-                text = { Text("Autorize o acesso aos dados de uso e a sobreposição nas configurações do Android para ativar a proteção.") },
+                title = { Text("Ativar proteção") },
+                text = { Text("A Guardsent precisa de duas permissões do Android para identificar e bloquear os aplicativos escolhidos.") },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         dismissedPermissions = true
@@ -247,7 +246,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
         }
         Scaffold(
             bottomBar = {
-                NavigationBar(modifier = Modifier.navigationBarsPadding(), tonalElevation = 4.dp) {
+                NavigationBar(tonalElevation = 4.dp) {
                     listOf(
                         Triple("inicio", "Início", Icons.Outlined.Home),
                         Triple("aplicativos", "Apps", Icons.Outlined.Apps),
