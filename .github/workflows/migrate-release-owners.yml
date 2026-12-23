@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: 'Type RESTAURAR_V0_2_0 first; MIGRAR_10_RELEASES only after successful restore'
+        description: 'Digite RESTAURAR_V0_2_0 para restaurar somente a release ausente com seu PAT'
         required: true
         type: string
 
@@ -60,16 +60,10 @@ jobs:
           gh api --method POST "repos/$GH_REPO/releases" -f tag_name="$TEST_TAG" -f name="Temporary permission check" -F draft=true -F prerelease=true --jq '.id' > "$RUNNER_TEMP/test-release-id"
           test -s "$RUNNER_TEMP/test-release-id"
           gh api --method DELETE "repos/$GH_REPO/releases/$(cat "$RUNNER_TEMP/test-release-id")"
-      - name: Restore missing historical release using repository token
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Restore missing historical release using owner PAT
         run: |
           set -euo pipefail
-          if test "${{ inputs.confirmation }}" = RESTAURAR_V0_2_0; then
-            TAGS='v0.2.0'
-          else
-            TAGS='v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7'
-          fi
+          TAGS='v0.2.0'
           for tag in $TAGS; do
             dir="$RUNNER_TEMP/release-backup/$tag"
             if gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login > "$RUNNER_TEMP/current-author" 2>/dev/null; then
@@ -89,31 +83,19 @@ jobs:
             test "$draft" = false
             test "$prerelease" = false
             test -n "$target"
-            echo "Creating release record for $tag"
-            gh api --method POST "repos/$GH_REPO/releases" \
-              -f tag_name="$tag" \
-              -f name="$title" \
-              -f target_commitish="$target" \
-              -f body="$(cat "$dir/notes.md")" \
-              -F draft=true -F prerelease=false --jq .id > "$RUNNER_TEMP/created-release-id"
-            test -s "$RUNNER_TEMP/created-release-id"
-            echo "Uploading backed-up assets for $tag"
-            gh release upload "$tag" \
+            echo "Publishing backed-up release for $tag as $(gh api user --jq .login)"
+            # Use the same owner-authenticated gh release create flow as regular publishing.
+            # Never delete an existing release or mutate the historical Git tag.
+            gh release create "$tag" \
               "$dir/guardsent-$tag.apk" \
               "$dir/guardsent-$tag.apk.sha256" \
               "$dir/CHANGELOG.md" \
-              "$dir/release-metadata.json"
-            echo "Publishing verified draft release for $tag"
-            gh api --method PATCH "repos/$GH_REPO/releases/$(cat "$RUNNER_TEMP/created-release-id")" -F draft=false --jq '.draft' | grep -Fx false
+              "$dir/release-metadata.json" \
+              --verify-tag \
+              --title "$title" \
+              --notes-file "$dir/notes.md"
             echo "Verifying assets for $tag"
             test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets | length')" = 4
-            test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = "github-actions[bot]"
-            echo "Migrated: $tag"
-          done
-      - name: Verify all release owners
-        if: inputs.confirmation == 'MIGRAR_10_RELEASES'
-        run: |
-          set -euo pipefail
-          for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
             test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = "pethersonzada"
+            echo "Migrated: $tag"
           done
