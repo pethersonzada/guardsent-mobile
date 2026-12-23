@@ -138,11 +138,16 @@ class UnlockActivity : FragmentActivity() {
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
     ) {
         if (promptActive || completed || isFinishing || isDestroyed) return
-        promptActive = true
-        val target = intent.getStringExtra(EXTRA_PACKAGE) ?: run {
-            promptActive = false
+        val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
+        // Do not show or retry a prompt belonging to an invalidated lock session.
+        if (expectedBlockSession < 0 ||
+            GuardState.machine.blockedPackage() != target ||
+            GuardState.machine.blockedSession() != expectedBlockSession
+        ) {
+            finish()
             return
         }
+        promptActive = true
         val prompt = BiometricPrompt(
             this,
             ContextCompat.getMainExecutor(this),
