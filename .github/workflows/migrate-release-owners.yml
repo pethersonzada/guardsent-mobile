@@ -69,7 +69,12 @@ jobs:
           fi
           for tag in $TAGS; do
             dir="$RUNNER_TEMP/release-backup/$tag"
-            author="$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login 2>/dev/null || echo missing)"
+            if gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login > "$RUNNER_TEMP/current-author" 2>/dev/null; then
+              author="$(cat "$RUNNER_TEMP/current-author")"
+            else
+              author=missing
+            fi
+            echo "Release $tag current owner: $author"
             if test "$author" = "pethersonzada"; then
               echo "Already owner-authored: $tag"
               continue
@@ -82,6 +87,7 @@ jobs:
             test "$prerelease" = false
             test -n "$target"
             if test "$author" != missing; then gh release delete "$tag" --yes; fi
+            echo "Creating release record for $tag"
             gh api --method POST "repos/$GH_REPO/releases" \
               -f tag_name="$tag" \
               -f name="$title" \
@@ -89,11 +95,13 @@ jobs:
               -f body="$(cat "$dir/notes.md")" \
               -F draft=false -F prerelease=false --jq .id > "$RUNNER_TEMP/created-release-id"
             test -s "$RUNNER_TEMP/created-release-id"
+            echo "Uploading backed-up assets for $tag"
             gh release upload "$tag" \
               "$dir/guardsent-$tag.apk" \
               "$dir/guardsent-$tag.apk.sha256" \
               "$dir/CHANGELOG.md" \
               "$dir/release-metadata.json"
+            echo "Verifying assets for $tag"
             test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets | length')" = 4
             test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = "pethersonzada"
             echo "Migrated: $tag"
