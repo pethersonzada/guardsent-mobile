@@ -178,6 +178,22 @@ class UnlockActivity : FragmentActivity() {
                         startService(Intent(this@UnlockActivity, UsageGuardService::class.java).apply {
                             action = UsageGuardService.ACTION_AUTHENTICATED
                         })
+                        // UnlockActivity belongs to Guardsent's task. Merely finishing it
+                        // can reveal MainActivity instead of the protected application.
+                        // Bring the authenticated app back to the foreground explicitly.
+                        val resumeTarget = packageManager.getLaunchIntentForPackage(target)
+                        if (resumeTarget != null) {
+                            try {
+                                resumeTarget.addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                                )
+                                startActivity(resumeTarget)
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                // Authentication remains valid; the user can reopen the app.
+                            } catch (_: SecurityException) {
+                                // Do not navigate to a different application on failure.
+                            }
+                        }
                     }
                     finish()
                 }
