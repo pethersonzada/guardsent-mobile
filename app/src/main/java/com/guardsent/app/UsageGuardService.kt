@@ -29,7 +29,7 @@ import android.widget.TextView
 
 /**
  * Experimental user-started foreground monitor. Uses only usage-event package names.
- * No accessibility, screen capture, node inspection or background activity launches.
+ * No accessibility, screen capture or node inspection. Automatic Activity launch is\n * best-effort and may be restricted by Android background-start policies.
  */
 class UsageGuardService : Service() {
     companion object {
@@ -71,27 +71,20 @@ class UsageGuardService : Service() {
                 val now = System.currentTimeMillis()
                 val events = usage.queryEvents((now - 15_000L).coerceAtLeast(lastEventTime + 1L), now)
                 val event = UsageEvents.Event()
-                var newest: String? = null
-                var ownMainActivityResumed = false
+                // Process transitions in order. Keeping only the latest event
+                // misses a leave-and-return within one 750 ms polling interval,
+                // potentially preserving an earlier temporary unlock.
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
-                    if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
-                        newest = event.packageName
-                        ownMainActivityResumed = event.packageName == packageName &&
-                            event.className == MainActivity::class.java.name
-                        lastEventTime = event.timeStamp
-                    }
-                }
-                // UnlockActivity shares our package name, but must retain the lock
-                // session while Android displays its biometric prompt. Only the
-                // actual settings screen dismisses a previous protected overlay.
-                if (ownMainActivityResumed) {
-                    when (GuardState.machine.onForeground(packageName)) {
-                        GuardMachine.Decision.HIDE -> hideOverlay()
-                        else -> Unit
-                    }
-                } else if (newest != null && newest != packageName) {
-                    when (GuardState.machine.onForeground(newest)) {
+                    if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+                    lastEventTime = event.timeStamp
+                    val foregroundPackage = event.packageName ?: continue
+                    // UnlockActivity shares our package name and must not clear
+                    // the protected session while the biometric prompt is shown.
+                    if (foregroundPackage == packageName &&
+                        event.className != MainActivity::class.java.name
+                    ) continue
+                    when (GuardState.machine.onForeground(foregroundPackage)) {
                         GuardMachine.Decision.SHOW -> showOverlay()
                         GuardMachine.Decision.HIDE -> hideOverlay()
                         GuardMachine.Decision.IGNORE -> Unit
