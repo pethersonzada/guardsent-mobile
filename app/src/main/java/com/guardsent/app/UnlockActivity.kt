@@ -8,6 +8,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Button
 import android.view.Gravity
+import android.view.View
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -25,7 +29,13 @@ class UnlockActivity : FragmentActivity() {
         window.setBackgroundDrawableResource(android.R.color.black)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
-        window.decorView.systemUiVisibility = 0
+        // Hide system bars on the actual authentication Activity. Overlay windows
+        // cannot change the protected app's status/navigation bar colors.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density + 0.5f).toInt()
         val content = LinearLayout(this).apply {
