@@ -206,9 +206,16 @@ class UsageGuardService : Service() {
             // Expose the main lock message as a heading to TalkBack.
             isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        layout.addView(TextView(this).apply {
+            text = "Confirme sua identidade para abrir este aplicativo."
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(20))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout.addView(Button(this).apply {
-            text = "Desbloquear"
-            contentDescription = "Desbloquear aplicativo com biometria ou PIN do Android"
+            text = "Usar biometria ou PIN"
+            contentDescription = "Abrir autenticação do Android para este aplicativo"
             minHeight = dp(48)
             setOnClickListener {
                 // Ignore taps on an obsolete overlay during a rapid app switch.
