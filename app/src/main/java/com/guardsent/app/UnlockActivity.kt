@@ -17,6 +17,7 @@ import androidx.fragment.app.FragmentActivity
 /** Authentication is delegated to Android. No PIN or biometric data is stored. */
 class UnlockActivity : FragmentActivity() {
     private var completed = false
+    private var promptActive = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,10 +26,12 @@ class UnlockActivity : FragmentActivity() {
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         window.decorView.systemUiVisibility = 0
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density + 0.5f).toInt()
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(Color.BLACK)
         }
         setContentView(content)
@@ -42,7 +45,7 @@ class UnlockActivity : FragmentActivity() {
             content.addView(ImageView(this).apply {
                 setImageDrawable(packageManager.getApplicationIcon(target))
                 contentDescription = "Aplicativo protegido"
-            }, LinearLayout.LayoutParams(128, 128).apply { bottomMargin = 24 })
+            }, LinearLayout.LayoutParams(dp(88), dp(88)).apply { bottomMargin = dp(20) })
         } catch (_: Exception) { }
         content.addView(TextView(this).apply {
             text = "Aplicativo bloqueado"
@@ -58,13 +61,15 @@ class UnlockActivity : FragmentActivity() {
             return
         }
         content.addView(Button(this).apply {
-            text = "Autenticar novamente"
+            text = "Usar biometria ou PIN"
             setOnClickListener { showPrompt() }
         })
         showPrompt()
     }
 
     private fun showPrompt() {
+        if (promptActive || completed || isFinishing || isDestroyed) return
+        promptActive = true
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
@@ -73,6 +78,7 @@ class UnlockActivity : FragmentActivity() {
             ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    promptActive = false
                     if (completed) return
                     completed = true
                     if (GuardState.machine.releaseAfterAuthentication(target)) {
@@ -83,6 +89,7 @@ class UnlockActivity : FragmentActivity() {
                     finish()
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    promptActive = false
                     // Keep the blocked screen visible so authentication can be retried.
                 }
             }
@@ -96,9 +103,9 @@ class UnlockActivity : FragmentActivity() {
                     .build()
             )
         } catch (_: IllegalArgumentException) {
-            finish()
+            promptActive = false
         } catch (_: IllegalStateException) {
-            finish()
+            promptActive = false
         }
     }
 
