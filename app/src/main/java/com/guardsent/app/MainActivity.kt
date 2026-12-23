@@ -533,6 +533,12 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                 else "O Android ainda não autorizou o acesso necessário para detectar e bloquear outros aplicativos.",
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (!ready) {
+                                Button(
+                                    onClick = { page = "seguranca" },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Configurar permissões") }
+                            }
                             if (ready) {
                                 Button(
                                     onClick = {
