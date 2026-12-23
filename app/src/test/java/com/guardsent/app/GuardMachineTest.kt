@@ -200,4 +200,30 @@ class GuardMachineTest {
         m.updateProtected(emptySet())
         assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.protected"))
     }
+    @Test fun staleAuthenticationCannotUnlockAfterForegroundSwitch() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.first"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.second"))
+        assertFalse(m.releaseAfterAuthentication("com.test.first"))
+        assertEquals("com.test.second", m.blockedPackage())
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.second"))
+    }
+
+    @Test fun authenticationCannotReleaseAfterServiceReset() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        m.reset()
+        assertFalse(m.releaseAfterAuthentication("com.test.protected"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun authenticationCannotReleaseAfterProtectionRemoved() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        m.updateProtected(emptySet())
+        assertFalse(m.releaseAfterAuthentication("com.test.protected"))
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.protected"))
+    }
+
 }
