@@ -72,6 +72,7 @@ class UnlockActivity : FragmentActivity() {
             textSize = 24f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
+            isAccessibilityHeading = true
         })
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
