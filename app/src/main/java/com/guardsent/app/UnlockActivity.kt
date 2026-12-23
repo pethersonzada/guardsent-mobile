@@ -61,17 +61,24 @@ class UnlockActivity : FragmentActivity() {
             return
         }
         content.addView(Button(this).apply {
-            text = "Usar biometria ou PIN"
+            text = "Tentar novamente"
+            contentDescription = "Tentar desbloquear usando biometria ou PIN do Android"
             setOnClickListener { showPrompt() }
+        })
+        content.addView(Button(this).apply {
+            text = "Usar PIN do celular"
+            contentDescription = "Abrir a autenticação com a senha, PIN ou padrão do Android"
+            setOnClickListener { showPrompt(BiometricManager.Authenticators.DEVICE_CREDENTIAL) }
         })
         showPrompt()
     }
 
-    private fun showPrompt() {
+    private fun showPrompt(
+        allowed: Int = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    ) {
         if (promptActive || completed || isFinishing || isDestroyed) return
         promptActive = true
-        val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
         val prompt = BiometricPrompt(
             this,
