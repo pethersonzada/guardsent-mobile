@@ -340,4 +340,24 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
+    @Test fun openingMainScreenInvalidatesPendingAuthentication() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        val session = m.blockedSession()
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.guardsent.app"))
+        assertFalse(m.releaseAfterAuthentication("com.test.protected", session))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
+    @Test fun releasedAppDoesNotReopenOverlayUntilUserLeaves() {
+        val m = machine()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        val session = m.blockedSession()
+        assertTrue(m.releaseAfterAuthentication("com.test.protected", session))
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.protected"))
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground("com.test.protected"))
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.other"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
 }
