@@ -22,6 +22,7 @@ import androidx.fragment.app.FragmentActivity
 class UnlockActivity : FragmentActivity() {
     private var completed = false
     private var promptActive = false
+    private var expectedSession = -1L
     private var autoPromptAttempted = false
     private var screenReadyNotified = false
     private var expectedBlockSession = -1L
@@ -63,6 +64,7 @@ class UnlockActivity : FragmentActivity() {
             return
         }
         expectedBlockSession = GuardState.machine.blockedSession()
+        expectedSession = GuardState.machine.blockedSession()
         try {
             content.addView(ImageView(this).apply {
                 setImageDrawable(packageManager.getApplicationIcon(target))
