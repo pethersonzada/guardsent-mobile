@@ -72,14 +72,25 @@ class UsageGuardService : Service() {
                 val events = usage.queryEvents((now - 15_000L).coerceAtLeast(lastEventTime + 1L), now)
                 val event = UsageEvents.Event()
                 var newest: String? = null
+                var ownMainActivityResumed = false
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
                     if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
                         newest = event.packageName
+                        ownMainActivityResumed = event.packageName == packageName &&
+                            event.className == MainActivity::class.java.name
                         lastEventTime = event.timeStamp
                     }
                 }
-                if (newest != null && newest != packageName) {
+                // UnlockActivity shares our package name, but must retain the lock
+                // session while Android displays its biometric prompt. Only the
+                // actual settings screen dismisses a previous protected overlay.
+                if (ownMainActivityResumed) {
+                    when (GuardState.machine.onForeground(packageName)) {
+                        GuardMachine.Decision.HIDE -> hideOverlay()
+                        else -> Unit
+                    }
+                } else if (newest != null && newest != packageName) {
                     when (GuardState.machine.onForeground(newest)) {
                         GuardMachine.Decision.SHOW -> showOverlay()
                         GuardMachine.Decision.HIDE -> hideOverlay()
