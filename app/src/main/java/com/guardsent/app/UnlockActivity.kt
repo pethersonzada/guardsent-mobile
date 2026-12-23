@@ -64,7 +64,15 @@ class UnlockActivity : FragmentActivity() {
             finish()
             return
         }
-        expectedBlockSession = GuardState.machine.blockedSession()
+        // Bind this Activity to the session that requested it. A delayed launch
+        // must never authenticate a newer lock session of the same package.
+        expectedBlockSession = intent.getLongExtra(EXTRA_BLOCK_SESSION, -1L)
+        if (expectedBlockSession < 0 ||
+            GuardState.machine.blockedSession() != expectedBlockSession
+        ) {
+            finish()
+            return
+        }
         try {
             content.addView(ImageView(this).apply {
                 setImageDrawable(packageManager.getApplicationIcon(target))
