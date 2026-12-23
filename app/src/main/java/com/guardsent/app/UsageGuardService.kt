@@ -101,7 +101,12 @@ class UsageGuardService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_AUTH_SCREEN_VISIBLE) {
             val target = intent.getStringExtra(UnlockActivity.EXTRA_PACKAGE)
-            if (target != null && GuardState.machine.blockedPackage() == target) {
+            val session = intent.getLongExtra(UnlockActivity.EXTRA_BLOCK_SESSION, -1L)
+            if (target != null &&
+                session >= 0 &&
+                GuardState.machine.blockedPackage() == target &&
+                GuardState.machine.blockedSession() == session
+            ) {
                 awaitingAuthWindow = false
                 handler.removeCallbacks(authWindowTimeout)
                 hideOverlay()
