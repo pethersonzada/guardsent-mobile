@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   migrate:
@@ -28,7 +29,7 @@ jobs:
           test "$(gh api user --jq .login)" = "pethersonzada"
           test "$(gh api "repos/$GH_REPO" --jq .permissions.push)" = true || { echo "Token lacks repository write access"; exit 1; }
           mkdir -p "$RUNNER_TEMP/release-backup"
-          gh run download "$BACKUP_RUN_ID" --repo "$GH_REPO" --name guardsent-release-backup-before-migration --dir "$RUNNER_TEMP/release-backup"
+          GH_TOKEN="${{ github.token }}" gh run download "$BACKUP_RUN_ID" --repo "$GH_REPO" --name guardsent-release-backup-before-migration --dir "$RUNNER_TEMP/release-backup"
           test -s "$RUNNER_TEMP/release-backup/v0.2.0/release.json"
           for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
             mkdir -p "$RUNNER_TEMP/release-backup/$tag"
