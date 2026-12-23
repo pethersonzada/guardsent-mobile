@@ -120,7 +120,12 @@ class UnlockActivity : FragmentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || screenReadyNotified || completed || isFinishing) return
         val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
-        if (GuardState.machine.blockedPackage() != target) return
+        if (GuardState.machine.blockedPackage() != target ||
+            GuardState.machine.blockedSession() != expectedBlockSession
+        ) {
+            finish()
+            return
+        }
         screenReadyNotified = true
         // Keep the overlay until the authentication window has actually gained focus.
         startService(Intent(this, UsageGuardService::class.java).apply {
