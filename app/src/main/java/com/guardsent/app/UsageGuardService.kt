@@ -145,16 +145,9 @@ class UsageGuardService : Service() {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout.addView(Button(this).apply {
-            text = "Sair do aplicativo"
-            setOnClickListener {
-                GuardState.machine.returnHome()
-                hideOverlay()
-                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(home)
-            }
-        })
-        layout.addView(Button(this).apply {
-            text = "Usar biometria ou PIN"
+            text = "Desbloquear"
+            contentDescription = "Desbloquear aplicativo com biometria ou PIN do Android"
+            minHeight = dp(48)
             setOnClickListener {
                 val target = GuardState.machine.blockedPackage() ?: return@setOnClickListener
                 try {
@@ -171,6 +164,17 @@ class UsageGuardService : Service() {
             }
         })
 
+        layout.addView(Button(this).apply {
+            text = "Voltar ao início"
+            contentDescription = "Sair do aplicativo bloqueado e voltar à tela inicial"
+            minHeight = dp(48)
+            setOnClickListener {
+                GuardState.machine.returnHome()
+                hideOverlay()
+                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(home)
+            }
+        })
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
