@@ -23,6 +23,7 @@ class UnlockActivity : FragmentActivity() {
     private var completed = false
     private var promptActive = false
     private var autoPromptAttempted = false
+    private var screenReadyNotified = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,10 +98,13 @@ class UnlockActivity : FragmentActivity() {
         // Wait until this Activity owns the screen before presenting Android biometrics.
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || screenReadyNotified || completed || isFinishing) return
         val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
-        if (GuardState.machine.blockedPackage() != target || completed) return
+        if (GuardState.machine.blockedPackage() != target) return
+        screenReadyNotified = true
+        // Keep the overlay until the authentication window has actually gained focus.
         startService(Intent(this, UsageGuardService::class.java).apply {
             action = UsageGuardService.ACTION_AUTH_SCREEN_VISIBLE
             putExtra(EXTRA_PACKAGE, target)
