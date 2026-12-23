@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: 'Type MIGRAR_10_RELEASES to replace bot-authored releases'
+        description: 'Type RESTAURAR_V0_2_0 first; MIGRAR_10_RELEASES only after successful restore'
         required: true
         type: string
 
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'MIGRAR_10_RELEASES'
+    if: github.ref == 'refs/heads/main' && (inputs.confirmation == 'RESTAURAR_V0_2_0' || inputs.confirmation == 'MIGRAR_10_RELEASES')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -52,10 +52,22 @@ jobs:
           path: ${{ runner.temp }}/release-backup/
           retention-days: 30
           if-no-files-found: error
+      - name: Preflight test release creation using owner token
+        run: |
+          set -euo pipefail
+          TEST_TAG="guardsent-migration-permission-check-${GITHUB_RUN_ID}"
+          gh api --method POST "repos/$GH_REPO/releases" -f tag_name="$TEST_TAG" -f name="Temporary permission check" -F draft=true -F prerelease=true --jq '.id' > "$RUNNER_TEMP/test-release-id"
+          test -s "$RUNNER_TEMP/test-release-id"
+          gh api --method DELETE "repos/$GH_REPO/releases/$(cat "$RUNNER_TEMP/test-release-id")"
       - name: Replace releases oldest to newest using owner token
         run: |
           set -euo pipefail
-          for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
+          if test "${{ inputs.confirmation }}" = RESTAURAR_V0_2_0; then
+            TAGS='v0.2.0'
+          else
+            TAGS='v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7'
+          fi
+          for tag in $TAGS; do
             dir="$RUNNER_TEMP/release-backup/$tag"
             author="$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login 2>/dev/null || echo missing)"
             if test "$author" = "pethersonzada"; then
@@ -80,6 +92,7 @@ jobs:
             echo "Migrated: $tag"
           done
       - name: Verify all release owners
+        if: inputs.confirmation == 'MIGRAR_10_RELEASES'
         run: |
           set -euo pipefail
           for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
