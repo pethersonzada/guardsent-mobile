@@ -82,12 +82,19 @@ jobs:
             test "$prerelease" = false
             test -n "$target"
             if test "$author" != missing; then gh release delete "$tag" --yes; fi
-            gh release create "$tag" \
+            gh api --method POST "repos/$GH_REPO/releases" \
+              -f tag_name="$tag" \
+              -f name="$title" \
+              -f target_commitish="$target" \
+              -f body="$(cat "$dir/notes.md")" \
+              -F draft=false -F prerelease=false --jq .id > "$RUNNER_TEMP/created-release-id"
+            test -s "$RUNNER_TEMP/created-release-id"
+            gh release upload "$tag" \
               "$dir/guardsent-$tag.apk" \
               "$dir/guardsent-$tag.apk.sha256" \
               "$dir/CHANGELOG.md" \
-              "$dir/release-metadata.json" \
-              --title "$title" --notes-file "$dir/notes.md" --target "$target" --verify-tag
+              "$dir/release-metadata.json"
+            test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets | length')" = 4
             test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = "pethersonzada"
             echo "Migrated: $tag"
           done
