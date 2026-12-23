@@ -31,10 +31,18 @@ class UnlockActivity : FragmentActivity() {
         window.setBackgroundDrawableResource(android.R.color.black)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
+        // Keep system-bar icons legible on the dark authentication screen.
+        // Android 10+ may otherwise apply a light contrast scrim over the bars.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         // Hide system bars on the actual authentication Activity. Overlay windows
         // cannot change the protected app's status/navigation bar colors.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
