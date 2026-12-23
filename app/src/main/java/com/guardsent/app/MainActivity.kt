@@ -393,9 +393,10 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.Outlined.Shield, contentDescription = null)
-                            Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleLarge)
-                            Text("O acesso à Guardsent é protegido. O Android ainda permite remover o aplicativo pelas configurações do aparelho.")
-                            Text("Para controle parental adicional, use os recursos de supervisão familiar do Android.", style = MaterialTheme.typography.bodySmall)
+                            Text("Desinstalação e limites de proteção", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                            Text("A Guardsent exige autenticação para acessar suas configurações, mas não pode exigir biometria ou PIN antes de ser desinstalada pelo Android.")
+                            Text("Quem tem acesso às configurações do dispositivo pode remover a Guardsent ou revogar suas permissões. Nesses casos, o monitoramento deixa de funcionar.")
+                            Text("Para supervisão familiar, configure os recursos oficiais de controle parental do Android. A Guardsent não interfere na tela de desinstalação do sistema.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Text("Permissões", style = MaterialTheme.typography.titleLarge)
