@@ -127,7 +127,7 @@ class UsageGuardService : Service() {
     }
 
     private fun showOverlay() {
-        if (overlay != null) return
+        if (overlay != null) {\n            val view = overlay ?: return\n            val params = view.layoutParams as? WindowManager.LayoutParams ?: return\n            if (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) {\n                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()\n                try { windowManager.updateViewLayout(view, params) } catch (_: IllegalArgumentException) { }\n            }\n            return\n        }
         val density = resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density + 0.5f).toInt()
         val layout = LinearLayout(this).apply {
@@ -161,7 +161,7 @@ class UsageGuardService : Service() {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         putExtra(UnlockActivity.EXTRA_PACKAGE, target)
                     })
-                    // Keep the protected app covered until UnlockActivity is visible.
+                    // Keep the protected app covered, but let UnlockActivity gain focus.\n                    // A focusable overlay would prevent onWindowFocusChanged(true).\n                    yieldOverlayFocus()
                 } catch (_: android.content.ActivityNotFoundException) {
                     showOverlay()
                 } catch (_: SecurityException) {
@@ -199,6 +199,15 @@ class UsageGuardService : Service() {
         } catch (_: IllegalArgumentException) {
             GuardState.machine.reset()
         }
+    }
+
+    private fun yieldOverlayFocus() {
+        val view = overlay ?: return
+        val params = view.layoutParams as? WindowManager.LayoutParams ?: return
+        params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (_: IllegalArgumentException) { }
     }
 
     private fun hideOverlay() {
