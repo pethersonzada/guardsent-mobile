@@ -1,0 +1,80 @@
+name: Migrate historical releases to owner identity
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type MIGRAR_10_RELEASES to replace bot-authored releases'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'MIGRAR_10_RELEASES'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ secrets.GUARDSENT_RELEASE_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify owner identity and historical release inventory
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test "$(gh api user --jq .login)" = "pethersonzada"
+          mkdir -p "$RUNNER_TEMP/release-backup"
+          for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
+            mkdir -p "$RUNNER_TEMP/release-backup/$tag"
+            gh api "repos/$GH_REPO/releases/tags/$tag" > "$RUNNER_TEMP/release-backup/$tag/release.json"
+            jq -e '.author.login == "github-actions[bot]" or .author.login == "pethersonzada"' "$RUNNER_TEMP/release-backup/$tag/release.json"
+            jq -r '.body // ""' "$RUNNER_TEMP/release-backup/$tag/release.json" > "$RUNNER_TEMP/release-backup/$tag/notes.md"
+            gh release download "$tag" --dir "$RUNNER_TEMP/release-backup/$tag" --pattern '*.apk' --pattern '*.sha256' --pattern 'CHANGELOG.md' --pattern 'release-metadata.json'
+            for file in "guardsent-$tag.apk" "guardsent-$tag.apk.sha256" CHANGELOG.md release-metadata.json; do
+              test -s "$RUNNER_TEMP/release-backup/$tag/$file"
+            done
+            (cd "$RUNNER_TEMP/release-backup/$tag" && sha256sum -c "guardsent-$tag.apk.sha256")
+            test "$(jq -r .tag_name "$RUNNER_TEMP/release-backup/$tag/release.json")" = "$tag"
+          done
+      - name: Upload complete backup before any deletion
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardsent-release-backup-before-migration
+          path: ${{ runner.temp }}/release-backup/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Replace releases oldest to newest using owner token
+        run: |
+          set -euo pipefail
+          for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
+            dir="$RUNNER_TEMP/release-backup/$tag"
+            author="$(jq -r .author.login "$dir/release.json")"
+            if test "$author" = "pethersonzada"; then
+              echo "Already owner-authored: $tag"
+              continue
+            fi
+            title="$(jq -r .name "$dir/release.json")"
+            target="$(jq -r .target_commitish "$dir/release.json")"
+            draft="$(jq -r .draft "$dir/release.json")"
+            prerelease="$(jq -r .prerelease "$dir/release.json")"
+            test "$draft" = false
+            test "$prerelease" = false
+            test -n "$target"
+            gh release delete "$tag" --yes
+            gh release create "$tag" \
+              "$dir/guardsent-$tag.apk" \
+              "$dir/guardsent-$tag.apk.sha256" \
+              "$dir/CHANGELOG.md" \
+              "$dir/release-metadata.json" \
+              --title "$title" --notes-file "$dir/notes.md" --target "$target" --verify-tag
+            test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = "pethersonzada"
+            echo "Migrated: $tag"
+          done
+      - name: Verify all release owners
+        run: |
+          set -euo pipefail
+          for tag in v0.2.0 v0.2.1 v0.2.2 v0.3.0 v0.3.1 v0.3.2 v0.3.3 v0.3.5 v0.3.6 v0.3.7; do
+            test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .author.login)" = "pethersonzada"
+          done
