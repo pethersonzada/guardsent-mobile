@@ -23,7 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageView
-import android.widget.Button
+import android.graphics.drawable.GradientDrawable
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -188,6 +188,28 @@ class UsageGuardService : Service() {
             setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(Color.BLACK)
         }
+        fun action(label: String, primary: Boolean, click: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(if (primary) Color.BLACK else Color.WHITE)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                minHeight = dp(54)
+                isClickable = true
+                isFocusable = true
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(18).toFloat()
+                    setColor(if (primary) Color.WHITE else Color.rgb(28, 28, 30))
+                    if (!primary) setStroke(dp(1), Color.rgb(75, 75, 79))
+                }
+                setOnClickListener { click() }
+            }
+        fun addAction(view: TextView) {
+            layout.addView(view, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+            ).apply { topMargin = dp(12) })
+        }
         blockedPackage.let { target ->
             try {
                 layout.addView(ImageView(this).apply {
@@ -218,11 +240,7 @@ class UsageGuardService : Service() {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(20))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        layout.addView(Button(this).apply {
-            text = "Usar biometria ou PIN"
-            contentDescription = "Abrir autenticação do Android para este aplicativo"
-            minHeight = dp(48)
-            setOnClickListener {
+        addAction(action("Desbloquear com biometria", true) {
                 // Ignore taps on an obsolete overlay during a rapid app switch.
                 if (GuardState.machine.blockedPackage() != blockedPackage ||
                     GuardState.machine.blockedSession() != blockedSession
@@ -231,20 +249,14 @@ class UsageGuardService : Service() {
                     return@setOnClickListener
                 }
                 launchAuthentication(blockedPackage, blockedSession)
-            }
-        })
+            })
 
-        layout.addView(Button(this).apply {
-            text = "Voltar ao início"
-            contentDescription = "Sair do aplicativo bloqueado e voltar à tela inicial"
-            minHeight = dp(48)
-            setOnClickListener {
+        addAction(action("Voltar ao início", false) {
                 GuardState.machine.returnHome()
                 hideOverlay()
                 val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(home)
-            }
-        })
+            })
         // The overlay covers the app content; system bars belong to the underlying
         // app and may still be styled differently by Android.
         val params = WindowManager.LayoutParams(
