@@ -6,7 +6,7 @@ import android.graphics.Color
 import android.widget.TextView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Button
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import androidx.core.view.WindowCompat
@@ -59,6 +59,28 @@ class UnlockActivity : FragmentActivity() {
             setPadding(dp(24), dp(24), dp(24), dp(24))
             setBackgroundColor(Color.BLACK)
         }
+        fun action(label: String, primary: Boolean, click: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(if (primary) Color.BLACK else Color.WHITE)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                minHeight = dp(54)
+                isClickable = true
+                isFocusable = true
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(18).toFloat()
+                    setColor(if (primary) Color.WHITE else Color.rgb(28, 28, 30))
+                    if (!primary) setStroke(dp(1), Color.rgb(75, 75, 79))
+                }
+                setOnClickListener { click() }
+            }
+        fun addAction(view: TextView) {
+            content.addView(view, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
+            ).apply { topMargin = dp(12) })
+        }
         setContentView(content)
         GuardState.initialize(this)
         val target = intent.getStringExtra(EXTRA_PACKAGE)
@@ -106,14 +128,11 @@ class UnlockActivity : FragmentActivity() {
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
             })
-            content.addView(Button(this).apply {
-                text = "Voltar ao início"
-                setOnClickListener {
+            addAction(action("Voltar ao início", false) {
                     GuardState.machine.returnHome()
                     startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                     finish()
-                }
-            })
+                })
             return
         }
         promptStatus = TextView(this).apply {
@@ -125,20 +144,9 @@ class UnlockActivity : FragmentActivity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         content.addView(promptStatus)
-        content.addView(Button(this).apply {
-            text = "Tentar novamente"
-            contentDescription = "Tentar desbloquear usando biometria ou PIN do Android"
-            setOnClickListener { showPrompt() }
-        })
-        content.addView(Button(this).apply {
-            text = "Usar PIN do celular"
-            contentDescription = "Abrir a autenticação com a senha, PIN ou padrão do Android"
-            setOnClickListener { showPrompt(BiometricManager.Authenticators.DEVICE_CREDENTIAL) }
-        })
-        content.addView(Button(this).apply {
-            text = "Voltar ao início"
-            contentDescription = "Sair do aplicativo bloqueado sem desbloqueá-lo"
-            setOnClickListener {
+        addAction(action("Desbloquear com biometria", true) { showPrompt() })
+        addAction(action("Usar PIN do celular", false) { showPrompt(BiometricManager.Authenticators.DEVICE_CREDENTIAL) })
+        addAction(action("Voltar ao início", false) {
                 // Explicitly invalidate the current lock session before navigating home.
                 // onDestroy's cancellation event must not resurrect this overlay.
                 if (GuardState.machine.blockedPackage() == target &&
@@ -148,8 +156,7 @@ class UnlockActivity : FragmentActivity() {
                 }
                 startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                 finish()
-            }
-        })
+            })
         // Wait until this Activity owns the screen before presenting Android biometrics.
     }
 
