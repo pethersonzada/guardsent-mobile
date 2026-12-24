@@ -30,6 +30,8 @@ class UnlockActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Avoid a second visible transition between the blocking overlay and authentication.
+        window.attributes = window.attributes.apply { windowAnimations = 0 }
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         window.setBackgroundDrawableResource(android.R.color.black)
         window.statusBarColor = Color.BLACK
@@ -208,9 +210,12 @@ class UnlockActivity : FragmentActivity() {
                         if (resumeTarget != null) {
                             try {
                                 resumeTarget.addFlags(
-                                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                        Intent.FLAG_ACTIVITY_NO_ANIMATION
                                 )
                                 startActivity(resumeTarget)
+                                @Suppress("DEPRECATION")
+                                overridePendingTransition(0, 0)
                             } catch (_: android.content.ActivityNotFoundException) {
                                 // Authentication remains valid; the user can reopen the app.
                             } catch (_: SecurityException) {
