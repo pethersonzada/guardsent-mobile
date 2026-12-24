@@ -37,7 +37,8 @@ data class UpdateScreenState(
     val lastCheckedAt: Long,
     val canInstallUnknownApps: Boolean,
     val error: String?,
-    val errorStage: String? = null
+    val errorStage: String? = null,
+    val preparingInstall: Boolean = false
 )
 
 internal class UpdateController(context: Context) {
@@ -50,13 +51,16 @@ internal class UpdateController(context: Context) {
     val state: StateFlow<UpdateScreenState> = _state.asStateFlow()
     private val storeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         val current = _state.value
+        val release = store.readRelease(current.installedVersionCode)
         _state.value = current.copy(
-            available = store.readRelease(current.installedVersionCode),
+            available = release,
+            downloadedFile = current.downloadedFile.takeIf { current.available == release },
             lastCheckedAt = store.lastCheckedAt()
         )
     }
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
+    private var installJob: Job? = null
 
     init {
         store.observe(storeListener)
@@ -120,7 +124,7 @@ internal class UpdateController(context: Context) {
     }
 
     fun checkForUpdates() {
-        if (checkJob?.isActive == true || downloadJob?.isActive == true) return
+        if (checkJob?.isActive == true || downloadJob?.isActive == true || installJob?.isActive == true) return
         checkJob = scope.launch {
             _state.value = _state.value.copy(checking = true, error = null, errorStage = null)
             try {
@@ -157,7 +161,7 @@ internal class UpdateController(context: Context) {
 
     fun startDownload() {
         val release = _state.value.available ?: return
-        if (downloadJob?.isActive == true || checkJob?.isActive == true) return
+        if (downloadJob?.isActive == true || checkJob?.isActive == true || installJob?.isActive == true) return
         downloadJob = scope.launch {
             _state.value = _state.value.copy(
                 downloading = true,
@@ -174,7 +178,7 @@ internal class UpdateController(context: Context) {
                     )
                 }
                 try {
-                    if (_state.value.available?.versionCode != release.versionCode) {
+                    if (_state.value.available != release) {
                         throw IOException("A versão disponível mudou durante o download")
                     }
                     withContext(Dispatchers.IO) {
@@ -185,6 +189,10 @@ internal class UpdateController(context: Context) {
                 } catch (failure: Throwable) {
                     apk.delete()
                     throw failure
+                }
+                if (_state.value.available != release) {
+                    apk.delete()
+                    throw IOException("A versão disponível mudou durante a validação")
                 }
                 _state.value = _state.value.copy(
                     downloading = false,
@@ -231,6 +239,7 @@ internal class UpdateController(context: Context) {
     }
 
     fun install(activity: Activity) {
+        if (checkJob?.isActive == true || downloadJob?.isActive == true || installJob?.isActive == true) return
         val file = _state.value.downloadedFile ?: return
         val release = _state.value.available ?: return
         if (!activity.packageManager.canRequestPackageInstalls()) {
@@ -242,7 +251,8 @@ internal class UpdateController(context: Context) {
             )
             return
         }
-        scope.launch {
+        installJob = scope.launch {
+            _state.value = _state.value.copy(preparingInstall = true, error = null, errorStage = null)
             try {
                 withContext(Dispatchers.IO) {
                     try {
@@ -255,6 +265,9 @@ internal class UpdateController(context: Context) {
                         file.delete()
                         throw failure
                     }
+                }
+                if (_state.value.available != release || _state.value.downloadedFile != file) {
+                    throw IOException("A versão disponível mudou durante a validação")
                 }
                 val contentUri = FileProvider.getUriForFile(
                     activity,
@@ -272,7 +285,9 @@ internal class UpdateController(context: Context) {
                 _state.value = _state.value.copy(error = "Instalador do Android indisponível", errorStage = "install")
             } catch (failure: Exception) {
                 Log.w(TAG, "Could not start Android package installer", failure)
-                _state.value = _state.value.copy(downloadedFile = file.takeIf { it.isFile }, error = failure.message ?: "Não foi possível instalar", errorStage = "install")
+                _state.value = _state.value.copy(downloadedFile = file.takeIf { it.isFile && _state.value.available == release }, error = failure.message ?: "Não foi possível instalar", errorStage = "install")
+            } finally {
+                _state.value = _state.value.copy(preparingInstall = false)
             }
         }
     }
