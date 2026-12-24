@@ -418,15 +418,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                 "configuracoes" -> Column(
                     Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Configurações", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    Text("Ajustes", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     androidx.compose.material3.OutlinedCard(
                         onClick = { page = "seguranca" },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            Modifier.padding(18.dp),
+                            Modifier.padding(14.dp),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -443,10 +443,10 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Aparência", style = MaterialTheme.typography.titleMedium)
-                        Row(
+                        Text("Aparência", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             listOf(
                                 Triple("system", "Sistema", Icons.Outlined.BrightnessAuto),
@@ -462,7 +462,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                     },
                                     label = { Text(label) },
                                     leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
@@ -487,16 +487,16 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
-                            Icon(Icons.Outlined.OpenInNew, contentDescription = "Abrir atualizações")
+                            Icon(Icons.Outlined.OpenInNew, contentDescription = null)
                         }
                     }
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Info, contentDescription = null)
-                                Text("Sobre o Guardsent", style = MaterialTheme.typography.titleLarge)
+                                Text("Sobre o Guardsent", style = MaterialTheme.typography.titleMedium)
                             }
-                            Text("Projeto independente, gratuito e sem fins lucrativos.")
+                            Text("Projeto independente, gratuito e sem fins lucrativos.", style = MaterialTheme.typography.bodySmall)
                             androidx.compose.material3.OutlinedButton(onClick = {
                                 context.startActivity(Intent(Intent.ACTION_VIEW,
                                     android.net.Uri.parse("https://github.com/pethersonzada")))
@@ -515,9 +515,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.BugReport, contentDescription = null)
-                                Text("Diagnóstico", style = MaterialTheme.typography.titleLarge)
+                                Text("Diagnóstico", style = MaterialTheme.typography.titleMedium)
                             }
-                            Text("Teste de tela preta imersiva. Confira se as barras amarela e branca desaparecem nesta prévia. O bloqueio real ainda usa sobreposição.")
+                            Text("Prévia da tela preta imersiva. Verifique se as barras do sistema desaparecem. O bloqueio real usa sobreposição.", style = MaterialTheme.typography.bodySmall)
                             androidx.compose.material3.OutlinedButton(onClick = {
                                 context.startActivity(Intent(context, LockActivityDiagnostic::class.java))
                             }) { Text("Testar tela imersiva") }
