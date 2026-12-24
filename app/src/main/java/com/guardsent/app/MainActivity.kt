@@ -855,22 +855,38 @@ private fun UpdateSettingsScreen(
                 style = MaterialTheme.typography.bodySmall
             )
         }
+        val updateAvailable = state.available?.versionCode?.let { it > state.installedVersionCode } == true
         Button(
-            onClick = onCheck,
+            onClick = {
+                when {
+                    state.downloading -> Unit
+                    updateAvailable && state.downloadedFile != null -> onInstall()
+                    updateAvailable -> onDownload()
+                    else -> onCheck()
+                }
+            },
             enabled = !state.checking && !state.downloading,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (state.checking) "Verificando…" else "Verificar agora")
-        }
-        androidx.compose.foundation.layout.Row(
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = state.automaticChecks,
-                onCheckedChange = onAutomaticChecksChanged
+            Text(
+                when {
+                    state.checking -> "Verificando…"
+                    state.downloading -> "Baixando…"
+                    updateAvailable && state.downloadedFile != null ->
+                        if (state.canInstallUnknownApps) "Instalar atualização" else "Permitir instalação"
+                    updateAvailable -> "Baixar e instalar"
+                    else -> "Verificar agora"
+                }
             )
-            Text("Verificação automática periódica")
         }
+        androidx.compose.material3.Switch(
+            checked = state.automaticChecks,
+            onCheckedChange = onAutomaticChecksChanged
+        )
+        Text(
+            "Verificar atualizações automaticamente",
+            style = MaterialTheme.typography.bodyMedium
+        )
         androidx.compose.foundation.layout.Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -902,14 +918,6 @@ private fun UpdateSettingsScreen(
                 }
                 Button(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
                     Text("Cancelar download")
-                }
-            } else if (state.downloadedFile != null) {
-                Button(onClick = onInstall, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (state.canInstallUnknownApps) "Instalar atualização" else "Permitir instalação")
-                }
-            } else {
-                Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (state.error == null) "Baixar atualização" else "Tentar novamente")
                 }
             }
         }
