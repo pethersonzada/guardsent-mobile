@@ -43,6 +43,7 @@ CI executa verificações automatizadas. A release assinada usa [workflow manual
 
 ## Documentação e comunidade
 
+- [Perguntas frequentes](docs/FAQ.md)
 - [Como contribuir](CONTRIBUTING.md)
 - [Política de segurança](SECURITY.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
