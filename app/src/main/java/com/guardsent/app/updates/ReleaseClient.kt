@@ -166,6 +166,12 @@ internal class ReleaseClient(
                 }
                 if (!response.isSuccessful) {
                     if (response.code == 404 && url == apiUrl) return ByteArray(0)
+                    if (response.code == 403 || response.code == 429) {
+                        val source = if (url == apiUrl) "API do GitHub" else "arquivo da release"
+                        val limited = response.header("X-RateLimit-Remaining") == "0"
+                        val detail = if (limited) "limite de consultas atingido" else "acesso temporariamente recusado"
+                        throw IOException("$source: $detail (HTTP ${response.code}). Tente novamente mais tarde.")
+                    }
                     throw IOException("Verificação falhou (HTTP ${response.code})")
                 }
                 val body = response.body ?: throw IOException("Resposta sem conteúdo")
