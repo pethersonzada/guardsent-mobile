@@ -12,8 +12,8 @@ android {
         applicationId = "com.guardsent.app"
         minSdk = 34
         targetSdk = 36
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 15
-        versionName = project.findProperty("versionName") as String? ?: "0.3.10"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 16
+        versionName = project.findProperty("versionName") as String? ?: "0.3.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
