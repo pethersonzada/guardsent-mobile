@@ -1,0 +1,46 @@
+name: Relatar defeito
+description: Reporte um problema reproduzível na Guardsent
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Não inclua PIN, senhas, dados bancários ou logs com informações pessoais."
+  - type: input
+    id: version
+    attributes:
+      label: Versão da Guardsent
+      placeholder: "0.3.11"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Dispositivo e Android
+      placeholder: "Motorola Edge 60 Neo, Android 16"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Como reproduzir
+      description: Passos numerados, começando com o app fechado.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Resultado observado
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Capturas e logs sem dados pessoais
+      description: Opcional. Não publique vulnerabilidades exploráveis; consulte SECURITY.md.
