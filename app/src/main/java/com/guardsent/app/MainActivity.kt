@@ -357,49 +357,51 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         }
                     }
 
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Aparência", style = MaterialTheme.typography.titleLarge)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Aparência", style = MaterialTheme.typography.titleMedium)
+                        androidx.compose.material3.SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             listOf(
-                                Triple("system", "Automático", Icons.Outlined.BrightnessAuto),
-                                Triple("light", "Tema claro", Icons.Outlined.LightMode),
-                                Triple("dark", "Tema escuro", Icons.Outlined.DarkMode)
-                            ).forEach { (value, label, icon) ->
-                                androidx.compose.material3.Surface(
+                                Triple("system", "Sistema", Icons.Outlined.BrightnessAuto),
+                                Triple("light", "Claro", Icons.Outlined.LightMode),
+                                Triple("dark", "Escuro", Icons.Outlined.DarkMode)
+                            ).forEachIndexed { index, (value, label, icon) ->
+                                androidx.compose.material3.SegmentedButton(
+                                    selected = theme == value,
                                     onClick = {
                                         theme = value
                                         context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
                                             .edit().putString("theme", value).apply()
                                     },
-                                    color = if (theme == value) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                    shape = MaterialTheme.shapes.medium,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(Modifier.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Icon(icon, contentDescription = null)
-                                        Text(label, Modifier.weight(1f))
-                                        androidx.compose.material3.RadioButton(
-                                            selected = theme == value,
-                                            onClick = {
-                                                theme = value
-                                                context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-                                                    .edit().putString("theme", value).apply()
-                                            }
-                                        )
-                                    }
-                                }
+                                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(index, 3),
+                                    icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                    label = { Text(label) }
+                                )
                             }
                         }
                     }
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Update, contentDescription = null)
-                                Text("Atualizações", style = MaterialTheme.typography.titleLarge)
+                    HorizontalDivider()
+                    androidx.compose.material3.Surface(
+                        onClick = { page = "atualizacoes" },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Outlined.Update, contentDescription = null)
+                            Column(Modifier.weight(1f)) {
+                                Text("Atualizações", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Versão ${updateState.installedVersionName}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
-                            Text("Versão instalada: ${updateState.installedVersionName}")
-                            Button(onClick = { page = "atualizacoes" }) { Text("Gerenciar atualizações") }
+                            Icon(Icons.Outlined.OpenInNew, contentDescription = "Abrir atualizações")
                         }
                     }
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
