@@ -368,24 +368,26 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Aparência", style = MaterialTheme.typography.titleMedium)
-                        androidx.compose.material3.SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
                                 Triple("system", "Sistema", Icons.Outlined.BrightnessAuto),
                                 Triple("light", "Claro", Icons.Outlined.LightMode),
                                 Triple("dark", "Escuro", Icons.Outlined.DarkMode)
-                            ).forEachIndexed { index, (value, label, icon) ->
-                                androidx.compose.material3.SegmentedButton(
+                            ).forEach { (value, label, icon) ->
+                                androidx.compose.material3.FilterChip(
                                     selected = theme == value,
                                     onClick = {
                                         theme = value
                                         context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
                                             .edit().putString("theme", value).apply()
                                     },
-                                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(index, 3),
-                                    icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                ) { Text(label) }
+                                    label = { Text(label) },
+                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
