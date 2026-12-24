@@ -397,10 +397,10 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                 Icon(Icons.Outlined.BugReport, contentDescription = null)
                                 Text("Diagnóstico", style = MaterialTheme.typography.titleLarge)
                             }
-                            Text("Prévia técnica isolada da tela de bloqueio, sem sobreposição. Não representa a proteção real.")
+                            Text("Teste de tela preta imersiva. Confira se as barras amarela e branca desaparecem nesta prévia. O bloqueio real ainda usa sobreposição.")
                             androidx.compose.material3.OutlinedButton(onClick = {
                                 context.startActivity(Intent(context, LockActivityDiagnostic::class.java))
-                            }) { Text("Abrir prévia técnica") }
+                            }) { Text("Testar tela imersiva") }
                         }
                     }
                 }
