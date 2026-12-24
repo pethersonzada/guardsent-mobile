@@ -225,20 +225,25 @@ class UsageGuardService : Service() {
                 }, LinearLayout.LayoutParams(dp(88), dp(88)).apply { bottomMargin = dp(20) })
             } catch (_: Exception) { }
         }
+        val appLabel = try {
+            packageManager.getApplicationLabel(
+                packageManager.getApplicationInfo(blockedPackage, 0)
+            ).toString()
+        } catch (_: Exception) { "Aplicativo protegido" }
         layout.addView(TextView(this).apply {
-            text = "Aplicativo bloqueado"
-            textSize = 24f
+            text = appLabel
+            textSize = 26f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            // Expose the main lock message as a heading to TalkBack.
             isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout.addView(TextView(this).apply {
-            text = "Confirme sua identidade para abrir este aplicativo."
-            textSize = 16f
-            setTextColor(Color.WHITE)
+            text = "Protegido pela Guardsent"
+            textSize = 14f
+            setTextColor(Color.rgb(170, 170, 176))
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(20))
+            setPadding(0, dp(8), 0, dp(16))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addAction(action("Desbloquear com biometria", true) {
                 // Ignore taps on an obsolete overlay during a rapid app switch.
@@ -246,7 +251,7 @@ class UsageGuardService : Service() {
                     GuardState.machine.blockedSession() != blockedSession
                 ) {
                     showOverlay()
-                    return@setOnClickListener
+                    return@action
                 }
                 launchAuthentication(blockedPackage, blockedSession)
             })
