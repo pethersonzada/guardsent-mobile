@@ -851,7 +851,9 @@ private fun UpdateSettingsScreen(
                 state.checking -> "Verificando atualizações…"
                 state.downloading -> "Baixando atualização…"
                 state.error != null -> "Falha: ${state.error}"
+                state.downloadedFile != null -> "Atualização validada, pronta para instalar"
                 state.available != null -> "Versão ${state.available.versionName} disponível"
+                state.lastCheckedAt <= 0L -> "Nenhuma verificação realizada"
                 else -> "Nenhuma atualização disponível"
             },
             style = MaterialTheme.typography.bodyLarge
@@ -867,6 +869,7 @@ private fun UpdateSettingsScreen(
             onClick = {
                 when {
                     state.downloading -> Unit
+                    state.error != null && state.errorStage == "check" -> onCheck()
                     updateAvailable && state.downloadedFile != null -> onInstall()
                     updateAvailable -> onDownload()
                     else -> onCheck()
@@ -879,22 +882,23 @@ private fun UpdateSettingsScreen(
                 when {
                     state.checking -> "Verificando…"
                     state.downloading -> "Baixando…"
+                    state.error != null && state.errorStage == "check" -> "Tentar verificar novamente"
                     updateAvailable && state.downloadedFile != null ->
                         if (state.canInstallUnknownApps) "Instalar atualização" else "Permitir instalação"
-                    updateAvailable -> "Baixar e instalar"
+                    updateAvailable -> if (state.error != null) "Tentar baixar novamente" else "Baixar e instalar"
                     else -> "Verificar agora"
                 }
             )
         }
-        androidx.compose.material3.Switch(
-            checked = state.automaticChecks,
-            onCheckedChange = onAutomaticChecksChanged
-        )
-        Text(
-            "Verificar atualizações automaticamente",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        androidx.compose.foundation.layout.Row(
+        HorizontalDivider()
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Verificar atualizações automaticamente", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.Switch(
+                checked = state.automaticChecks,
+                onCheckedChange = onAutomaticChecksChanged
+            )
+        }
+        if (state.automaticChecks) androidx.compose.foundation.layout.Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(onClick = { onIntervalChanged(1) }, enabled = state.intervalDays != 1) {
@@ -912,7 +916,7 @@ private fun UpdateSettingsScreen(
             if (state.downloading) {
                 if (state.totalBytes > 0L) {
                     LinearProgressIndicator(
-                        progress = { state.downloadedBytes.toFloat() / state.totalBytes.toFloat() },
+                        progress = { (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
