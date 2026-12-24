@@ -848,6 +848,7 @@ private fun UpdateSettingsScreen(
         )
         Text(
             when {
+                state.preparingInstall -> "Validando APK para instalação…"
                 state.checking -> "Verificando atualizações…"
                 state.downloading -> "Baixando atualização…"
                 state.error != null -> "Falha: ${state.error}"
@@ -868,18 +869,19 @@ private fun UpdateSettingsScreen(
         Button(
             onClick = {
                 when {
-                    state.downloading -> Unit
+                    state.downloading || state.preparingInstall -> Unit
                     state.error != null && state.errorStage == "check" -> onCheck()
                     updateAvailable && state.downloadedFile != null -> onInstall()
                     updateAvailable -> onDownload()
                     else -> onCheck()
                 }
             },
-            enabled = !state.checking && !state.downloading,
+            enabled = !state.checking && !state.downloading && !state.preparingInstall,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
                 when {
+                    state.preparingInstall -> "Validando…"
                     state.checking -> "Verificando…"
                     state.downloading -> "Baixando…"
                     state.error != null && state.errorStage == "check" -> "Tentar verificar novamente"
