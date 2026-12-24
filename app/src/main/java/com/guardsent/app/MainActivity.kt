@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Shield
@@ -260,13 +261,26 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val selectedAppsTitle = if (protectionActive) "Aplicativos protegidos" else "Aplicativos selecionados"
     var theme by remember { mutableStateOf(context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("theme", "system") ?: "system") }
     val dark = if (theme == "system") isSystemInDarkTheme() else theme == "dark"
+    val palettes = listOf(
+        Triple("violeta", "Violeta", 0xFF6244B5L),
+        Triple("azul", "Azul", 0xFF245DABL),
+        Triple("verde", "Verde", 0xFF216B50L),
+        Triple("terracota", "Terracota", 0xFF99452DL),
+        Triple("grafite", "Grafite", 0xFF505B68L)
+    )
+    var palette by remember { mutableStateOf(context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("palette", "violeta") ?: "violeta") }
+    val accent = Color(palettes.firstOrNull { it.first == palette }?.third ?: palettes.first().third)
+    val softAccent = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.65f)
     val colors = if (dark) darkColorScheme(
-        primary = Color(0xFFBCA9FF), background = Color(0xFF101018),
-        surface = Color(0xFF1B1925), primaryContainer = Color(0xFF35265D),
-        onPrimaryContainer = Color(0xFFF0E8FF)
+        primary = softAccent, onPrimary = Color(0xFF151515),
+        background = Color(0xFF121316), surface = Color(0xFF1C1D21),
+        primaryContainer = androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.55f),
+        onPrimaryContainer = Color.White
     ) else lightColorScheme(
-        primary = Color(0xFF6244B5), background = Color(0xFFF5F3FA),
-        surface = Color(0xFFFFFBFF), primaryContainer = Color(0xFFE6DFFF)
+        primary = accent, onPrimary = Color.White,
+        background = Color(0xFFF7F8FA), surface = Color.White,
+        primaryContainer = androidx.compose.ui.graphics.lerp(accent, Color.White, 0.85f),
+        onPrimaryContainer = Color(0xFF17191C)
     )
     var dismissedUpdate by remember { mutableStateOf<Int?>(null) }
     var dismissedPermissions by remember { mutableStateOf(false) }
@@ -441,28 +455,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Aparência", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            listOf(
-                                Triple("system", "Sistema", Icons.Outlined.BrightnessAuto),
-                                Triple("light", "Claro", Icons.Outlined.LightMode),
-                                Triple("dark", "Escuro", Icons.Outlined.DarkMode)
-                            ).forEach { (value, label, icon) ->
-                                androidx.compose.material3.FilterChip(
-                                    selected = theme == value,
-                                    onClick = {
-                                        theme = value
-                                        context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
-                                            .edit().putString("theme", value).apply()
-                                    },
-                                    label = { Text(label) },
-                                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                    androidx.compose.material3.OutlinedCard(
+                        onClick = { navigate("aparencia") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Icon(Icons.Outlined.Brush, contentDescription = null)
+                            Column(Modifier.weight(1f)) {
+                                Text("Aparência", style = MaterialTheme.typography.titleMedium)
+                                Text("Modo e paleta de cores", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -520,6 +521,40 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             androidx.compose.material3.OutlinedButton(onClick = {
                                 context.startActivity(Intent(context, LockActivityDiagnostic::class.java))
                             }) { Text("Testar tela imersiva") }
+                        }
+                    }
+                }
+                "aparencia" -> Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BackHandler { navigate("configuracoes") }
+                    androidx.compose.material3.TextButton(onClick = { navigate("configuracoes") }) { Text("Voltar aos ajustes") }
+                    Text("Aparência", style = MaterialTheme.typography.headlineMedium)
+                    Text("Modo", style = MaterialTheme.typography.titleMedium)
+                    listOf("system" to "Sistema", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
+                        androidx.compose.material3.OutlinedCard(onClick = {
+                            theme = value
+                            context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("theme", value).apply()
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.RadioButton(selected = theme == value, onClick = null)
+                                Spacer(Modifier.size(12.dp))
+                                Text(label, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                    Text("Paleta de cores", style = MaterialTheme.typography.titleMedium)
+                    palettes.forEach { (value, label, color) ->
+                        androidx.compose.material3.OutlinedCard(onClick = {
+                            palette = value
+                            context.getSharedPreferences("appearance", Context.MODE_PRIVATE).edit().putString("palette", value).apply()
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                androidx.compose.material3.RadioButton(selected = palette == value, onClick = null)
+                                androidx.compose.material3.Surface(color = Color(color), shape = MaterialTheme.shapes.small, modifier = Modifier.size(32.dp)) {}
+                                Text(label, style = MaterialTheme.typography.bodyLarge)
+                            }
                         }
                     }
                 }
