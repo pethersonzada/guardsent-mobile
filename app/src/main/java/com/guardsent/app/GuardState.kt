@@ -43,6 +43,16 @@ object GuardState {
         machine.updateProtected(next)
     }
 
+    /** Persist a complete selection atomically, without partially applying changes. */
+    @Synchronized fun replaceSelected(packages: Set<String>): Boolean {
+        val next = filterSelectablePackages(packages)
+        val prefs = preferences ?: return false
+        if (!prefs.edit().putStringSet("protected_packages", next).commit()) return false
+        selectedMutable.value = next
+        machine.updateProtected(next)
+        return true
+    }
+
     @Synchronized fun serviceConnected(yes: Boolean) {
         // A rebind starts a fresh session; temporary releases must never survive it.
         machine.reset()
