@@ -12,6 +12,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -233,6 +234,17 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
             selectionError = false
         }
     }
+    var pendingDestination by remember { mutableStateOf<String?>(null) }
+    fun navigate(destination: String) {
+        if (page == "aplicativos" && destination != page && pendingApps != selected) {
+            pendingDestination = destination
+        } else {
+            page = destination
+        }
+    }
+    BackHandler(enabled = page == "aplicativos") {
+        navigate("inicio")
+    }
     val usageGranted = UsageGuardService.hasUsageAccess(context)
     val overlayGranted = Settings.canDrawOverlays(context)
     val ready = usageGranted && overlayGranted
@@ -250,6 +262,36 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     var dismissedPermissions by remember { mutableStateOf(false) }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
     MaterialTheme(colorScheme = colors) {
+        if (pendingDestination != null) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingDestination = null },
+                title = { Text("Alterações não salvas") },
+                text = { Text("Você alterou a lista de aplicativos protegidos. Deseja salvar antes de sair?") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        if (GuardState.replaceSelected(pendingApps)) {
+                            selectionError = false
+                            page = pendingDestination ?: page
+                            pendingDestination = null
+                        } else {
+                            selectionError = true
+                            pendingDestination = null
+                        }
+                    }) { Text("Salvar e sair") }
+                },
+                dismissButton = {
+                    Row {
+                        androidx.compose.material3.TextButton(onClick = {
+                            page = pendingDestination ?: page
+                            pendingDestination = null
+                        }) { Text("Descartar") }
+                        androidx.compose.material3.TextButton(onClick = { pendingDestination = null }) {
+                            Text("Continuar editando")
+                        }
+                    }
+                }
+            )
+        }
         if (newRelease != null) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { dismissedUpdate = newRelease.versionCode },
@@ -297,7 +339,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     ).forEach { (destination, label, icon) ->
                         NavigationBarItem(
                             selected = page == destination || ((page == "atualizacoes" || page == "seguranca") && destination == "configuracoes"),
-                            onClick = { page = destination },
+                            onClick = { navigate(destination) },
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) },
                             alwaysShowLabel = true
@@ -319,7 +361,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                 Text("Voltar aos ajustes")
                             }
                         } else if (page != "inicio") {
-                            androidx.compose.material3.TextButton(onClick = { page = "inicio" }) {
+                            androidx.compose.material3.TextButton(onClick = { navigate("inicio") }) {
                                 Text("Início")
                             }
                         }
@@ -393,7 +435,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     }
                     HorizontalDivider()
                     androidx.compose.material3.Surface(
-                        onClick = { page = "atualizacoes" },
+                        onClick = { navigate("atualizacoes") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
