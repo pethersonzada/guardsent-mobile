@@ -251,6 +251,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val usageGranted = UsageGuardService.hasUsageAccess(context)
     val overlayGranted = Settings.canDrawOverlays(context)
     val ready = usageGranted && overlayGranted
+    val protectionActive = ready && connected && selected.isNotEmpty()
+    val selectedAppsTitle = if (protectionActive) "Aplicativos protegidos" else "Aplicativos selecionados"
     var theme by remember { mutableStateOf(context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("theme", "system") ?: "system") }
     val dark = if (theme == "system") isSystemInDarkTheme() else theme == "dark"
     val colors = if (dark) darkColorScheme(
@@ -268,7 +270,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
         if (showAllProtected) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { showAllProtected = false },
-                title = { Text("Aplicativos protegidos") },
+                title = { Text(selectedAppsTitle) },
                 text = {
                     LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                         items(apps.filter { it.packageName in selected }, key = { it.packageName }) { app ->
@@ -676,45 +678,49 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             containerColor = MaterialTheme.colorScheme.primaryContainer
                         )
                     ) {
-                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                if (connected && selected.isNotEmpty()) "PROTEÇÃO EM EXECUÇÃO" else if (!ready) "CONFIGURAÇÃO PENDENTE" else if (selected.isEmpty()) "ESCOLHA OS APLICATIVOS" else "PRONTO PARA INICIAR",
-                                style = MaterialTheme.typography.labelMedium,
+                                when {
+                                    !ready -> "Permissões pendentes"
+                                    connected -> "Monitoramento ativo"
+                                    else -> "Monitoramento desativado"
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Text(
-                                if (connected && selected.isNotEmpty()) "Monitoramento ativo"
-                                else if (ready && selected.isEmpty()) "Nenhum app protegido"
-                                else if (ready) "Pronto para proteger"
-                                else "Permissões bloqueadas",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                            )
-                            Text(
-                                if (ready) "${selected.size} apps escolhidos para exigir biometria ou PIN."
-                                else "O Android ainda não autorizou o acesso necessário para detectar e bloquear outros aplicativos.",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (!ready) {
-                                Button(
-                                    onClick = { page = "seguranca" },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Configurar permissões") }
+                            if (!ready || selected.isEmpty() || !connected) {
+                                Text(
+                                    when {
+                                        !ready -> "Conceda as permissões necessárias para bloquear aplicativos."
+                                        selected.isEmpty() -> "Selecione os aplicativos que deseja bloquear."
+                                        else -> "Ative o monitoramento para proteger os aplicativos selecionados."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
                             }
-                            if (ready) {
-                                Button(
-                                    onClick = {
-                                        if (!connected && selected.isEmpty()) {
-                                            page = "aplicativos"
-                                            return@Button
-                                        }
-                                        if (connected) context.stopService(Intent(context, UsageGuardService::class.java))
-                                        else androidx.core.content.ContextCompat.startForegroundService(
+                            Button(
+                                onClick = {
+                                    when {
+                                        !ready -> navigate("seguranca")
+                                        connected -> context.stopService(Intent(context, UsageGuardService::class.java))
+                                        selected.isEmpty() -> navigate("aplicativos")
+                                        else -> androidx.core.content.ContextCompat.startForegroundService(
                                             context, Intent(context, UsageGuardService::class.java)
                                         )
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text(if (connected) "Parar monitoramento" else if (selected.isEmpty()) "Escolher aplicativos" else "Iniciar monitoramento") }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    when {
+                                        !ready -> "Configurar permissões"
+                                        connected -> "Parar monitoramento"
+                                        selected.isEmpty() -> "Selecionar aplicativos"
+                                        else -> "Iniciar monitoramento"
+                                    }
+                                )
                             }
                         }
                     }
@@ -723,7 +729,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Aplicativos protegidos", style = MaterialTheme.typography.titleMedium)
+                        Text(selectedAppsTitle, modifier = Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         androidx.compose.material3.TextButton(onClick = {
                             if (selected.isEmpty()) navigate("aplicativos")
                             else showAllProtected = true
@@ -773,11 +779,6 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Text(
-                        "Bloquear apps exige monitoramento ativo e permissões concedidas.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Spacer(Modifier.height(8.dp))
                 }
             }
