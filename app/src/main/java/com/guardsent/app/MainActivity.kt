@@ -375,9 +375,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                             .edit().putString("theme", value).apply()
                                     },
                                     shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(index, 3),
-                                    icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                    label = { Text(label) }
-                                )
+                                    icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                ) { Text(label) }
                             }
                         }
                     }
