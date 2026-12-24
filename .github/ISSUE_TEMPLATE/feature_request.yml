@@ -1,0 +1,28 @@
+name: Propor melhoria
+description: Sugira uma melhoria funcional ou de experiência
+title: "[Melhoria] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual problema isso resolve?
+      description: Descreva a tarefa real do usuário.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Comportamento desejado
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas e limitações do Android
+      description: Opcional. Inclua modelos/versões afetados.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Como validar?
+      description: Critérios de aceitação verificáveis.
