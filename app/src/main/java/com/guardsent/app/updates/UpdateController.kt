@@ -63,13 +63,44 @@ internal class UpdateController(context: Context) {
     }
 
     fun onAppOpened() {
-        client.cleanupTemporaryFiles(removeDownloadedApks = true)
+        client.cleanupTemporaryFiles()
         UpdateWork.configure(
             appContext,
             _state.value.automaticChecks,
             _state.value.intervalDays
         )
-        if (_state.value.automaticChecks) checkForUpdates()
+        checkJob = scope.launch {
+            _state.value = _state.value.copy(checking = true)
+            try {
+                val release = _state.value.available
+                val file = recoverDownloadedApk(release)
+                if (_state.value.available == release) {
+                    _state.value = _state.value.copy(downloadedFile = file)
+                }
+            } finally {
+                _state.value = _state.value.copy(checking = false)
+            }
+        }
+        val recovery = checkJob
+        scope.launch {
+            recovery?.join()
+            if (_state.value.automaticChecks) checkForUpdates()
+        }
+    }
+
+    private suspend fun recoverDownloadedApk(release: ReleaseInfo?): File? = withContext(Dispatchers.IO) {
+        if (release == null || !UpdateSecurity.isOfficialAsset(release)) return@withContext null
+        val file = File(File(appContext.cacheDir, ReleaseClient.UPDATE_DIRECTORY), "${release.versionName}.apk")
+        if (!file.isFile) return@withContext null
+        try {
+            if (UpdateSecurity.validateApk(appContext, file, release)) return@withContext file
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "Cached APK validation failed", failure)
+        }
+        file.delete()
+        null
     }
 
     fun onResume() {
@@ -101,7 +132,7 @@ internal class UpdateController(context: Context) {
                     oldFile
                 } else {
                     oldFile?.delete()
-                    null
+                    recoverDownloadedApk(release)
                 }
                 _state.value = _state.value.copy(
                     available = release,
@@ -214,10 +245,15 @@ internal class UpdateController(context: Context) {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    if (!UpdateSecurity.validateApk(appContext, file, release)) {
+                    try {
+                        if (!UpdateSecurity.validateApk(appContext, file, release)) {
+                            throw IOException("O APK não passou na validação de segurança")
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
                         file.delete()
-                        _state.value = _state.value.copy(downloadedFile = null)
-                        throw IOException("O APK não passou na validação de segurança")
+                        throw failure
                     }
                 }
                 val contentUri = FileProvider.getUriForFile(
@@ -230,11 +266,13 @@ internal class UpdateController(context: Context) {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 activity.startActivity(intent)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: ActivityNotFoundException) {
                 _state.value = _state.value.copy(error = "Instalador do Android indisponível", errorStage = "install")
             } catch (failure: Exception) {
                 Log.w(TAG, "Could not start Android package installer", failure)
-                _state.value = _state.value.copy(error = failure.message ?: "Não foi possível instalar", errorStage = "install")
+                _state.value = _state.value.copy(downloadedFile = file.takeIf { it.isFile }, error = failure.message ?: "Não foi possível instalar", errorStage = "install")
             }
         }
     }
