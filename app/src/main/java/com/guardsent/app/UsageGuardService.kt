@@ -29,7 +29,8 @@ import android.widget.TextView
 
 /**
  * Experimental user-started foreground monitor. Uses only usage-event package names.
- * No accessibility, screen capture or node inspection. Automatic Activity launch is\n * best-effort and may be restricted by Android background-start policies.
+ * No accessibility, screen capture or node inspection. Automatic Activity launch is
+ * best-effort and may be restricted by Android background-start policies.
  */
 class UsageGuardService : Service() {
     companion object {
@@ -263,7 +264,14 @@ class UsageGuardService : Service() {
             // background Activity launches; the overlay button remains the fallback.
             if (autoAuthAttemptedSession != blockedSession) {
                 autoAuthAttemptedSession = blockedSession
-                handler.post { launchAuthentication(blockedPackage, blockedSession) }
+                // Let WindowManager attach and display the overlay before trying
+                // to launch an Activity from this background service. Android may
+                // otherwise reject the launch without throwing an exception.
+                handler.postDelayed({
+                    if (overlayPackage == blockedPackage && overlaySession == blockedSession) {
+                        launchAuthentication(blockedPackage, blockedSession)
+                    }
+                }, 300L)
             }
         } catch (_: WindowManager.BadTokenException) {
             GuardState.machine.reset()
