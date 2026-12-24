@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -228,6 +230,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     var appSearch by remember { mutableStateOf("") }
     var pendingApps by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectionError by remember { mutableStateOf(false) }
+    var showAllProtected by remember { mutableStateOf(false) }
     LaunchedEffect(page) {
         if (page == "aplicativos") {
             pendingApps = selected
@@ -262,6 +265,29 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     var dismissedPermissions by remember { mutableStateOf(false) }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
     MaterialTheme(colorScheme = colors) {
+        if (showAllProtected) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showAllProtected = false },
+                title = { Text("Aplicativos protegidos") },
+                text = {
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        items(apps.filter { it.packageName in selected }, key = { it.packageName }) { app ->
+                            Text(app.label, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp))
+                            HorizontalDivider()
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        showAllProtected = false
+                        navigate("aplicativos")
+                    }) { Text("Editar seleção") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showAllProtected = false }) { Text("Fechar") }
+                }
+            )
+        }
         if (pendingDestination != null) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { pendingDestination = null },
@@ -692,14 +718,61 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             }
                         }
                     }
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = { page = "aplicativos" },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Escolher apps para bloquear (${selected.size})") }
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = { page = "atualizacoes" },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Atualizações") }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Aplicativos protegidos", style = MaterialTheme.typography.titleMedium)
+                        androidx.compose.material3.TextButton(onClick = {
+                            if (selected.isEmpty()) navigate("aplicativos")
+                            else showAllProtected = true
+                        }) { Text(if (selected.isEmpty()) "Adicionar" else "Ver mais") }
+                    }
+                    if (selected.isEmpty()) {
+                        Text(
+                            "Nenhum aplicativo selecionado. Adicione os que precisam de proteção.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(apps.filter { it.packageName in selected }.take(8), key = { it.packageName }) { app ->
+                                androidx.compose.material3.Surface(
+                                    onClick = { showAllProtected = true },
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                ) {
+                                    Column(
+                                        Modifier.padding(14.dp).widthIn(min = 104.dp, max = 136.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        val iconBitmap = remember(app.packageName) {
+                                            try {
+                                                val drawable = context.packageManager.getApplicationIcon(app.packageName)
+                                                val bitmap = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+                                                drawable.setBounds(0, 0, 96, 96)
+                                                drawable.draw(android.graphics.Canvas(bitmap))
+                                                bitmap.asImageBitmap()
+                                            } catch (_: Exception) { null }
+                                        }
+                                        if (iconBitmap != null) {
+                                            Image(bitmap = iconBitmap, contentDescription = null, modifier = Modifier.size(40.dp))
+                                        } else {
+                                            Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(40.dp))
+                                        }
+                                        Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
+                        }
+                        if (selected.size > 8) {
+                            Text("Mostrando 8 de ${selected.size} aplicativos. Toque em Ver mais para visualizar todos.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     Text(
                         "Bloquear apps exige monitoramento ativo e permissões concedidas.",
                         style = MaterialTheme.typography.labelSmall,
