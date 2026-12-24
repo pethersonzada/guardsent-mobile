@@ -54,6 +54,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.Color
@@ -106,8 +109,11 @@ class MainActivity : FragmentActivity() {
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(allowed) == BiometricManager.BIOMETRIC_SUCCESS
         setContent {
+            val stateHolder = rememberSaveableStateHolder()
             if (authenticated.value) {
-                GuardsentApp(active.value, updateController)
+                stateHolder.SaveableStateProvider("guardsent") {
+                    GuardsentApp(active.value, updateController)
+                }
             } else {
                 MaterialTheme {
                     // Keep essential information in the upper part of the screen.
@@ -226,22 +232,22 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val selected by GuardState.selected.collectAsState()
     val connected by GuardState.connected.collectAsState()
     val apps = remember { queryLaunchableApps(context) }
-    var page by remember { mutableStateOf("inicio") }
-    var appSearch by remember { mutableStateOf("") }
-    var pendingApps by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var selectionError by remember { mutableStateOf(false) }
-    var showAllProtected by remember { mutableStateOf(false) }
-    LaunchedEffect(page) {
-        if (page == "aplicativos") {
-            pendingApps = selected
-            selectionError = false
-        }
-    }
-    var pendingDestination by remember { mutableStateOf<String?>(null) }
+    var page by rememberSaveable { mutableStateOf("inicio") }
+    var appSearch by rememberSaveable { mutableStateOf("") }
+    var pendingApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
+        save = { it.toList() }, restore = { it.toSet() }
+    )) { mutableStateOf(selected) }
+    var selectionError by rememberSaveable { mutableStateOf(false) }
+    var showAllProtected by rememberSaveable { mutableStateOf(false) }
+    var pendingDestination by rememberSaveable { mutableStateOf<String?>(null) }
     fun navigate(destination: String) {
         if (page == "aplicativos" && destination != page && pendingApps != selected) {
             pendingDestination = destination
         } else {
+            if (destination == "aplicativos" && page != destination) {
+                pendingApps = selected
+                selectionError = false
+            }
             page = destination
         }
     }
@@ -328,7 +334,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         dismissedUpdate = newRelease.versionCode
-                        page = "atualizacoes"
+                        navigate("atualizacoes")
                     }) { Text("Ver atualização") }
                 },
                 dismissButton = {
@@ -577,7 +583,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                     "Autorize o acesso de uso e a sobreposição para bloquear os aplicativos escolhidos.",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
-                                androidx.compose.material3.TextButton(onClick = { page = "seguranca" }) {
+                                androidx.compose.material3.TextButton(onClick = { navigate("seguranca") }) {
                                     Text("Configurar permissões")
                                 }
                             }
