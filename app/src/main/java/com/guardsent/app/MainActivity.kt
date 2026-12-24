@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -224,6 +225,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val apps = remember { queryLaunchableApps(context) }
     var page by remember { mutableStateOf("inicio") }
     var appSearch by remember { mutableStateOf("") }
+    var pendingApps by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectionError by remember { mutableStateOf(false) }
+    LaunchedEffect(page) {
+        if (page == "aplicativos") {
+            pendingApps = selected
+            selectionError = false
+        }
+    }
     val usageGranted = UsageGuardService.hasUsageAccess(context)
     val overlayGranted = Settings.canDrawOverlays(context)
     val ready = usageGranted && overlayGranted
@@ -480,7 +489,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     Spacer(Modifier.height(12.dp))
                     Text("Bloquear aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "Escolha os aplicativos que vão pedir biometria ou PIN ao abrir. Selecionados: ${selected.size}.",
+                        "Escolha os aplicativos que vão pedir biometria ou PIN ao abrir. Selecionados: ${pendingApps.size}.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -501,7 +510,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                 }
                             }
                         }
-                    } else if (selected.isEmpty()) {
+                    } else if (pendingApps.isEmpty()) {
                         Text(
                             "Toque em um aplicativo abaixo para começar a protegê-lo.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -521,7 +530,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                     LazyColumn(Modifier.weight(1f)) {
                         items(apps.filter { appSearch.isBlank() || it.label.contains(appSearch, ignoreCase = true) || it.packageName.contains(appSearch, ignoreCase = true) }, key = { it.packageName }) { app ->
                             androidx.compose.material3.Surface(
-                                onClick = { GuardState.toggle(app.packageName) },
+                                onClick = { pendingApps = if (app.packageName in pendingApps) pendingApps - app.packageName else pendingApps + app.packageName },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = MaterialTheme.shapes.small
                             ) {
@@ -552,13 +561,37 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                     )
                                 }
                                 Checkbox(
-                                    checked = app.packageName in selected,
+                                    checked = app.packageName in pendingApps,
                                     onCheckedChange = null
                                 )
                             }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
+                    }
+                    if (selectionError) {
+                        Text("Não foi possível salvar. Tente novamente.", color = MaterialTheme.colorScheme.error)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { pendingApps = selected },
+                            modifier = Modifier.weight(1f),
+                            enabled = pendingApps != selected
+                        ) { Text("Descartar") }
+                        Button(
+                            onClick = {
+                                if (GuardState.replaceSelected(pendingApps)) {
+                                    selectionError = false
+                                } else {
+                                    selectionError = true
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = pendingApps != selected
+                        ) { Text("Salvar alterações") }
                     }
                 }
                 else -> Column(
