@@ -110,12 +110,25 @@ class UnlockActivity : FragmentActivity() {
                 contentDescription = "Ícone do aplicativo bloqueado: $appName"
             }, LinearLayout.LayoutParams(dp(88), dp(88)).apply { bottomMargin = dp(20) })
         } catch (_: Exception) { }
+        val appLabel = try {
+            packageManager.getApplicationLabel(
+                packageManager.getApplicationInfo(target, 0)
+            ).toString()
+        } catch (_: Exception) { "Aplicativo protegido" }
         content.addView(TextView(this).apply {
-            text = "Aplicativo bloqueado"
-            textSize = 24f
+            text = appLabel
+            textSize = 26f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             isAccessibilityHeading = true
+        })
+        content.addView(TextView(this).apply {
+            text = "Protegido pela Guardsent"
+            textSize = 14f
+            setTextColor(Color.rgb(170, 170, 176))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(16))
         })
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
