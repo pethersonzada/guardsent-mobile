@@ -145,6 +145,46 @@ class ReleaseClientTest {
         }
     }
 
+    @Test
+    fun distinguishesMissingReleaseFromRateLimit(): Unit = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+        assertNull(client().checkForUpdate(1))
+        server.enqueue(MockResponse().setResponseCode(403).setHeader("X-RateLimit-Remaining", "0"))
+        val failure = assertThrows(java.io.IOException::class.java) {
+            runBlocking { client().checkForUpdate(1) }
+        }
+        assertTrue(failure.message.orEmpty().contains("limite de consultas"))
+        server.enqueue(MockResponse().setResponseCode(429))
+        assertThrows(java.io.IOException::class.java) {
+            runBlocking { client().checkForUpdate(1) }
+        }
+    }
+
+    @Test
+    fun startupCleanupPreservesCompleteApkAndRemovesPartialDownload() {
+        val directory = File(cache, ReleaseClient.UPDATE_DIRECTORY).apply { mkdirs() }
+        val complete = File(directory, "0.2.0.apk").apply { writeText("complete") }
+        val partial = File(directory, "0.3.0.apk.part").apply { writeText("partial") }
+        client().cleanupTemporaryFiles()
+        assertTrue(complete.isFile)
+        assertFalse(partial.exists())
+        client().cleanupTemporaryFiles(removeDownloadedApks = true)
+        assertFalse(complete.exists())
+    }
+
+    @Test
+    fun corruptedCachedApkFailsChecksum(): Unit = runBlocking {
+        val bytes = "complete apk".toByteArray()
+        val release = candidate(bytes)
+        server.enqueue(MockResponse().setBody(bytes.toString(Charsets.UTF_8)))
+        val file = client().download(release) { _, _ -> }
+        assertTrue(UpdateSecurity.checksumMatches(file, release.sha256))
+        file.appendText("corrupted")
+        assertFalse(UpdateSecurity.checksumMatches(file, release.sha256))
+        file.delete()
+        assertFalse(UpdateSecurity.checksumMatches(file, release.sha256))
+    }
+
     private fun enqueueValidRelease(apk: ByteArray) {
         enqueueRelease(apk, metadata(apk), sha256(apk))
     }
