@@ -1,40 +1,57 @@
 # Guardsent
 
-Aplicativo Android nativo de código aberto para proteção experimental de aplicativos.
+**Proteção de aplicativos Android com autenticação nativa, código aberto e foco em privacidade.**
 
-## Estado atual
+A Guardsent permite escolher aplicativos que exigirão biometria forte ou credencial do dispositivo antes de continuar. Desenvolvida em Kotlin e Jetpack Compose, com interface em português brasileiro.
 
-Versão configurada na branch `main`: **0.3.0** (`versionCode 5`). Última release pública confirmada: **v0.2.2** (`versionCode 4`). Pacote `com.guardsent.app`, Kotlin, Jetpack Compose, Material 3, Android API 34–36.
+> **Estado do projeto:** versão pública mais recente confirmada: [v0.3.11](https://github.com/pethersonzada/guardsent-mobile/releases/tag/v0.3.11). Desenvolvimento ativo. A proteção é experimental e está sujeita às restrições do Android; não substitui os controles de segurança do sistema nem garante proteção contra furto.
 
-A branch `main` agora contém um protótipo alternativo sem AccessibilityService: detecta aplicativos por eventos de uso (`UsageStatsManager`) e exibe uma sobreposição (`TYPE_APPLICATION_OVERLAY`) a partir de um serviço em primeiro plano iniciado pelo usuário. Exige autorização manual de acesso ao uso e sobreposição. A seleção de aplicativos permanece salva localmente. A liberação para testes **não autentica o usuário**. O monitoramento pode atrasar, parar ou ser restringido pelo Android; não trate este protótipo como uma barreira de segurança.
+## O que funciona hoje
 
-Não há backend, cadastro, anúncios ou telemetria. A rede é utilizada pelo mecanismo de atualização.
+- Seleção de apps protegidos e monitoramento iniciado pelo usuário.
+- Bloqueio com sobreposição e autenticação via BiometricPrompt nativo (biometria forte ou PIN/senha/padrão do dispositivo).
+- Proteção de acesso à própria Guardsent.
+- Tema claro, escuro ou conforme o sistema; interface Compose/Material 3.
+- Atualizações via GitHub Releases, com download, verificação de integridade e assinatura, e confirmação do instalador Android.
+- Diagnóstico de tela imersiva e testes automatizados da máquina de estados.
 
-## Canal de atualizações
+**Em desenvolvimento:** refinamento de UX, botão Salvar para seleção, Início com lista compacta, melhor compatibilidade com sensores biométricos e atualização contextual.
 
-O canal está implementado no aplicativo, em **Atualizações**, usando as versões estáveis publicadas em [GitHub Releases](https://github.com/pethersonzada/guardsent-mobile/releases). Inclui:
+**Em estudo, ainda indisponível:** ocultação de apps do launcher, modo criança, filtro de conteúdo adulto e anti-desinstalação. Android não permite ocultar outros aplicativos universalmente sem recursos especiais.
 
-- Verificação ao abrir o aplicativo e verificações periódicas opcionais (diárias ou semanais), via WorkManager.
-- Consulta à release estável, exibição das novidades, download com progresso e cancelamento.
-- Verificação da origem HTTPS, do SHA-256, do pacote, da versão e da compatibilidade do certificado de assinatura.
-- Instalação iniciada somente por ação do usuário, com confirmação do instalador do Android.
+## Instalar e atualizar
 
-**Disponibilidade:** o canal só oferece APKs quando existir uma release publicada. A última release pública confirmada é a [`v0.2.2`](https://github.com/pethersonzada/guardsent-mobile/releases/tag/v0.2.2). A arquitetura de monitoramento por uso da `main` ainda não foi publicada nem validada no Galaxy A15. O aplicativo não instala atualizações silenciosamente.
+Baixe somente o APK assinado da [página oficial de releases](https://github.com/pethersonzada/guardsent-mobile/releases). Depois, use **Ajustes → Atualizações** dentro do aplicativo. A instalação exige confirmação do Android; erros HTTP 403 de consulta estão em investigação ([issue #17](https://github.com/pethersonzada/guardsent-mobile/issues/17)).
 
-**Atenção:** APKs de debug ou assinados com outra chave não recebem atualização por cima da versão oficial. A primeira instalação oficial e as versões posteriores precisam usar o mesmo certificado.
+Para monitorar apps, conceda manualmente acesso ao uso e permissão para exibir sobre outros aplicativos. Em certos aparelhos, o Android restringe execução em segundo plano. O serviço pode ser interrompido, e o prompt automático pode falhar em alguns modelos.
 
-## Build e distribuição
+## Como funciona
 
-Requisitos: JDK 17, Android SDK 36 e Build Tools 36.0.0. Gradle wrapper 8.13 versionado.
+A Guardsent observa eventos de primeiro plano por `UsageStatsManager` e exibe `TYPE_APPLICATION_OVERLAY` quando detecta um app selecionado. `UnlockActivity` delega a autenticação ao Android e só libera a sessão de bloqueio correspondente. Não armazena biometria nem PIN. Não usa conta, backend, anúncios ou telemetria; a rede é usada para atualizações.
+
+Detalhes: [Arquitetura](docs/ARCHITECTURE.md) e [plano de testes Android 16](docs/ANDROID_16_TEST_PLAN.md).
+
+## Desenvolver
+
+Requisitos: **JDK 17**, **Android SDK 36**, Gradle wrapper versionado.
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-O CI compila e executa testes. A publicação assinada ocorre exclusivamente pelo workflow manual [Publicar release assinada](https://github.com/pethersonzada/guardsent-mobile/actions/workflows/publish-release.yml), com confirmação `PUBLICAR` na branch `main`. Não execute novamente o workflow de inicialização da chave. Consulte [docs/etapa-02.1.md](docs/etapa-02.1.md) e [docs/assinatura-sem-termux.md](docs/assinatura-sem-termux.md).
+CI executa verificações automatizadas. A release assinada usa [workflow manual](https://github.com/pethersonzada/guardsent-mobile/actions/workflows/publish-release.yml) com confirmação `PUBLICAR`; nunca exponha as chaves de assinatura.
 
-## Recuperação do projeto
+## Documentação e comunidade
 
-A fundação foi reconstruída a partir dos requisitos conhecidos porque o ZIP anterior não estava disponível como bytes. Não há equivalência de código comprovada com a versão anterior. Consulte [docs/reconstrucao-etapa-01-3.md](docs/reconstrucao-etapa-01-3.md).
+- [Como contribuir](CONTRIBUTING.md)
+- [Política de segurança](SECURITY.md)
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Análise de concorrentes e lacunas](docs/COMPETITIVE_ANALYSIS.md)
+- [Checklist de UX](docs/UX_ROADMAP_CHECKLIST.md)
+- [Issues e roadmap](https://github.com/pethersonzada/guardsent-mobile/issues)
 
-Licença MIT.
+Bugs, propostas de interface, testes em aparelhos e pull requests são bem-vindos. Inclua versão do Android, modelo do aparelho, passos para reproduzir e logs sem dados pessoais.
+
+## Licença
+
+[MIT](LICENSE).
