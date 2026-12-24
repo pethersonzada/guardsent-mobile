@@ -32,7 +32,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -748,17 +747,18 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(apps.filter { it.packageName in selected }.take(8), key = { it.packageName }) { app ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            apps.filter { it.packageName in selected }.take(8).forEach { app ->
                                 androidx.compose.material3.Surface(
                                     onClick = { showAllProtected = true },
+                                    modifier = Modifier.fillMaxWidth(),
                                     shape = MaterialTheme.shapes.medium,
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                 ) {
-                                    Column(
-                                        Modifier.padding(14.dp).widthIn(min = 104.dp, max = 136.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         val iconBitmap = remember(app.packageName) {
                                             try {
@@ -774,7 +774,10 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                         } else {
                                             Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(40.dp))
                                         }
-                                        Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 2, textAlign = TextAlign.Center)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                                            Text(if (protectionActive) "Protegido" else "Selecionado", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }
