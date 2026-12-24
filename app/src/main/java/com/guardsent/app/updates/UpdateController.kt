@@ -36,7 +36,8 @@ data class UpdateScreenState(
     val intervalDays: Int,
     val lastCheckedAt: Long,
     val canInstallUnknownApps: Boolean,
-    val error: String?
+    val error: String?,
+    val errorStage: String? = null
 )
 
 internal class UpdateController(context: Context) {
@@ -68,7 +69,7 @@ internal class UpdateController(context: Context) {
             _state.value.automaticChecks,
             _state.value.intervalDays
         )
-        checkForUpdates()
+        if (_state.value.automaticChecks) checkForUpdates()
     }
 
     fun onResume() {
@@ -90,12 +91,13 @@ internal class UpdateController(context: Context) {
     fun checkForUpdates() {
         if (checkJob?.isActive == true || downloadJob?.isActive == true) return
         checkJob = scope.launch {
-            _state.value = _state.value.copy(checking = true, error = null)
+            _state.value = _state.value.copy(checking = true, error = null, errorStage = null)
             try {
-                val release = client.checkForUpdate(_state.value.installedVersionCode)
+                val previous = _state.value
+                val release = client.checkForUpdate(previous.installedVersionCode)
                 store.save(release)
-                val oldFile = _state.value.downloadedFile
-                val downloadedFile = if (_state.value.available?.versionCode == release?.versionCode) {
+                val oldFile = previous.downloadedFile
+                val downloadedFile = if (previous.available == release) {
                     oldFile
                 } else {
                     oldFile?.delete()
@@ -115,7 +117,8 @@ internal class UpdateController(context: Context) {
                 Log.w(TAG, "Update check failed", failure)
                 _state.value = _state.value.copy(
                     checking = false,
-                    error = failure.message ?: "Falha de conexão"
+                    error = failure.message ?: "Falha de conexão",
+                    errorStage = "check"
                 )
             }
         }
@@ -123,7 +126,7 @@ internal class UpdateController(context: Context) {
 
     fun startDownload() {
         val release = _state.value.available ?: return
-        if (downloadJob?.isActive == true) return
+        if (downloadJob?.isActive == true || checkJob?.isActive == true) return
         downloadJob = scope.launch {
             _state.value = _state.value.copy(
                 downloading = true,
@@ -172,7 +175,8 @@ internal class UpdateController(context: Context) {
                     downloadedBytes = 0L,
                     totalBytes = 0L,
                     downloadedFile = null,
-                    error = failure.message ?: "Falha no download"
+                    error = failure.message ?: "Falha no download",
+                    errorStage = "download"
                 )
             }
         }
@@ -211,6 +215,8 @@ internal class UpdateController(context: Context) {
             try {
                 withContext(Dispatchers.IO) {
                     if (!UpdateSecurity.validateApk(appContext, file, release)) {
+                        file.delete()
+                        _state.value = _state.value.copy(downloadedFile = null)
                         throw IOException("O APK não passou na validação de segurança")
                     }
                 }
@@ -225,10 +231,10 @@ internal class UpdateController(context: Context) {
                 }
                 activity.startActivity(intent)
             } catch (_: ActivityNotFoundException) {
-                _state.value = _state.value.copy(error = "Instalador do Android indisponível")
+                _state.value = _state.value.copy(error = "Instalador do Android indisponível", errorStage = "install")
             } catch (failure: Exception) {
                 Log.w(TAG, "Could not start Android package installer", failure)
-                _state.value = _state.value.copy(error = failure.message ?: "Não foi possível instalar")
+                _state.value = _state.value.copy(error = failure.message ?: "Não foi possível instalar", errorStage = "install")
             }
         }
     }
