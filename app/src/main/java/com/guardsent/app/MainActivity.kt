@@ -22,6 +22,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -101,24 +106,51 @@ class MainActivity : FragmentActivity() {
                 GuardsentApp(active.value, updateController)
             } else {
                 MaterialTheme {
-                    Column(
-                        Modifier.fillMaxSize().padding(28.dp),
-                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    // Keep essential information in the upper part of the screen.
+                    // Android owns the biometric prompt and may cover the center or
+                    // lower portion, particularly on phones with under-display sensors.
+                    Box(
+                        modifier = Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp),
+                        contentAlignment = Alignment.TopCenter
                     ) {
-                        Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(64.dp))
-                        Spacer(Modifier.height(20.dp))
-                        Text("Guardsent protegida", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(12.dp))
-                        Text("Confirme sua identidade para gerenciar a proteção.")
-                        Spacer(Modifier.height(20.dp))
-                        if (authenticationAvailable.value) {
-                            Button(onClick = { requestAuthentication() }) { Text("Desbloquear Guardsent") }
-                        } else {
-                            Text("Configure uma senha, PIN ou biometria no Android para acessar a Guardsent.")
-                            Spacer(Modifier.height(12.dp))
-                            Button(onClick = { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) {
-                                Text("Configurar segurança do Android")
+                        Column(
+                            modifier = Modifier.widthIn(max = 420.dp).padding(top = 44.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Outlined.Shield,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                "Guardsent protegida",
+                                modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Confirme sua identidade para acessar suas proteções.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            if (authenticationAvailable.value) {
+                                Button(
+                                    onClick = { requestAuthentication() },
+                                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                                ) { Text("Desbloquear Guardsent") }
+                            } else {
+                                Text(
+                                    "Configure uma senha, PIN ou biometria nas configurações do Android.",
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Button(onClick = { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) {
+                                    Text("Configurar segurança")
+                                }
                             }
                         }
                     }
