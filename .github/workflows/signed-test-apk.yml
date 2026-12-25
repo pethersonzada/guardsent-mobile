@@ -1,17 +1,60 @@
 name: Build signed test APK
 
 on:
+  push:
+    branches: [homologacao/modo-crianca]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
+
+env:
+  APPROVED_SHA: 'd8df0460cfc204c15b5e136547fdaca692a36f5d'
 
 jobs:
   build:
+    if: github.actor == 'pethersonzada' && github.ref == 'refs/heads/homologacao/modo-crianca'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Confirmar a revisão homologada e identidade
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_ACTOR" = pethersonzada
+          test "$(git rev-parse HEAD^)" = "$APPROVED_SHA"
+          test "$(git diff --name-only "$APPROVED_SHA" HEAD)" = .github/workflows/signed-test-apk.yml
+          test "$(git show -s --format='%ae' HEAD)" = '147556184+pethersonzada@users.noreply.github.com'
+          test "$(git show -s --format='%ce' HEAD)" = '147556184+pethersonzada@users.noreply.github.com'
+          for workflow in android-ci.yml android-device-tests.yml; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$APPROVED_SHA&event=push&per_page=5" \
+              | jq -e --arg sha "$APPROVED_SHA" '.workflow_runs[0] | .head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+      - name: Obter versão e APK estáveis para comparação
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STABLE_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          [[ "$STABLE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir -p "$RUNNER_TEMP/guardsent-stable"
+          gh release download "$STABLE_TAG" --pattern release-metadata.json --dir "$RUNNER_TEMP/guardsent-stable"
+          META="$RUNNER_TEMP/guardsent-stable/release-metadata.json"
+          test "$(jq -r .packageName "$META")" = com.guardsent.app
+          STABLE_NAME="$(jq -r .versionName "$META")"
+          STABLE_CODE="$(jq -r .versionCode "$META")"
+          STABLE_APK="$(jq -r .apkFile "$META")"
+          test "$STABLE_TAG" = "v$STABLE_NAME"
+          [[ "$STABLE_CODE" =~ ^[0-9]+$ ]] && test "$STABLE_CODE" -ge 2
+          test "$STABLE_APK" = "guardsent-$STABLE_TAG.apk"
+          gh release download "$STABLE_TAG" --pattern "$STABLE_APK" --dir "$RUNNER_TEMP/guardsent-stable"
+          test -s "$RUNNER_TEMP/guardsent-stable/$STABLE_APK"
+          echo "REFERENCE_APK=$RUNNER_TEMP/guardsent-stable/$STABLE_APK" >> "$GITHUB_ENV"
+          echo "TEST_VERSION_NAME=$STABLE_NAME-homologacao" >> "$GITHUB_ENV"
+          echo "TEST_VERSION_CODE=$STABLE_CODE" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -43,15 +86,24 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --stacktrace
+        run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PversionCode="$TEST_VERSION_CODE" -PversionName="$TEST_VERSION_NAME" --stacktrace
       - name: Verify signed APK
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > signing-report.txt
-          sha256sum "$APK" > guardsent-test.apk.sha256
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$REFERENCE_APK" > "$RUNNER_TEMP/stable-signing.txt"
+          CURRENT_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' signing-report.txt | head -n 1)"
+          STABLE_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/stable-signing.txt" | head -n 1)"
+          test -n "$STABLE_CERT"
+          test "$CURRENT_CERT" = "$STABLE_CERT"
+          BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.guardsent.app' versionCode='$TEST_VERSION_CODE' versionName='$TEST_VERSION_NAME'"
           cp "$APK" guardsent-test.apk
-      - name: Upload private test artifact
+          sha256sum guardsent-test.apk > guardsent-test.apk.sha256
+          sha256sum -c guardsent-test.apk.sha256
+          jq -n --arg tested "$APPROVED_SHA" --arg built "$GITHUB_SHA" --arg name "$TEST_VERSION_NAME" --argjson code "$TEST_VERSION_CODE" --arg cert "$CURRENT_CERT" '{testedCommit:$tested,buildCommit:$built,packageName:"com.guardsent.app",versionName:$name,versionCode:$code,certificateSha256:$cert,distribution:"homologacao"}' > homologacao.json
+      - name: Upload signed homologation artifact
         uses: actions/upload-artifact@v4
         with:
           name: guardsent-signed-test-apk
@@ -59,6 +111,7 @@ jobs:
             guardsent-test.apk
             guardsent-test.apk.sha256
             signing-report.txt
+            homologacao.json
           retention-days: 7
           if-no-files-found: error
       - name: Remove signing material
