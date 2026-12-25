@@ -21,9 +21,11 @@ internal class UpdateWorker(
         return try {
             val version = applicationContext.packageManager
                 .getPackageInfo(applicationContext.packageName, 0).longVersionCode
+            val store = UpdateStore(applicationContext)
+            val selection = store.selection()
             val release = ReleaseClient(applicationContext.cacheDir)
-                .checkForUpdate(version)
-            UpdateStore(applicationContext).save(release)
+                .checkForUpdate(version, selection.channel)
+            store.save(release, selection)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled

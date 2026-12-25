@@ -17,6 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONObject
+import org.json.JSONArray
 
 data class ReleaseInfo(
     val versionCode: Int,
@@ -40,12 +41,45 @@ internal class ReleaseClient(
         .followSslRedirects(false)
         .build()
 
-    suspend fun checkForUpdate(installedVersionCode: Long): ReleaseInfo? = withContext(Dispatchers.IO) {
-        val releaseJson = requestBytes(apiUrl, MAX_METADATA_BYTES)
-        if (releaseJson.isEmpty()) return@withContext null
-        val release = JSONObject(releaseJson.toString(Charsets.UTF_8))
+    private val releasesUrl = apiUrl.newBuilder()
+        .removePathSegment(apiUrl.pathSize - 1)
+        .addQueryParameter("per_page", "20").build()
+
+    suspend fun checkForUpdate(
+        installedVersionCode: Long,
+        channel: UpdateChannel = UpdateChannel.STABLE
+    ): ReleaseInfo? = withContext(Dispatchers.IO) {
+        val stableBytes = requestBytes(apiUrl, MAX_METADATA_BYTES)
+        val stable = if (stableBytes.isEmpty()) null else
+            JSONObject(stableBytes.toString(Charsets.UTF_8)).let { release ->
+                if (matchesChannel(release, UpdateChannel.STABLE)) parseRelease(release, installedVersionCode)
+                else null
+            }
+        if (channel == UpdateChannel.STABLE) return@withContext stable
+
+        val response = JSONArray(requestBytes(releasesUrl, MAX_METADATA_BYTES).toString(Charsets.UTF_8))
+        var best = stable
+        for (index in 0 until minOf(response.length(), 20)) {
+            val release = response.getJSONObject(index)
+            if (!matchesChannel(release, UpdateChannel.EXPERIMENTAL) ||
+                UpdateChannel.fromTag(release.optString("tag_name")) != UpdateChannel.EXPERIMENTAL) continue
+            val candidate = parseRelease(release, maxOf(installedVersionCode, best?.versionCode?.toLong() ?: 0L))
+            if (candidate != null) best = candidate
+        }
+        best
+    }
+
+    private fun matchesChannel(release: JSONObject, channel: UpdateChannel): Boolean {
+        val tag = release.optString("tag_name")
+        val taggedChannel = UpdateChannel.fromTag(tag) ?: return false
+        return release.opt("draft") is Boolean && release.opt("prerelease") is Boolean &&
+            !release.optBoolean("draft") &&
+            release.optBoolean("prerelease") == (taggedChannel == UpdateChannel.EXPERIMENTAL) &&
+            channel.accepts(tag)
+    }
+
+    private suspend fun parseRelease(release: JSONObject, installedVersionCode: Long): ReleaseInfo? {
         val tag = release.getString("tag_name")
-        require(tag.matches(Regex("v\\d+\\.\\d+\\.\\d+"))) { "Tag de release inválida" }
         val assets = release.getJSONArray("assets")
         val assetUrls = buildMap {
             for (index in 0 until assets.length()) {
@@ -64,7 +98,7 @@ internal class ReleaseClient(
         val apkName = metadata.getString("apkFile")
         val checksumName = metadata.getString("checksumFile")
         require(versionCode > 0) { "VersionCode inválido" }
-        require(versionName.matches(Regex("\\d+\\.\\d+\\.\\d+")) && tag == "v$versionName") {
+        require(UpdateChannel.fromTag(tag) != null && tag == "v$versionName") {
             "Versão e tag da release não correspondem"
         }
         require(apkName == "guardsent-$tag.apk" && checksumName == "$apkName.sha256") {
@@ -75,12 +109,12 @@ internal class ReleaseClient(
         require(assetUrls[apkName] == apkUrl.toString() && assetUrls[checksumName] == checksumUrl.toString()) {
             "Assets da release ausentes ou com origem inválida"
         }
+        if (versionCode <= installedVersionCode) return null
         val checksumText = requestBytes(checksumUrl, MAX_CHECKSUM_BYTES).toString(Charsets.UTF_8)
         val checksum = CHECKSUM_PATTERN.matchEntire(checksumText.trim())
             ?.groupValues?.get(1)?.lowercase()
             ?: throw IOException("Checksum SHA-256 inválido")
-        if (versionCode <= installedVersionCode) return@withContext null
-        ReleaseInfo(
+        return ReleaseInfo(
             versionCode = versionCode,
             versionName = versionName,
             tagName = tag,
@@ -96,6 +130,9 @@ internal class ReleaseClient(
         release: ReleaseInfo,
         onProgress: (downloaded: Long, total: Long) -> Unit
     ): File = withContext(Dispatchers.IO) {
+        require(UpdateChannel.fromTag(release.tagName) != null &&
+            release.tagName == "v${release.versionName}" &&
+            release.apkFileName == "guardsent-${release.tagName}.apk") { "Identificação do APK inválida" }
         require(release.apkUrl == officialAssetUrl(release.tagName, release.apkFileName).toString()) {
             "Origem do APK não é oficial"
         }
@@ -167,7 +204,7 @@ internal class ReleaseClient(
                 if (!response.isSuccessful) {
                     if (response.code == 404 && url == apiUrl) return ByteArray(0)
                     if (response.code == 403 || response.code == 429) {
-                        val source = if (url == apiUrl) "API do GitHub" else "arquivo da release"
+                        val source = if (url == apiUrl || url == releasesUrl) "API do GitHub" else "arquivo da release"
                         val limited = response.header("X-RateLimit-Remaining") == "0"
                         val detail = if (limited) "limite de consultas atingido" else "acesso temporariamente recusado"
                         throw IOException("$source: $detail (HTTP ${response.code}). Tente novamente mais tarde.")

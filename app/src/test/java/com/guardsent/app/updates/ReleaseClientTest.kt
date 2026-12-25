@@ -185,6 +185,66 @@ class ReleaseClientTest {
         assertFalse(UpdateSecurity.checksumMatches(file, release.sha256))
     }
 
+    @Test
+    fun stableChannelRejectsPrereleaseAndDraftWithoutFetchingAssets(): Unit = runBlocking {
+        server.enqueue(MockResponse().setBody(releaseJson("v0.3.0-beta.1", true).toString()))
+        assertNull(client().checkForUpdate(1))
+        server.enqueue(MockResponse().setBody(releaseJson().put("draft", true).toString()))
+        assertNull(client().checkForUpdate(1))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun experimentalChoosesHighestVersionCodeAndIgnoresDrafts(): Unit = runBlocking {
+        enqueueValidRelease("stable".toByteArray())
+        val tags = listOf("v0.4.0-beta.2", "v0.4.0-beta.1", "v0.4.0-beta.3")
+        server.enqueue(MockResponse().setBody(org.json.JSONArray().apply {
+            put(releaseJson(tags[0], true))
+            put(releaseJson(tags[1], true))
+            put(releaseJson(tags[2], true).put("draft", true))
+            put(releaseJson("v0.9.0-beta.1", false))
+        }.toString()))
+        server.enqueue(MockResponse().setBody(metadataFor(tags[0], 7)))
+        server.enqueue(MockResponse().setBody("a".repeat(64)))
+        server.enqueue(MockResponse().setBody(metadataFor(tags[1], 5)))
+        val result = client().checkForUpdate(1, UpdateChannel.EXPERIMENTAL)
+        assertEquals(7, result?.versionCode)
+        assertEquals(tags[0], result?.tagName)
+        assertEquals(7, server.requestCount)
+    }
+
+    @Test
+    fun experimentalReturnsStableWhenBetaIsOlderAndNeverDowngrades(): Unit = runBlocking {
+        enqueueValidRelease("stable".toByteArray())
+        val tag = "v0.4.0-beta.1"
+        server.enqueue(MockResponse().setBody(org.json.JSONArray().put(releaseJson(tag, true)).toString()))
+        server.enqueue(MockResponse().setBody(metadataFor(tag, 1)))
+        assertEquals("v0.2.0", client().checkForUpdate(1, UpdateChannel.EXPERIMENTAL)?.tagName)
+
+        server.enqueue(MockResponse().setBody(releaseJson().toString()))
+        server.enqueue(MockResponse().setBody(metadataFor("v0.2.0", 2)))
+        server.enqueue(MockResponse().setBody(org.json.JSONArray().put(releaseJson(tag, true)).toString()))
+        server.enqueue(MockResponse().setBody(metadataFor(tag, 3)))
+        assertNull(client().checkForUpdate(3, UpdateChannel.EXPERIMENTAL))
+    }
+
+    @Test
+    fun strictTagsPreventPathTraversalAndUnknownChannels() {
+        assertEquals(UpdateChannel.EXPERIMENTAL, UpdateChannel.fromTag("v0.4.0-beta.1"))
+        assertTrue(UpdateChannel.EXPERIMENTAL.accepts("v0.4.0"))
+        assertFalse(UpdateChannel.STABLE.accepts("v0.4.0-beta.1"))
+        assertNull(UpdateChannel.fromTag("v0.4.0-beta.0"))
+        assertNull(UpdateChannel.fromTag("v0.4.0/../beta.1"))
+    }
+
+    private fun metadataFor(tag: String, code: Int): String = JSONObject()
+        .put("packageName", ReleaseClient.APP_PACKAGE)
+        .put("versionCode", code)
+        .put("versionName", tag.removePrefix("v"))
+        .put("apkFile", "guardsent-$tag.apk")
+        .put("checksumFile", "guardsent-$tag.apk.sha256")
+        .toString()
+
     private fun enqueueValidRelease(apk: ByteArray) {
         enqueueRelease(apk, metadata(apk), sha256(apk))
     }
@@ -199,17 +259,20 @@ class ReleaseClientTest {
         server.enqueue(MockResponse().setBody(metadata))
     }
 
-    private fun releaseJson(): JSONObject {
-        val metadataUrl = assetUrl("release-metadata.json")
-        val apkUrl = assetUrl("guardsent-v0.2.0.apk")
-        val checksumUrl = assetUrl("guardsent-v0.2.0.apk.sha256")
+    private fun releaseJson(tag: String = "v0.2.0", prerelease: Boolean = false): JSONObject {
+        val apkName = "guardsent-$tag.apk"
+        val metadataUrl = assetUrl("release-metadata.json", tag)
+        val apkUrl = assetUrl(apkName, tag)
+        val checksumUrl = assetUrl("$apkName.sha256", tag)
         return JSONObject()
-            .put("tag_name", "v0.2.0")
+            .put("tag_name", tag)
+            .put("prerelease", prerelease)
+            .put("draft", false)
             .put("body", "Fixes and improvements")
             .put("assets", org.json.JSONArray().apply {
                 put(asset("release-metadata.json", metadataUrl))
-                put(asset("guardsent-v0.2.0.apk", apkUrl))
-                put(asset("guardsent-v0.2.0.apk.sha256", checksumUrl))
+                put(asset(apkName, apkUrl))
+                put(asset("$apkName.sha256", checksumUrl))
             })
     }
 
@@ -235,8 +298,8 @@ class ReleaseClientTest {
         sha256 = sha256(apk)
     )
 
-    private fun assetUrl(name: String): HttpUrl =
-        releaseRoot.newBuilder().addPathSegment("v0.2.0").addPathSegment(name).build()
+    private fun assetUrl(name: String, tag: String = "v0.2.0"): HttpUrl =
+        releaseRoot.newBuilder().addPathSegment(tag).addPathSegment(name).build()
 
     private fun client() = ReleaseClient(
         cacheDirectory = cache,

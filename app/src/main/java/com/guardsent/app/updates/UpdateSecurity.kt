@@ -26,12 +26,11 @@ internal object UpdateSecurity {
     }
 
     fun isOfficialAsset(release: ReleaseInfo): Boolean {
-        if (!release.tagName.matches(Regex("v\\d+\\.\\d+\\.\\d+"))) return false
+        if (UpdateChannel.fromTag(release.tagName) == null) return false
         val root = "https://github.com/pethersonzada/guardsent-mobile/releases/download"
         val expectedApk = "$root/${release.tagName}/${release.apkFileName}"
         val expectedChecksum = "$expectedApk.sha256"
         return release.apkFileName == "guardsent-${release.tagName}.apk" &&
-            release.versionName.matches(Regex("\\d+\\.\\d+\\.\\d+")) &&
             release.tagName == "v${release.versionName}" &&
             release.apkUrl == expectedApk &&
             release.checksumUrl == expectedChecksum &&
@@ -61,7 +60,7 @@ internal object UpdateSecurity {
         val archiveSigning = archive.signingInfo ?: throw IOException("O APK não possui assinatura válida")
         val installedDigests = currentSigning.apkContentsSigners.map { it.toByteArray().sha256() }.toSet()
         val candidateDigests = archiveSigning.apkContentsSigners.map { it.toByteArray().sha256() }.toSet()
-        if (!packageAndVersionMatch(
+        if (archive.versionName != release.versionName || !packageAndVersionMatch(
                 archive.packageName,
                 archive.longVersionCode,
                 release,

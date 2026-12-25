@@ -38,7 +38,8 @@ data class UpdateScreenState(
     val canInstallUnknownApps: Boolean,
     val error: String?,
     val errorStage: String? = null,
-    val preparingInstall: Boolean = false
+    val preparingInstall: Boolean = false,
+    val channel: UpdateChannel = UpdateChannel.STABLE
 )
 
 internal class UpdateController(context: Context) {
@@ -54,6 +55,7 @@ internal class UpdateController(context: Context) {
         val release = store.readRelease(current.installedVersionCode)
         _state.value = current.copy(
             available = release,
+            channel = store.selection().channel,
             downloadedFile = current.downloadedFile.takeIf { current.available == release },
             lastCheckedAt = store.lastCheckedAt()
         )
@@ -129,14 +131,22 @@ internal class UpdateController(context: Context) {
             _state.value = _state.value.copy(checking = true, error = null, errorStage = null)
             try {
                 val previous = _state.value
-                val release = client.checkForUpdate(previous.installedVersionCode)
-                store.save(release)
+                val selection = store.selection()
+                val release = client.checkForUpdate(previous.installedVersionCode, selection.channel)
+                if (!store.save(release, selection)) {
+                    _state.value = _state.value.copy(checking = false)
+                    return@launch
+                }
                 val oldFile = previous.downloadedFile
                 val downloadedFile = if (previous.available == release) {
                     oldFile
                 } else {
                     oldFile?.delete()
                     recoverDownloadedApk(release)
+                }
+                if (store.selection() != selection || store.readRelease(previous.installedVersionCode) != release) {
+                    _state.value = _state.value.copy(checking = false)
+                    return@launch
                 }
                 _state.value = _state.value.copy(
                     available = release,
@@ -159,8 +169,22 @@ internal class UpdateController(context: Context) {
         }
     }
 
+    fun setChannel(channel: UpdateChannel) {
+        if (checkJob?.isActive == true || downloadJob?.isActive == true || installJob?.isActive == true) return
+        if (store.selection().channel == channel) return
+        store.setChannel(channel)
+        client.cleanupTemporaryFiles(removeDownloadedApks = true)
+        _state.value = _state.value.copy(
+            channel = channel, available = null, downloadedFile = null,
+            downloadedBytes = 0L, totalBytes = 0L, lastCheckedAt = 0L,
+            error = null, errorStage = null
+        )
+        checkForUpdates()
+    }
+
     fun startDownload() {
         val release = _state.value.available ?: return
+        if (!store.selection().channel.accepts(release.tagName)) return
         if (downloadJob?.isActive == true || checkJob?.isActive == true || installJob?.isActive == true) return
         downloadJob = scope.launch {
             _state.value = _state.value.copy(
@@ -242,6 +266,7 @@ internal class UpdateController(context: Context) {
         if (checkJob?.isActive == true || downloadJob?.isActive == true || installJob?.isActive == true) return
         val file = _state.value.downloadedFile ?: return
         val release = _state.value.available ?: return
+        if (!store.selection().channel.accepts(release.tagName)) return
         if (!activity.packageManager.canRequestPackageInstalls()) {
             activity.startActivity(
                 Intent(
@@ -305,6 +330,7 @@ internal class UpdateController(context: Context) {
             installedVersionName = installed.first,
             installedVersionCode = installed.second,
             available = store.readRelease(installed.second),
+            channel = store.selection().channel,
             checking = false,
             downloading = false,
             downloadedFile = null,

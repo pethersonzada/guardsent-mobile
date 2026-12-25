@@ -97,6 +97,7 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.guardsent.app.updates.UpdateController
+import com.guardsent.app.updates.UpdateChannel
 import com.guardsent.app.child.ChildRuntime
 import com.guardsent.app.child.ChildSessionSetupScreen
 import com.guardsent.app.child.ChildSessionActiveScreen
@@ -453,6 +454,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                 "atualizacoes" -> UpdateSettingsScreen(
                     state = updateState,
                     onCheck = updates::checkForUpdates,
+                    onChannelChanged = updates::setChannel,
                     onAutomaticChecksChanged = updates::setAutomaticChecks,
                     onIntervalChanged = updates::setIntervalDays,
                     onDownload = updates::startDownload,
@@ -1006,6 +1008,7 @@ private fun PermissionActionRow(
 private fun UpdateSettingsScreen(
     state: UpdateScreenState,
     onCheck: () -> Unit,
+    onChannelChanged: (UpdateChannel) -> Unit,
     onAutomaticChecksChanged: (Boolean) -> Unit,
     onIntervalChanged: (Int) -> Unit,
     onDownload: () -> Unit,
@@ -1020,9 +1023,43 @@ private fun UpdateSettingsScreen(
     ) {
         Text("Atualizações", style = MaterialTheme.typography.headlineMedium)
         Text("Versão instalada: ${state.installedVersionName} (${state.installedVersionCode})")
+        var confirmExperimental by remember { mutableStateOf(false) }
+        val canSwitch = !state.checking && !state.downloading && !state.preparingInstall
+        Text("Canal de atualizações", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            UpdateChannel.entries.forEach { channel ->
+                androidx.compose.material3.FilterChip(
+                    selected = state.channel == channel,
+                    enabled = canSwitch,
+                    onClick = {
+                        if (channel != state.channel) {
+                            if (channel == UpdateChannel.EXPERIMENTAL) confirmExperimental = true
+                            else onChannelChanged(channel)
+                        }
+                    },
+                    label = { Text(channel.label) }
+                )
+            }
+        }
         Text(
-            "Canal: GitHub Releases (estável). A instalação exige confirmação no Android.",
+            if (state.channel == UpdateChannel.EXPERIMENTAL)
+                "Recebe versões de teste e estáveis. Ao voltar ao canal estável, aguarde uma versão mais recente."
+            else "Recebe apenas versões estáveis do GitHub.",
             style = MaterialTheme.typography.bodySmall
+        )
+        if (confirmExperimental) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmExperimental = false },
+            title = { Text("Ativar canal experimental?") },
+            text = { Text("Versões de teste podem conter falhas. Voltar ao canal estável não reinstala versões anteriores.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmExperimental = false
+                    onChannelChanged(UpdateChannel.EXPERIMENTAL)
+                }, enabled = canSwitch) { Text("Ativar") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmExperimental = false }) { Text("Cancelar") }
+            }
         )
         Text(
             when {
@@ -1090,7 +1127,7 @@ private fun UpdateSettingsScreen(
         }
         state.available?.let { release ->
             HorizontalDivider()
-            Text("Versão disponível: ${release.versionName} (VersionCode ${release.versionCode})")
+            Text("Versão disponível: ${release.versionName} (${UpdateChannel.fromTag(release.tagName)?.label})")
             Text("Novidades", style = MaterialTheme.typography.titleMedium)
             Text(release.changelog.ifBlank { "Sem changelog publicado." })
             if (state.downloading) {

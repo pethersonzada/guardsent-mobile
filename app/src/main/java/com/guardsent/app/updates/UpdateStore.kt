@@ -9,7 +9,28 @@ import org.json.JSONObject
 internal class UpdateStore(context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-    fun save(release: ReleaseInfo?) {
+    data class Selection(val channel: UpdateChannel, val revision: Long)
+
+    fun selection(): Selection = synchronized(LOCK) {
+        Selection(
+            if (preferences.getString(KEY_CHANNEL, null) == UpdateChannel.EXPERIMENTAL.name)
+                UpdateChannel.EXPERIMENTAL else UpdateChannel.STABLE,
+            preferences.getLong(KEY_REVISION, 0L)
+        )
+    }
+
+    fun setChannel(channel: UpdateChannel) = synchronized(LOCK) {
+        val current = selection()
+        if (current.channel != channel) {
+            preferences.edit().putString(KEY_CHANNEL, channel.name)
+                .putLong(KEY_REVISION, current.revision + 1)
+                .remove(KEY_RELEASE).remove(KEY_CHECKED_AT).apply()
+        }
+    }
+
+    fun save(release: ReleaseInfo?, expected: Selection): Boolean = synchronized(LOCK) {
+        if (selection() != expected || (release != null && !expected.channel.accepts(release.tagName)))
+            return@synchronized false
         val editor = preferences.edit().putLong(KEY_CHECKED_AT, System.currentTimeMillis())
         if (release == null) {
             editor.remove(KEY_RELEASE)
@@ -26,11 +47,12 @@ internal class UpdateStore(context: Context) {
             }.toString())
         }
         editor.apply()
+        true
     }
 
-    fun readRelease(installedVersionCode: Long): ReleaseInfo? {
-        val encoded = preferences.getString(KEY_RELEASE, null) ?: return null
-        return try {
+    fun readRelease(installedVersionCode: Long): ReleaseInfo? = synchronized(LOCK) {
+        val encoded = preferences.getString(KEY_RELEASE, null) ?: return@synchronized null
+        try {
             val json = JSONObject(encoded)
             ReleaseInfo(
                 versionCode = json.getInt("versionCode"),
@@ -43,7 +65,7 @@ internal class UpdateStore(context: Context) {
                 sha256 = json.getString("sha256")
             ).takeIf {
                 UpdateSecurity.isNewer(it.versionCode.toLong(), installedVersionCode) &&
-                    UpdateSecurity.isOfficialAsset(it)
+                    UpdateSecurity.isOfficialAsset(it) && selection().channel.accepts(it.tagName)
             }
         } catch (failure: JSONException) {
             Log.w(TAG, "Discarding malformed cached update metadata", failure)
@@ -63,6 +85,9 @@ internal class UpdateStore(context: Context) {
     }
 
     companion object {
+        private val LOCK = Any()
+        private const val KEY_CHANNEL = "channel"
+        private const val KEY_REVISION = "channel_revision"
         private const val PREFERENCES = "guardsent_updates"
         private const val KEY_RELEASE = "available_release"
         private const val KEY_CHECKED_AT = "last_checked_at"
