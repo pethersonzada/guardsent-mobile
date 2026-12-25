@@ -369,6 +369,13 @@ class UsageGuardService : Service() {
             })
 
         addAction(action("Voltar ao início", false) {
+                // An obsolete overlay must not reset a newer blocked session.
+                if (GuardState.machine.blockedPackage() != blockedPackage ||
+                    GuardState.machine.blockedSession() != blockedSession
+                ) {
+                    showOverlay()
+                    return@action
+                }
                 GuardState.machine.returnHome()
                 hideOverlay()
                 val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
