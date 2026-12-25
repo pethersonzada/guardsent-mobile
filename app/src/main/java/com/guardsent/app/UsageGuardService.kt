@@ -83,7 +83,8 @@ class UsageGuardService : Service() {
                     // UnlockActivity shares our package name and must not clear
                     // the protected session while the biometric prompt is shown.
                     if (foregroundPackage == packageName &&
-                        event.className != MainActivity::class.java.name
+                        event.className != MainActivity::class.java.name &&
+                        event.className != GuardHomeActivity::class.java.name
                     ) continue
                     when (GuardState.machine.onForeground(foregroundPackage)) {
                         GuardMachine.Decision.SHOW -> showOverlay()

@@ -84,6 +84,7 @@ import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.LightMode
@@ -258,21 +259,51 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
         save = { it.toList() }, restore = { it.toSet() }
     )) { mutableStateOf(selected) }
     var selectionError by rememberSaveable { mutableStateOf(false) }
+    var hidden by remember { mutableStateOf(HiddenAppsStore.read(context)) }
+    var pendingHidden by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
+        save = { it.toList() }, restore = { it.toSet() }
+    )) { mutableStateOf(hidden) }
+    var hiddenError by rememberSaveable { mutableStateOf(false) }
+    var hiddenReturnTo by rememberSaveable { mutableStateOf("configuracoes") }
     var pendingDestination by rememberSaveable { mutableStateOf<String?>(null) }
-    fun navigate(destination: String) {
-        if (page == "aplicativos" && destination != page && pendingApps != selected) {
-            pendingDestination = destination
-        } else {
-            if (destination == "aplicativos" && page != destination) {
-                pendingApps = selected
-                selectionError = false
-            }
-            page = destination
+    fun openPage(destination: String) {
+        if (destination == "aplicativos" && page != destination) {
+            pendingApps = selected
+            selectionError = false
         }
+        if (destination == "ocultar" && page != destination) {
+            hiddenReturnTo = if (page == "aplicativos") "aplicativos" else "configuracoes"
+            hidden = HiddenAppsStore.read(context)
+            pendingHidden = hidden
+            hiddenError = false
+        }
+        page = destination
     }
-    val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes")
-    BackHandler(enabled = settingsSubpage || page == "aplicativos") {
-        navigate(if (settingsSubpage) "configuracoes" else "inicio")
+    fun saveHidden(): Boolean {
+        if (!HiddenAppsStore.save(context, pendingHidden)) {
+            hiddenError = true
+            return false
+        }
+        hidden = HiddenAppsStore.read(context)
+        pendingHidden = hidden
+        hiddenError = false
+        return true
+    }
+    fun navigate(destination: String) {
+        val unsaved = (page == "aplicativos" && pendingApps != selected) ||
+            (page == "ocultar" && pendingHidden != hidden)
+        if (destination != page && unsaved) pendingDestination = destination
+        else openPage(destination)
+    }
+    val hiddenFromCatalog = page == "ocultar" && hiddenReturnTo == "aplicativos"
+    val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes") ||
+        (page == "ocultar" && !hiddenFromCatalog)
+    BackHandler(enabled = settingsSubpage || hiddenFromCatalog || page == "aplicativos") {
+        navigate(when {
+            page == "ocultar" -> hiddenReturnTo
+            settingsSubpage -> "configuracoes"
+            else -> "inicio"
+        })
     }
     val usageGranted = UsageGuardService.hasUsageAccess(context)
     val overlayGranted = Settings.canDrawOverlays(context)
@@ -294,24 +325,28 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { pendingDestination = null },
                 title = { Text("Alterações não salvas") },
-                text = { Text("Você alterou a lista de aplicativos protegidos. Deseja salvar antes de sair?") },
+                text = { Text(if (page == "ocultar") "Você alterou os aplicativos ocultos. Deseja salvar antes de sair?" else "Você alterou a lista de aplicativos protegidos. Deseja salvar antes de sair?") },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
-                        if (GuardState.replaceSelected(pendingApps)) {
-                            selectionError = false
-                            page = pendingDestination ?: page
-                            pendingDestination = null
-                        } else {
-                            selectionError = true
-                            pendingDestination = null
-                        }
+                        val destination = pendingDestination ?: page
+                        val saved = if (page == "ocultar") saveHidden() else GuardState.replaceSelected(pendingApps).also { selectionError = !it }
+                        pendingDestination = null
+                        if (saved) openPage(destination)
                     }) { Text("Salvar e sair") }
                 },
                 dismissButton = {
                     Row {
                         androidx.compose.material3.TextButton(onClick = {
-                            page = pendingDestination ?: page
+                            val destination = pendingDestination ?: page
                             pendingDestination = null
+                            if (page == "ocultar") {
+                                pendingHidden = hidden
+                                hiddenError = false
+                            } else {
+                                pendingApps = selected
+                                selectionError = false
+                            }
+                            openPage(destination)
                         }) { Text("Descartar") }
                         androidx.compose.material3.TextButton(onClick = { pendingDestination = null }) {
                             Text("Continuar editando")
@@ -366,7 +401,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         Triple("configuracoes", "Ajustes", Icons.Outlined.Settings)
                     ).forEach { (destination, label, icon) ->
                         NavigationBarItem(
-                            selected = page == destination || (settingsSubpage && destination == "configuracoes"),
+                            selected = page == destination || (settingsSubpage && destination == "configuracoes") ||
+                                (hiddenFromCatalog && destination == "aplicativos"),
                             onClick = { navigate(destination) },
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) },
@@ -381,10 +417,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         Text("GUARDSENT", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     },
                     navigationIcon = {
-                        if (settingsSubpage) {
-                            IconButton(onClick = { navigate("configuracoes") }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Voltar aos ajustes")
+                        if (settingsSubpage || hiddenFromCatalog) {
+                            IconButton(onClick = { navigate(if (page == "ocultar") hiddenReturnTo else "configuracoes") }) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Voltar")
                             }
+                        }
+                    },
+                    actions = {
+                        if (page == "aplicativos") {
+                            androidx.compose.material3.TextButton(onClick = { navigate("ocultar") }) { Text("Ocultar") }
                         }
                     }
                 )
@@ -414,6 +455,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         SettingsEntry(Icons.Outlined.Shield, "Segurança e permissões",
                             if (ready) "Permissões concedidas" else "Configuração necessária",
                             onClick = { navigate("seguranca") })
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
+                            "Tela inicial opcional da Guardsent", onClick = { navigate("ocultar") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Brush, "Aparência",
                             "${appearanceModeLabel(theme)} · ${activePalette.label}",
@@ -446,6 +490,19 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             })
                     }
                 }
+                "ocultar" -> HiddenAppsScreen(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    saved = hidden,
+                    pending = pendingHidden,
+                    error = hiddenError,
+                    onToggle = { pkg ->
+                        pendingHidden = if (pkg in pendingHidden) pendingHidden - pkg else pendingHidden + pkg
+                        hiddenError = false
+                    },
+                    onClear = { pendingHidden = emptySet(); hiddenError = false },
+                    onDiscard = { pendingHidden = hidden; hiddenError = false },
+                    onSave = { saveHidden() }
+                )
                 "aparencia" -> AppearanceScreen(
                     modifier = Modifier.fillMaxSize().padding(padding),
                     theme = theme,
@@ -775,6 +832,16 @@ private fun guardsentColors(dark: Boolean, accent: Color): ColorScheme {
         inversePrimary = lerp(accent, Color.White, 0.65f), inverseSurface = Color(0xFF282B31), inverseOnSurface = Color(0xFFF1F3F6),
         surfaceTint = primary
     )
+}
+
+@Composable
+internal fun GuardsentSavedAppearance(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
+    val dark = appearanceDark(prefs.getString("theme", "system"), isSystemInDarkTheme())
+    val palette = appearancePalette(prefs.getString("palette", "violeta"))
+    ApplySystemBarContrast(dark)
+    MaterialTheme(colorScheme = guardsentColors(dark, palette.accent), content = content)
 }
 
 @Composable
