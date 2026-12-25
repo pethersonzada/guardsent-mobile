@@ -77,6 +77,13 @@ internal class ChildRuntime private constructor(private val context: Context) {
     val state = mutableState.asStateFlow()
     private val mutablePinStatus = MutableStateFlow(pins.status())
     val pinStatus = mutablePinStatus.asStateFlow()
+    private val mutableRecoveryConfigured = MutableStateFlow(pins.recoveryConfigured())
+    val recoveryConfigured = mutableRecoveryConfigured.asStateFlow()
+
+    private fun refreshCredentialState() {
+        mutablePinStatus.value = pins.status()
+        mutableRecoveryConfigured.value = pins.recoveryConfigured()
+    }
     @Volatile private var recoveryPending = mutableState.value is ChildSessionResult.Running
 
     private val screenEvents = object : BroadcastReceiver() {
@@ -139,7 +146,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
         withContext(Dispatchers.IO) {
             gate.withLock {
                 if (state.value != ChildSessionResult.Idle) return@withLock ParentPinResult.Unavailable
-                pins.configure(pin).also { mutablePinStatus.value = pins.status() }
+                pins.configure(pin).also { refreshCredentialState() }
             }
         }
     } finally { pin.fill('\u0000') }
@@ -148,10 +155,37 @@ internal class ChildRuntime private constructor(private val context: Context) {
         withContext(Dispatchers.IO) {
             gate.withLock {
                 if (state.value != ChildSessionResult.Idle) return@withLock ParentPinResult.Unavailable
-                pins.change(old, new, clock()).also { mutablePinStatus.value = pins.status() }
+                pins.change(old, new, clock()).also { refreshCredentialState() }
             }
         }
     } finally { old.fill('\u0000'); new.fill('\u0000') }
+
+    suspend fun setRecovery(pin: CharArray, code: CharArray): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                if (state.value != ChildSessionResult.Idle) return@withLock ParentPinResult.Unavailable
+                pins.setRecovery(pin, code, clock()).also { refreshCredentialState() }
+            }
+        }
+    } finally { pin.fill('\u0000'); code.fill('\u0000') }
+
+    suspend fun revokeRecovery(pin: CharArray): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                if (state.value != ChildSessionResult.Idle) return@withLock ParentPinResult.Unavailable
+                pins.revokeRecovery(pin, clock()).also { refreshCredentialState() }
+            }
+        }
+    } finally { pin.fill('\u0000') }
+
+    /** A successful recovery changes the credential only, even if the session is expired. */
+    suspend fun recoverPin(code: CharArray, newPin: CharArray): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                pins.recover(code, newPin, clock()).also { refreshCredentialState() }
+            }
+        }
+    } finally { code.fill('\u0000'); newPin.fill('\u0000') }
 
     suspend fun start(pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int): ParentSessionActionResult =
         action(pin) {
@@ -188,7 +222,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
                         ChildSessionResult.Corrupt -> mutableState.value = ChildSessionResult.Corrupt
                         else -> Unit
                     }
-                    mutablePinStatus.value = pins.status()
+                    refreshCredentialState()
                     result
                 }
             }

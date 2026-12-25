@@ -49,4 +49,29 @@ class ChildSecurityInstrumentedTest {
             context.deleteSharedPreferences(name)
         }
     }
+
+    @Test fun recoveryCodeWorksAfterRecreationAndIsConsumedInRealKeyStore() {
+        val suffix = UUID.randomUUID().toString()
+        val alias = "guardsent.test.recovery.$suffix"
+        val name = "guardsent_test_recovery_$suffix"
+        val clock = readChildClock(context)
+        val code = ParentRecoveryCode.generate()
+        try {
+            val first = ParentPinRepository(ParentPinPreferences(context, name), ParentPinCrypto(AndroidParentPinSealer(alias)))
+            assertEquals(ParentPinResult.Accepted, first.configure("123456".toCharArray()))
+            assertEquals(ParentPinResult.Accepted, first.setRecovery("123456".toCharArray(), code.copyOf(), clock))
+            val recreated = ParentPinRepository(ParentPinPreferences(context, name), ParentPinCrypto(AndroidParentPinSealer(alias)))
+            assertTrue(recreated.recoveryConfigured())
+            assertEquals(ParentPinResult.Accepted, recreated.recover(code.copyOf(), "654321".toCharArray(), clock))
+            val after = ParentPinRepository(ParentPinPreferences(context, name), ParentPinCrypto(AndroidParentPinSealer(alias)))
+            assertEquals(false, after.recoveryConfigured())
+            assertEquals(ParentPinResult.RecoveryNotConfigured, after.recover(code.copyOf(), "111111".toCharArray(), clock))
+            assertEquals(ParentPinResult.Accepted, after.verify("654321".toCharArray(), clock))
+        } finally {
+            code.fill('\u0000')
+            context.deleteSharedPreferences(name)
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
+        }
+    }
+
 }

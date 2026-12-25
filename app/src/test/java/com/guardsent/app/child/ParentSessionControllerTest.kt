@@ -54,4 +54,24 @@ class ParentSessionControllerTest {
         assertEquals(ParentSessionActionResult.Session(ChildSessionResult.Conflict), controller.end(ticket, "123456".toCharArray()))
         assertEquals(ParentSessionActionResult.Session(ChildSessionResult.Idle), controller.end(updated.ticket, "123456".toCharArray()))
     }
+
+    @Test fun recoveryDoesNotEndOrExtendExpiredSessionAndNewPinRequiresSeparateAction() {
+        val pins = ParentPinRepository(PinMemory(), ParentPinCrypto(
+            PinSealer { bytes, _ -> MessageDigest.getInstance("SHA-256").digest(bytes) },
+            iterations = 1_000
+        ))
+        val code = "0123456789ABCDEFFEDCBA9876543210"
+        assertEquals(ParentPinResult.Accepted, pins.configure("123456".toCharArray()))
+        assertEquals(ParentPinResult.Accepted, pins.setRecovery("123456".toCharArray(), code.toCharArray(), now))
+        val controller = ParentSessionController(ChildSessionRepository(SessionMemory()), pins, { now }, { true })
+        controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), 1)
+        now = now.copy(elapsedMillis = now.elapsedMillis + minute, wallMillis = now.wallMillis + minute)
+        val expired = controller.checkpoint().session()
+        assertTrue(expired.expired)
+        assertEquals(ParentPinResult.Accepted, pins.recover(code.toCharArray(), "654321".toCharArray(), now))
+        assertEquals(expired, controller.read().session())
+        assertTrue(controller.end(expired.ticket, "123456".toCharArray()) is ParentSessionActionResult.Authentication)
+        assertEquals(ParentSessionActionResult.Session(ChildSessionResult.Idle), controller.end(expired.ticket, "654321".toCharArray()))
+    }
+
 }

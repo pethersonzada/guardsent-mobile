@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,7 @@ private fun pinMessage(result: ParentPinResult): String = when (result) {
     ParentPinResult.Accepted -> ""
     ParentPinResult.InvalidFormat -> "Use de 6 a 12 dígitos."
     ParentPinResult.NotConfigured -> "Configure o PIN parental primeiro."
+    ParentPinResult.RecoveryNotConfigured -> "Nenhum código de recuperação está ativo."
     ParentPinResult.AlreadyConfigured -> "Já existe um PIN parental."
     is ParentPinResult.Rejected -> if (result.retryAfterMillis > 0) "PIN incorreto. Aguarde ${childTimeText(result.retryAfterMillis)}."
         else "PIN incorreto. Restam ${result.remainingBeforeCooldown} tentativa(s) antes da pausa."
@@ -160,6 +162,7 @@ internal fun ChildSessionSetupScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pinStatus by runtime.pinStatus.collectAsState()
+    val recoveryConfigured by runtime.recoveryConfigured.collectAsState()
     val roleManager = remember(context) { context.getSystemService(RoleManager::class.java) }
     var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
     var notifications by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
@@ -173,6 +176,10 @@ internal fun ChildSessionSetupScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var changePin by remember { mutableStateOf(false) }
+    var createRecovery by remember { mutableStateOf(false) }
+    var revokeRecovery by remember { mutableStateOf(false) }
+    var recoverPin by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
     var confirmStart by remember { mutableStateOf(false) }
     var modeName by rememberSaveable { mutableStateOf(ChildTimeMode.CONTINUOUS.name) }
     val mode = ChildTimeMode.valueOf(modeName)
@@ -195,6 +202,21 @@ internal fun ChildSessionSetupScreen(
     BackHandler(enabled = busy) { }
 
     if (changePin) ChangeParentPinDialog(runtime = runtime, onDismiss = { changePin = false })
+    if (createRecovery) CreateRecoveryDialog(runtime, recoveryConfigured, onDismiss = { createRecovery = false },
+        onCreated = { notice = "Código de recuperação ativado."; createRecovery = false })
+    if (recoverPin) RecoverParentPinDialog(runtime, onDismiss = { recoverPin = false },
+        onRecovered = { notice = "PIN alterado. Gere um novo código de recuperação."; recoverPin = false })
+    if (revokeRecovery) CredentialDialog(
+        title = "Desativar recuperação",
+        description = "O código atual deixará de funcionar. Se esquecer o PIN, não será possível recuperá-lo sem um novo código.",
+        confirmLabel = "Desativar",
+        onDismiss = { revokeRecovery = false },
+        action = { entered ->
+            val result = runtime.revokeRecovery(entered)
+            if (result == ParentPinResult.Accepted) notice = "Código de recuperação desativado."
+            pinMessage(result)
+        }
+    )
     if (confirmStart) CredentialDialog(
         title = "Iniciar sessão",
         description = "${minutes ?: 0} min · ${selected.size} aplicativo(s) permitido(s)",
@@ -242,9 +264,28 @@ internal fun ChildSessionSetupScreen(
                         Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { changePin = true }) { Text("Alterar") }
                     }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Recuperação do PIN", style = MaterialTheme.typography.titleMedium)
+                            Text(if (recoveryConfigured) "Código ativo, de uso único." else
+                                "Gere um código de uso único e guarde-o fora deste aparelho.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = { createRecovery = true; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(if (recoveryConfigured) "Substituir código" else "Gerar código")
+                            }
+                            if (recoveryConfigured) {
+                                TextButton(onClick = { recoverPin = true; notice = "" },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Esqueci meu PIN") }
+                                TextButton(onClick = { revokeRecovery = true; notice = "" },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Desativar recuperação") }
+                            }
+                        }
+                    }
                 }
             }
 
+            if (notice.isNotBlank()) item { Text(notice, color = MaterialTheme.colorScheme.primary) }
             if (message.isNotBlank()) item { Text(message, color = MaterialTheme.colorScheme.error) }
             if (pinStatus == ParentPinStatus.CONFIGURED && !canConfigure) {
                 item {
@@ -399,6 +440,7 @@ private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) 
         title = { Text("Alterar PIN parental") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Ao alterar o PIN, o código de recuperação anterior será invalidado.")
                 SecretPinField(old, { old = it }, "PIN atual", !busy)
                 SecretPinField(new, { new = it }, "Novo PIN", !busy)
                 SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
@@ -423,12 +465,132 @@ private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) 
 }
 
 @Composable
+private fun CreateRecoveryDialog(
+    runtime: ChildRuntime,
+    replacing: Boolean,
+    onDismiss: () -> Unit,
+    onCreated: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val code = remember { ParentRecoveryCode.generate() }
+    val printed = remember(code) { code.concatToString().chunked(8).chunked(2).joinToString("\n") { it.joinToString("-") } }
+    var pin by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    DisposableEffect(code) { onDispose { code.fill('\u0000') } }
+    ClearPinsOnStop { pin = ""; saved = false; onDismiss() }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (replacing) "Substituir código" else "Código de recuperação") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Anote os 32 caracteres em um lugar seguro, fora deste aparelho. O código não ficará visível depois de ativado.")
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
+                    Text(printed, modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
+                }
+                if (replacing) Text("O código anterior só será invalidado depois de salvar o novo.")
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(saved, enabled = !busy, role = Role.Checkbox, onValueChange = { saved = it }),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Checkbox(checked = saved, onCheckedChange = null, enabled = !busy)
+                    Text("Guardei o código em local seguro.")
+                }
+                SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
+                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (busy || !saved) return@TextButton
+                val entered = pin.toCharArray()
+                val replacement = code.copyOf()
+                pin = ""; busy = true
+                scope.launch {
+                    try {
+                        val result = runtime.setRecovery(entered, replacement)
+                        message = pinMessage(result)
+                        if (result == ParentPinResult.Accepted) onCreated()
+                    } finally { entered.fill('\u0000'); replacement.fill('\u0000'); busy = false }
+                }
+            }, enabled = saved && !busy && pin.length >= ParentPinPolicy.MIN_DIGITS) {
+                Text(if (busy) "Verificando…" else "Ativar código")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } }
+    )
+}
+
+private fun recoveryMessage(result: ParentPinResult): String = when (result) {
+    ParentPinResult.InvalidFormat -> "Confira os 32 caracteres e o novo PIN de 6 a 12 dígitos."
+    is ParentPinResult.Rejected -> if (result.retryAfterMillis > 0) "Código incorreto. Aguarde ${childTimeText(result.retryAfterMillis)}."
+        else "Código incorreto. Restam ${result.remainingBeforeCooldown} tentativa(s) antes da pausa."
+    else -> pinMessage(result)
+}
+
+@Composable
+private fun RecoverParentPinDialog(
+    runtime: ChildRuntime,
+    onDismiss: () -> Unit,
+    onRecovered: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var replacement by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    ClearPinsOnStop { code = ""; replacement = ""; confirmation = ""; onDismiss() }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Recuperar PIN parental") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Use o código guardado. Ele será consumido ao criar o novo PIN. Uma sessão em andamento continuará bloqueada.")
+                OutlinedTextField(value = code, onValueChange = { text ->
+                    code = text.filter { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' || it == '-' || it == ' ' }.take(64)
+                    message = ""
+                }, label = { Text("Código de recuperação") }, singleLine = true, enabled = !busy,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                SecretPinField(replacement, { replacement = it }, "Novo PIN", !busy)
+                SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
+                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (busy || replacement != confirmation) return@TextButton
+                val entered = code.toCharArray()
+                val newPin = replacement.toCharArray()
+                code = ""; replacement = ""; confirmation = ""; busy = true
+                scope.launch {
+                    try {
+                        val result = runtime.recoverPin(entered, newPin)
+                        message = recoveryMessage(result)
+                        if (result == ParentPinResult.Accepted) onRecovered()
+                    } finally { entered.fill('\u0000'); newPin.fill('\u0000'); busy = false }
+                }
+            }, enabled = !busy && code.count { it != '-' && it != ' ' } == ParentRecoveryCode.HEX_LENGTH &&
+                replacement.length >= ParentPinPolicy.MIN_DIGITS && replacement == confirmation) {
+                Text(if (busy) "Verificando…" else "Criar novo PIN")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } }
+    )
+}
+
+@Composable
 internal fun ChildSessionActiveScreen(
     runtime: ChildRuntime, observed: ChildSessionResult, onHome: () -> Unit, onEnd: () -> Unit
 ) {
     ProtectPinScreen()
     val context = LocalContext.current
     val connected by GuardState.connected.collectAsState()
+    val recoveryConfigured by runtime.recoveryConfigured.collectAsState()
+    var recoverPin by remember { mutableStateOf(false) }
+    var recoveryNotice by remember { mutableStateOf("") }
     var pulse by remember { mutableLongStateOf(0L) }
     LaunchedEffect(observed is ChildSessionResult.Running) {
         while (true) { delay(1_000L); pulse++ }
@@ -439,6 +601,8 @@ internal fun ChildSessionActiveScreen(
     var extension by remember { mutableStateOf(15) }
     val monitored = connected && UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
     BackHandler { onHome() }
+    if (recoverPin) RecoverParentPinDialog(runtime, onDismiss = { recoverPin = false },
+        onRecovered = { recoverPin = false; recoveryNotice = "PIN atualizado. Use o novo PIN para gerenciar a sessão." })
     if (action.isNotBlank() && session != null) {
         // Keep the ticket tied to the session revision when the request was opened.
         val ticket = remember(action) { session.ticket }
@@ -489,6 +653,9 @@ internal fun ChildSessionActiveScreen(
                     }
                 }
                 OutlinedButton(onClick = { action = "end" }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Encerrar sessão") }
+                if (recoveryConfigured) TextButton(onClick = { recoverPin = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Esqueci meu PIN") }
+                if (recoveryNotice.isNotBlank()) Text(recoveryNotice, color = MaterialTheme.colorScheme.primary)
             }
             Button(onClick = onHome, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Voltar à tela inicial") }
         }

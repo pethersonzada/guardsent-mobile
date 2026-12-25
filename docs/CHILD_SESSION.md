@@ -18,8 +18,18 @@ Implementação das issues #28, #29 e #30. O modo criança está integrado à Gu
 - A derivação deve ser executada fora da thread de interface. As entradas recebidas em CharArray são limpas após a operação.
 - A tentativa é reservada e persistida antes da verificação, para que fechar o processo no meio da operação não apague tentativas. Cinco erros iniciam um intervalo de 30 segundos; falhas seguintes aumentam o intervalo até 15 minutos. Reiniciar ou alterar o relógio de parede não reduz o intervalo pendente.
 - Nenhuma substituição silenciosa do PIN ou geração automática de nova chave quando um registro existente perde acesso à chave original.
-- A configuração inicial é acessível após a autenticação habitual do Android e exige confirmação do novo PIN. A troca do PIN exige a credencial anterior. A biometria parental opcional permanece pendente: a biometria do Android não distingue as digitais cadastradas; o modo estrito exige o PIN parental.
+- A configuração inicial é acessível após a autenticação habitual do Android e exige confirmação do novo PIN. A troca do PIN exige a credencial anterior e invalida o código de recuperação anterior. A biometria parental opcional permanece pendente: a biometria do Android não distingue as digitais cadastradas; o modo estrito exige o PIN parental.
 - O controlador valida o ticket da sessão antes da autenticação e novamente no repositório na mutação. Um sucesso de autenticação pertence somente à ação solicitada, não a um estado global de desbloqueio. Tickets obsoletos não alteram sessões novas ou já estendidas.
+
+## Recuperação de PIN
+
+- Em Ajustes > Modo criança > Recuperação do PIN, gerar um código de 32 caracteres hexadecimais (128 bits aleatórios de `SecureRandom`), guardar fora do aparelho e confirmar a ativação com o PIN existente. A tela do código é protegida contra captura pelo Android; não salva o código na instância da tela nem o copia automaticamente.
+- O código é exibido antes da ativação, não depois. Se o diálogo for cancelado ou o app sair de primeiro plano antes de ativar, um código anterior continua válido. A ativação confirmada substitui o anterior de forma atômica.
+- O registro de credencial v2 mantém compatibilidade com registros v1. Guarda apenas salt e verificador do código, separados do verificador do PIN por domínio criptográfico e selados com a chave HMAC do Android KeyStore. A gravação do registro é única.
+- Recuperar exige o código e a confirmação de um novo PIN. A tentativa de recuperação tem contador persistido independente do PIN, com a mesma política monotônica de cooldown. Uma pausa do PIN não impede a recuperação legítima; erros do código não bloqueiam a autenticação normal por PIN.
+- O sucesso troca o PIN, zera o contador da nova credencial e consome o código na mesma gravação. Não altera a sessão, sua lista de aplicativos, seu tempo ou sua revisão; o novo PIN deve autenticar uma ação separada. Em uma sessão ativa ou expirada, a opção Esqueci meu PIN está no gerenciamento.
+- O código também pode ser revogado com o PIN atual, em estado sem sessão; trocar o PIN normalmente revoga o código. Após recuperar, gerá-lo novamente quando a sessão terminar.
+- Se a chave HMAC ou o registro de credencial foi perdido/corrompido, o código não pode reconstruí-los. Sem código previamente ativado e sem PIN, não há recuperação garantida nem bypass automático. O aplicativo não guarda uma credencial em servidor nem envia o código por e-mail. Revogar/desinstalar a Guardsent pelo Android segue possível em aparelho não administrado.
 
 ## Uso e limites da integração
 
@@ -37,4 +47,5 @@ Chamadas, configurações de recuperação e o launcher padrão do sistema preci
 - Testes unitários com armazenamento em memória, relógio injetado e regras de restrição independentes da seleção habitual.
 - Testes instrumentados de credenciais em preferências e chave de teste isoladas no Android KeyStore, além de interface do launcher com estados de sessão simulados.
 - Homologação física ainda necessária: Motorola Edge 60 Neo e Galaxy A15, reinício real, expiração durante biometria, atalhos de outros apps, revogação de permissões, alteração de relógio, serviço encerrado e TalkBack.
-- A biometria parental opcional e a recuperação de PIN perdido ainda não foram implementadas. Não publicar a função como bloqueio integral do dispositivo.
+- Testes de migração v1/v2, código de uso único, alteração/revogação, limitação de tentativas, falha na gravação final, perda de chave e preservação de sessão expirada; teste instrumentado de recuperação com Android KeyStore e preferências reais.
+- A biometria parental opcional ainda não foi implementada. Não publicar a função como bloqueio integral do dispositivo.

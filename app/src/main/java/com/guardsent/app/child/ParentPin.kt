@@ -57,6 +57,18 @@ internal class ParentPinCrypto(
 
     fun salt(): ByteArray = ByteArray(32).also(random::nextBytes)
 
+    /** Separate domain from the slow PIN verifier. The random code already has 128 bits of entropy. */
+    fun recoveryVerifier(code: CharArray, salt: ByteArray): ByteArray {
+        val bytes = ByteArray(code.size) { code[it].code.toByte() }
+        val digest = MessageDigest.getInstance("SHA-256").run {
+            update("guardsent.parent.recovery.v1".toByteArray(Charsets.US_ASCII))
+            update(salt)
+            digest(bytes)
+        }
+        bytes.fill(0)
+        return try { sealer.seal(digest, createKey = false) } finally { digest.fill(0) }
+    }
+
     fun verifier(pin: CharArray, salt: ByteArray, createKey: Boolean): ByteArray {
         val spec = PBEKeySpec(pin, salt, iterations, 256)
         val derived = try {
@@ -73,7 +85,53 @@ internal data class PinAttemptState(
     val bootCount: Int? = null
 )
 
-internal data class ParentPinRecord(val salt: ByteArray, val verifier: ByteArray, val attempt: PinAttemptState)
+internal data class ParentRecoveryRecord(
+    val salt: ByteArray,
+    val verifier: ByteArray,
+    val attempt: PinAttemptState = PinAttemptState()
+)
+
+internal data class ParentPinRecord(
+    val salt: ByteArray,
+    val verifier: ByteArray,
+    val attempt: PinAttemptState,
+    val recovery: ParentRecoveryRecord? = null
+)
+
+/** 16 random bytes displayed as 4 groups of 8 hexadecimal characters. */
+internal object ParentRecoveryCode {
+    const val HEX_LENGTH = 32
+    private const val HEX = "0123456789ABCDEF"
+
+    fun generate(random: SecureRandom = SecureRandom()): CharArray {
+        val entropy = ByteArray(16).also(random::nextBytes)
+        return try {
+            CharArray(HEX_LENGTH) { i ->
+                val value = entropy[i / 2].toInt() and 0xff
+                HEX[if (i % 2 == 0) value ushr 4 else value and 0xf]
+            }
+        } finally { entropy.fill(0) }
+    }
+
+    /** Accept the printed groups or ungrouped ASCII hex; reject confusables and overflow. */
+    fun normalize(input: CharArray): CharArray? {
+        if (input.size > 64) return null
+        val code = CharArray(HEX_LENGTH)
+        var offset = 0
+        for (c in input) {
+            if (c == '-' || c == ' ') continue
+            val digit = when (c) {
+                in '0'..'9', in 'A'..'F' -> c
+                in 'a'..'f' -> c.uppercaseChar()
+                else -> { code.fill('\u0000'); return null }
+            }
+            if (offset == code.size) { code.fill('\u0000'); return null }
+            code[offset++] = digit
+        }
+        if (offset != code.size) { code.fill('\u0000'); return null }
+        return code
+    }
+}
 
 internal object ParentPinPolicy {
     const val MIN_DIGITS = 6
@@ -107,36 +165,63 @@ internal object ParentPinPolicy {
 }
 
 private object ParentPinCodec {
-    fun encode(record: ParentPinRecord): String = JSONObject()
-        .put("version", 1)
-        .put("salt", Base64.getEncoder().encodeToString(record.salt))
-        .put("verifier", Base64.getEncoder().encodeToString(record.verifier))
-        .put("failures", record.attempt.failures)
-        .put("cooldown", record.attempt.cooldownMillis)
-        .put("elapsed", record.attempt.anchorElapsedMillis)
-        .put("boot", record.attempt.bootCount ?: JSONObject.NULL).toString()
+    private fun encodeAttempt(json: JSONObject, attempt: PinAttemptState): JSONObject = json
+        .put("failures", attempt.failures)
+        .put("cooldown", attempt.cooldownMillis)
+        .put("elapsed", attempt.anchorElapsedMillis)
+        .put("boot", attempt.bootCount ?: JSONObject.NULL)
+
+    private fun encodeRecovery(record: ParentRecoveryRecord): JSONObject = encodeAttempt(
+        JSONObject()
+            .put("salt", Base64.getEncoder().encodeToString(record.salt))
+            .put("verifier", Base64.getEncoder().encodeToString(record.verifier)),
+        record.attempt
+    )
+
+    fun encode(record: ParentPinRecord): String = encodeAttempt(
+        JSONObject()
+            .put("version", 2)
+            .put("salt", Base64.getEncoder().encodeToString(record.salt))
+            .put("verifier", Base64.getEncoder().encodeToString(record.verifier))
+            .put("recovery", record.recovery?.let(::encodeRecovery) ?: JSONObject.NULL),
+        record.attempt
+    ).toString()
+
+    private fun decodeAttempt(json: JSONObject): PinAttemptState {
+        val failures = json.getInt("failures")
+        val cooldown = json.getLong("cooldown")
+        val elapsed = json.getLong("elapsed")
+        require(json.has("boot"))
+        val boot = if (json.isNull("boot")) null else json.getInt("boot")
+        require(failures in 0..ParentPinPolicy.MAX_FAILURES && cooldown in 0L..ParentPinPolicy.MAX_COOLDOWN)
+        require(elapsed >= 0L && (boot == null || boot >= 0))
+        require(if (failures <= ParentPinPolicy.FREE_ATTEMPTS) cooldown == 0L else cooldown > 0L)
+        return PinAttemptState(failures, cooldown, elapsed, boot)
+    }
+
+    private fun decodeBytes(json: JSONObject, key: String): ByteArray =
+        Base64.getDecoder().decode(json.getString(key)).also { require(it.size == 32) }
 
     fun decode(encoded: String): ParentPinRecord {
         require(encoded.length <= 4096)
         val json = JSONObject(encoded)
-        require(json.getInt("version") == 1)
-        val salt = Base64.getDecoder().decode(json.getString("salt"))
-        val verifier = Base64.getDecoder().decode(json.getString("verifier"))
-        val failures = json.getInt("failures")
-        val cooldown = json.getLong("cooldown")
-        val elapsed = json.getLong("elapsed")
-        val boot = if (json.isNull("boot")) null else json.getInt("boot")
-        require(salt.size == 32 && verifier.size == 32)
-        require(failures in 0..ParentPinPolicy.MAX_FAILURES && cooldown in 0L..ParentPinPolicy.MAX_COOLDOWN)
-        require(elapsed >= 0L && (boot == null || boot >= 0))
-        require(if (failures <= ParentPinPolicy.FREE_ATTEMPTS) cooldown == 0L else cooldown > 0L)
-        return ParentPinRecord(salt, verifier, PinAttemptState(failures, cooldown, elapsed, boot))
+        val version = json.getInt("version")
+        require(version == 1 || version == 2)
+        // Upgrade the previous format only through a successful durable write.
+        val recovery = if (version == 1) null else {
+            require(json.has("recovery"))
+            if (json.isNull("recovery")) null else json.getJSONObject("recovery").let {
+                ParentRecoveryRecord(decodeBytes(it, "salt"), decodeBytes(it, "verifier"), decodeAttempt(it))
+            }
+        }
+        return ParentPinRecord(decodeBytes(json, "salt"), decodeBytes(json, "verifier"), decodeAttempt(json), recovery)
     }
 }
 
 internal sealed interface ParentPinResult {
     data object Accepted : ParentPinResult
     data object NotConfigured : ParentPinResult
+    data object RecoveryNotConfigured : ParentPinResult
     data object AlreadyConfigured : ParentPinResult
     data object InvalidFormat : ParentPinResult
     data class Rejected(val remainingBeforeCooldown: Int, val retryAfterMillis: Long) : ParentPinResult
@@ -148,9 +233,9 @@ internal sealed interface ParentPinResult {
 internal enum class ParentPinStatus { NONE, CONFIGURED, UNAVAILABLE }
 
 /**
- * Local parental credential. There is no bypass/reset method. A future setup
- * controller must require device authentication before first enrollment. Callers
- * must use the result for exactly the requested action, not as a global unlock.
+ * Local parental credential. First enrollment requires native authentication.
+ * A PIN-authenticated, one-time recovery code can replace the PIN, but is never
+ * a session authorization. Callers must scope authentication to one action.
  *
  * Reserve and persist each valid-format attempt before doing crypto. Process
  * death between the reservation and verification cannot erase an attempt.
@@ -169,6 +254,79 @@ internal class ParentPinRepository(
             ParentPinCodec.decode(value)
             ParentPinStatus.CONFIGURED
         } catch (_: Exception) { ParentPinStatus.UNAVAILABLE }
+    }
+
+    @Synchronized fun recoveryConfigured(): Boolean {
+        if (writeFailed) return false
+        return try { storage.read()?.let(ParentPinCodec::decode)?.recovery != null }
+        catch (_: Exception) { false }
+    }
+
+    /**
+     * The UI generates the random code and asks the parent to store it before activating it.
+     * Replacing an existing code requires the PIN and succeeds only after a durable write.
+     */
+    @Synchronized fun setRecovery(pin: CharArray, code: CharArray, now: ChildClock): ParentPinResult {
+        var canonical: CharArray? = null
+        try {
+            canonical = ParentRecoveryCode.normalize(code) ?: return ParentPinResult.InvalidFormat
+            val auth = verifyInternal(pin, now)
+            if (auth != ParentPinResult.Accepted) return auth
+            return try {
+                val record = ParentPinCodec.decode(storage.read() ?: return ParentPinResult.Unavailable)
+                val salt = crypto.salt()
+                val verifier = crypto.recoveryVerifier(canonical, salt)
+                if (verifier.size != 32) return ParentPinResult.Unavailable
+                if (persist(record.copy(recovery = ParentRecoveryRecord(salt, verifier))))
+                    ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
+            } catch (_: Exception) { ParentPinResult.Unavailable }
+        } finally { canonical?.fill('\u0000'); pin.fill('\u0000'); code.fill('\u0000') }
+    }
+
+    /** Revoke a code without issuing a replacement; only the current PIN authorizes it. */
+    @Synchronized fun revokeRecovery(pin: CharArray, now: ChildClock): ParentPinResult {
+        try {
+            val auth = verifyInternal(pin, now)
+            if (auth != ParentPinResult.Accepted) return auth
+            return try {
+                val record = ParentPinCodec.decode(storage.read() ?: return ParentPinResult.Unavailable)
+                if (record.recovery == null || persist(record.copy(recovery = null)))
+                    ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
+            } catch (_: Exception) { ParentPinResult.Unavailable }
+        } finally { pin.fill('\u0000') }
+    }
+
+    /**
+     * Recovery has its own durable attempt budget. A PIN cooldown must not prevent
+     * the legitimate parent from using the pre-enrolled code. A successful recovery
+     * atomically replaces the PIN and consumes the code; it never modifies a session.
+     */
+    @Synchronized fun recover(code: CharArray, newPin: CharArray, now: ChildClock): ParentPinResult {
+        var canonical: CharArray? = null
+        try {
+            if (writeFailed) return ParentPinResult.PersistenceFailed
+            if (!ParentPinPolicy.valid(newPin)) return ParentPinResult.InvalidFormat
+            canonical = ParentRecoveryCode.normalize(code) ?: return ParentPinResult.InvalidFormat
+            val record = try {
+                val encoded = storage.read() ?: return ParentPinResult.RecoveryNotConfigured
+                ParentPinCodec.decode(encoded)
+            } catch (_: Exception) { return ParentPinResult.Unavailable }
+            val recovery = record.recovery ?: return ParentPinResult.RecoveryNotConfigured
+            val (current, remaining) = ParentPinPolicy.remaining(recovery.attempt, now)
+            if (current != recovery.attempt &&
+                !persist(record.copy(recovery = recovery.copy(attempt = current)))) return ParentPinResult.PersistenceFailed
+            if (remaining > 0L) return ParentPinResult.Locked(remaining)
+            val reserved = ParentPinPolicy.reserveAttempt(current, now)
+            if (!persist(record.copy(recovery = recovery.copy(attempt = reserved)))) return ParentPinResult.PersistenceFailed
+            val candidate = try { crypto.recoveryVerifier(canonical, recovery.salt) }
+                catch (_: Exception) { return ParentPinResult.Unavailable }
+            val matches = try { MessageDigest.isEqual(candidate, recovery.verifier) } finally { candidate.fill(0) }
+            if (!matches) return ParentPinResult.Rejected(
+                (ParentPinPolicy.FREE_ATTEMPTS + 1 - reserved.failures).coerceAtLeast(0), reserved.cooldownMillis)
+            // enroll writes one record containing the replacement PIN, fresh attempt
+            // state and no recovery code. No successful result precedes that write.
+            return enroll(newPin, createKey = false)
+        } finally { canonical?.fill('\u0000'); code.fill('\u0000'); newPin.fill('\u0000') }
     }
 
     @Synchronized fun configure(pin: CharArray): ParentPinResult {
