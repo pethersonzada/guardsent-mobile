@@ -374,7 +374,7 @@ internal fun HiddenAppsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text("Ocultar aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text("Os ícones selecionados somem da tela inicial e da pesquisa da Guardsent Home. Continuam instalados e podem aparecer em outros lugares do Android.",
+                Text("A seleção oculta ícones apenas na Guardsent Home quando ela é a tela inicial padrão. Outros launchers, Configurações e notificações continuam mostrando os aplicativos.",
                     modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.material3.Card(
@@ -382,6 +382,9 @@ internal fun HiddenAppsScreen(
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (roleHeld) "Guardsent Home ativa" else "Tela inicial opcional", style = MaterialTheme.typography.titleMedium)
+                        if (!roleHeld && saved.isNotEmpty()) {
+                            Text("Há ${saved.size} aplicativo(s) selecionado(s), mas nenhum ícone está oculto no launcher atual por esta função.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Text(if (roleHeld) "Você pode voltar ao launcher anterior nas configurações do Android."
                             else "Para ocultar os ícones, escolha a Guardsent como tela inicial padrão. Seu launcher atual não será desinstalado.",
                             style = MaterialTheme.typography.bodyMedium)
