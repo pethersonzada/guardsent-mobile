@@ -32,3 +32,31 @@ Não é necessário root, administrador de dispositivo, acesso de acessibilidade
 Referências oficiais: [RoleManager](https://developer.android.com/reference/android/app/role/RoleManager#ROLE_HOME), [RoleManagerCompat](https://developer.android.com/reference/androidx/core/role/RoleManagerCompat#ROLE_HOME()).
 
 Issues #15 e #24. Protótipo candidato, ainda sem homologação em dispositivo físico.
+
+## Decisão de arquitetura para ocultação fora da Guardsent Home (issue #33)
+
+**Requisito do usuário:** selecionar um aplicativo, ocultá-lo e conseguir restaurá-lo depois, sem obrigar a usar a Guardsent como tela inicial.
+
+### Capacidades reais do Android
+
+- **Aplicativo pessoal comum:** não possui permissão pública para remover ícones de outros launchers. Acesso ao uso, sobreposição, biometria e serviço de acessibilidade não concedem esse poder. Filtrar apenas o catálogo interno da Guardsent não satisfaz o requisito.
+- **Administrador de dispositivo legado:** a ativação simples de administrador não concede, por si só, o papel de proprietário do dispositivo nem a API de ocultação de pacotes.
+- **Device Owner / Profile Owner:** um DPC devidamente provisionado pode usar `DevicePolicyManager.setApplicationHidden` dentro do escopo administrado. Exige configuração explícita de gerenciamento, pode envolver perfil de trabalho separado e possui limitações de provisionamento em aparelhos pessoais já configurados. Um perfil de trabalho não oculta automaticamente a instalação pessoal do mesmo aplicativo.
+- **Integração com launcher de terceiro:** só funciona quando o launcher fornece recurso ou integração documentada; não é uma solução universal.
+- **Root ou privilégios de sistema:** fora do escopo do aplicativo distribuído ao público; não solicitar essas permissões como condição disfarçada para a função.
+
+### Decisão para a instalação comum
+
+Não introduzir fluxo que prometa ocultação universal, nem ativar Device Admin/Accessibility apenas para aparentar o efeito. Manter a proteção por autenticação separada da ocultação de ícones. O modo de launcher opcional deve continuar reversível, mas a interface deve identificar claramente seu alcance.
+
+### Proposta de evolução, dependente de autorização
+
+1. Fazer protótipo isolado de DPC em dispositivo de testes, sem afetar a instalação pessoal do usuário.
+2. Validar requisitos de provisionamento, propriedade do perfil, apps que podem ser ocultados e restauração após reinício.
+3. Criar fluxo de recuperação com lista de aplicativos ocultos, botão de restaurar todos e proteção contra ocultação de Configurações, instalador, telefone, launcher e Guardsent.
+4. Testar desinstalação, remoção do perfil administrado, troca de launcher e acesso por notificações, links, aplicativos recentes e configurações.
+5. Só apresentar o modo gerenciado se o usuário entender os efeitos sobre o aparelho e consentir com o provisionamento.
+
+**Critério de aceite:** nenhum aplicativo é declarado oculto fora da Guardsent Home sem confirmação verificável no ambiente de gerenciamento correspondente. A restauração deve funcionar mesmo quando a Guardsent não é a tela inicial.
+
+Referência oficial: [DevicePolicyManager.setApplicationHidden](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#setApplicationHidden(android.content.ComponentName,%20java.lang.String,%20boolean)).
