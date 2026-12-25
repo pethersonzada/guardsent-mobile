@@ -12,6 +12,20 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class UpdateStoreChannelTest {
     @Test
+    fun experimentalChannelRemainsSelectedAcrossStoreInstances() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = UpdateStore(context)
+        val previous = store.selection().channel
+        try {
+            store.setChannel(UpdateChannel.EXPERIMENTAL)
+            assertEquals(UpdateChannel.EXPERIMENTAL, UpdateStore(context).selection().channel)
+            assertEquals(UpdateChannel.EXPERIMENTAL, UpdateStore(context).selection().channel)
+        } finally {
+            store.setChannel(previous)
+        }
+    }
+
+    @Test
     fun changingChannelInvalidatesPendingChecksEvenAfterSwitchingBack() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = UpdateStore(context)
