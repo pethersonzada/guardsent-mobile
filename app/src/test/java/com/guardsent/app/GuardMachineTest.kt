@@ -372,4 +372,35 @@ class GuardMachineTest {
         assertEquals("com.test.protected", m.blockedPackage())
     }
 
+    @Test fun delayedHomeActionCannotDismissNewerBlockForDifferentApp() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.first"))
+        val oldSession = m.blockedSession()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.second"))
+        assertFalse(m.returnHomeIfBlocked("com.test.first", oldSession))
+        assertEquals("com.test.second", m.blockedPackage())
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.second"))
+    }
+
+    @Test fun delayedHomeActionCannotDismissNewerBlockForSameApp() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val oldSession = m.blockedSession()
+        m.onForeground("com.test.other")
+        m.onForeground("com.test.protected")
+        assertFalse(m.returnHomeIfBlocked("com.test.protected", oldSession))
+        assertEquals("com.test.protected", m.blockedPackage())
+    }
+
+    @Test fun currentHomeActionClearsOnlyMatchingSession() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val session = m.blockedSession()
+        assertTrue(m.returnHomeIfBlocked("com.test.protected", session))
+        assertEquals(null, m.blockedPackage())
+        assertFalse(m.returnHomeIfBlocked("com.test.protected", session))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+    }
+
 }

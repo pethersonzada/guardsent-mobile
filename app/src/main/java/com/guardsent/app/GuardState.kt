@@ -162,6 +162,13 @@ class GuardMachine(private val ownPackage: String) {
     @Deprecated("Unsafe unlock disabled")
     @Synchronized fun releaseForTesting(): String? = null
 
+    /** Atomically reject delayed overlay actions from an obsolete lock session. */
+    @Synchronized fun returnHomeIfBlocked(expectedPackage: String, expectedSession: Long): Boolean {
+        if (blocked != expectedPackage || blockSession != expectedSession) return false
+        returnHome()
+        return true
+    }
+
     @Synchronized fun returnHome() {
         blockSession++
         foreground = null
