@@ -431,7 +431,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         NavigationBarItem(
                             selected = page == destination || (settingsSubpage && destination == "configuracoes") ||
                                 (hiddenFromCatalog && destination == "aplicativos"),
-                            onClick = { navigate(destination) },
+                            onClick = {
+                                if (destination != "configuracoes" || !settingsSubpage) navigate(destination)
+                            },
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) },
                             alwaysShowLabel = true
