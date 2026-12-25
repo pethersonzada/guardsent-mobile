@@ -1125,11 +1125,13 @@ private fun UpdateSettingsScreen(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Text("${formatBytes(state.downloadedBytes)} baixados", style = MaterialTheme.typography.bodySmall)
                 }
-                Button(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
-                    Text("Cancelar download")
-                }
             }
         }
+        }
+        if (state.downloading) {
+            Button(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
+                Text("Cancelar download")
+            }
         }
         Button(
             onClick = {
