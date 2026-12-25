@@ -151,6 +151,7 @@ class ParentPinRepositoryTest {
         storage.encoded = org.json.JSONObject(storage.encoded!!).apply {
             put("version", 1)
             remove("recovery")
+            remove("biometric")
         }.toString()
         val restored = repo(storage, sealer)
         assertEquals(ParentPinStatus.CONFIGURED, restored.status())
@@ -161,7 +162,7 @@ class ParentPinRepositoryTest {
         assertTrue(pin.all { it == '\u0000' } && input.all { it == '\u0000' })
         assertFalse(storage.encoded!!.contains(code))
         assertFalse(storage.encoded!!.contains(code.replace("-", "")))
-        assertEquals(2, org.json.JSONObject(storage.encoded!!).getInt("version"))
+        assertEquals(3, org.json.JSONObject(storage.encoded!!).getInt("version"))
         assertTrue(repo(storage, sealer).recoveryConfigured())
     }
 
@@ -285,6 +286,25 @@ class ParentPinRepositoryTest {
         assertEquals(ParentPinResult.Accepted, repository.revokeRecovery("123456".toCharArray(), now))
         assertFalse(repository.recoveryConfigured())
         assertEquals(ParentPinResult.RecoveryNotConfigured, repository.recover(code.toCharArray(), "654321".toCharArray(), now))
+    }
+
+
+    @Test fun versionTwoRecoveryMigratesWithoutEnablingBiometrics() {
+        val storage = MemoryStore()
+        val sealer = TestSealer()
+        val repository = repo(storage, sealer)
+        repository.configure("123456".toCharArray())
+        repository.setRecovery("123456".toCharArray(), code.toCharArray(), now)
+        storage.encoded = org.json.JSONObject(storage.encoded!!).apply {
+            put("version", 2)
+            remove("biometric")
+        }.toString()
+        val restored = repo(storage, sealer)
+        assertEquals(null, restored.biometricId())
+        assertTrue(restored.recoveryConfigured())
+        assertEquals(ParentPinResult.Accepted, restored.verify("123456".toCharArray(), now))
+        assertEquals(3, org.json.JSONObject(storage.encoded!!).getInt("version"))
+        assertEquals(ParentPinResult.Accepted, restored.recover(code.toCharArray(), "654321".toCharArray(), now))
     }
 
 }

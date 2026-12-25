@@ -62,6 +62,26 @@ internal class ParentSessionController(
         } finally { pin.fill('\u0000') }
     }
 
+    @Synchronized fun completeBiometric(
+        gate: ParentBiometricGate,
+        request: ParentBiometricRequest,
+        returnedCipher: javax.crypto.Cipher?
+    ): ParentSessionActionResult {
+        val action = request.action
+        val before = validateTicket(action.ticket)
+        if (before != null) {
+            gate.cancel(request)
+            return ParentSessionActionResult.Session(before)
+        }
+        if (!gate.consume(request, returnedCipher, pins.biometricId(), clock().elapsedMillis)) {
+            return ParentSessionActionResult.Authentication(ParentPinResult.Unavailable)
+        }
+        return ParentSessionActionResult.Session(when (action) {
+            is ParentBiometricAction.End -> sessions.end(action.ticket)
+            is ParentBiometricAction.Extend -> sessions.extend(action.ticket, action.minutes, clock(), interactiveUnlocked())
+        })
+    }
+
     private fun validateTicket(ticket: ChildSessionTicket): ChildSessionResult? {
         val state = sessions.read()
         return when {

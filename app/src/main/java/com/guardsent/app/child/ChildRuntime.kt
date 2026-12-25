@@ -71,7 +71,10 @@ internal class ChildRuntime private constructor(private val context: Context) {
     private val power = context.getSystemService(PowerManager::class.java)
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
     private val sessions = ChildSessionRepository(ChildSessionPreferences(context))
-    private val pins = ParentPinRepository(ParentPinPreferences(context), ParentPinCrypto(AndroidParentPinSealer()))
+    private val biometricKeys = AndroidParentBiometricKeys()
+    private val biometricGate = ParentBiometricGate(biometricKeys)
+    private val pins = ParentPinRepository(ParentPinPreferences(context),
+        ParentPinCrypto(AndroidParentPinSealer()), biometricKeys)
     private val controller = ParentSessionController(sessions, pins, ::clock, ::interactiveUnlocked)
     private val mutableState = MutableStateFlow(sessions.read())
     val state = mutableState.asStateFlow()
@@ -79,10 +82,13 @@ internal class ChildRuntime private constructor(private val context: Context) {
     val pinStatus = mutablePinStatus.asStateFlow()
     private val mutableRecoveryConfigured = MutableStateFlow(pins.recoveryConfigured())
     val recoveryConfigured = mutableRecoveryConfigured.asStateFlow()
+    private val mutableBiometricEnabled = MutableStateFlow(pins.biometricId() != null)
+    val biometricEnabled = mutableBiometricEnabled.asStateFlow()
 
     private fun refreshCredentialState() {
         mutablePinStatus.value = pins.status()
         mutableRecoveryConfigured.value = pins.recoveryConfigured()
+        mutableBiometricEnabled.value = pins.biometricId() != null
     }
     @Volatile private var recoveryPending = mutableState.value is ChildSessionResult.Running
 
@@ -160,6 +166,32 @@ internal class ChildRuntime private constructor(private val context: Context) {
         }
     } finally { old.fill('\u0000'); new.fill('\u0000') }
 
+    suspend fun setBiometric(pin: CharArray, enabled: Boolean): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                if (state.value != ChildSessionResult.Idle) return@withLock ParentPinResult.Unavailable
+                pins.setBiometric(pin, enabled, clock()).also { refreshCredentialState() }
+            }
+        }
+    } finally { pin.fill('\u0000') }
+
+    suspend fun prepareBiometric(action: ParentBiometricAction): ParentBiometricRequest? =
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                val active = controller.read() as? ChildSessionResult.Running ?: return@withLock null
+                if (!ChildSessionEngine.matches(active.session, action.ticket)) return@withLock null
+                val key = pins.biometricId() ?: return@withLock null
+                biometricGate.prepare(action, key, clock().elapsedMillis)
+            }
+        }
+
+    fun cancelBiometric(request: ParentBiometricRequest) = biometricGate.cancel(request)
+
+    suspend fun completeBiometric(request: ParentBiometricRequest, cipher: javax.crypto.Cipher?): ParentSessionActionResult =
+        withContext(Dispatchers.IO) {
+            gate.withLock { publishAction(controller.completeBiometric(biometricGate, request, cipher)) }
+        }
+
     suspend fun setRecovery(pin: CharArray, code: CharArray): ParentPinResult = try {
         withContext(Dispatchers.IO) {
             gate.withLock {
@@ -203,28 +235,29 @@ internal class ChildRuntime private constructor(private val context: Context) {
     suspend fun end(ticket: ChildSessionTicket, pin: CharArray): ParentSessionActionResult =
         action(pin) { controller.end(ticket, pin) }
 
+    private fun publishAction(result: ParentSessionActionResult): ParentSessionActionResult {
+        // Only publish a new session state after durable mutation.
+        val outcome = (result as? ParentSessionActionResult.Session)?.result
+        when (outcome) {
+            is ChildSessionResult.Running, ChildSessionResult.Idle -> {
+                mutableState.value = requireNotNull(outcome)
+                recoveryPending = false
+            }
+            ChildSessionResult.PersistenceFailed -> {
+                val durable = controller.read()
+                mutableState.value = if (durable == ChildSessionResult.Idle) durable else ChildSessionResult.PersistenceFailed
+            }
+            ChildSessionResult.Corrupt -> mutableState.value = ChildSessionResult.Corrupt
+            else -> Unit
+        }
+        refreshCredentialState()
+        return result
+    }
+
     private suspend fun action(pin: CharArray, operation: () -> ParentSessionActionResult): ParentSessionActionResult =
         try {
             withContext(Dispatchers.IO) {
-                gate.withLock {
-                    val result = operation()
-                    // Only publish a new session state after durable mutation.
-                    val outcome = (result as? ParentSessionActionResult.Session)?.result
-                    when (outcome) {
-                        is ChildSessionResult.Running, ChildSessionResult.Idle -> {
-                            mutableState.value = requireNotNull(outcome)
-                            recoveryPending = false
-                        }
-                        ChildSessionResult.PersistenceFailed -> {
-                            val durable = controller.read()
-                            mutableState.value = if (durable == ChildSessionResult.Idle) durable else ChildSessionResult.PersistenceFailed
-                        }
-                        ChildSessionResult.Corrupt -> mutableState.value = ChildSessionResult.Corrupt
-                        else -> Unit
-                    }
-                    refreshCredentialState()
-                    result
-                }
+                gate.withLock { publishAction(operation()) }
             }
         } finally { pin.fill('\u0000') }
 

@@ -1,11 +1,14 @@
 package com.guardsent.app.child
 
+import androidx.biometric.BiometricManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.security.KeyStore
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -72,6 +75,29 @@ class ChildSecurityInstrumentedTest {
             context.deleteSharedPreferences(name)
             KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
         }
+    }
+
+
+    @Test fun missingBiometricKeyIsNotRecreatedByPreparingAction() {
+        val id = UUID.randomUUID().toString().replace("-", "")
+        val keys = AndroidParentBiometricKeys()
+        try {
+            assertNull(keys.prepare(id))
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            assertTrue(!store.containsAlias("guardsent.parent.biometric.$id"))
+        } finally { keys.delete(id) }
+    }
+
+    @Test fun authenticationBoundKeyCannotEncryptWithoutBiometricPromptWhenEnrolled() {
+        assumeTrue(BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS)
+        val id = UUID.randomUUID().toString().replace("-", "")
+        val keys = AndroidParentBiometricKeys()
+        try {
+            assertTrue(keys.create(id))
+            val cipher = keys.prepare(id)
+            if (cipher != null) assertTrue(runCatching { cipher.doFinal(ByteArray(32)) }.isFailure)
+        } finally { keys.delete(id) }
     }
 
 }

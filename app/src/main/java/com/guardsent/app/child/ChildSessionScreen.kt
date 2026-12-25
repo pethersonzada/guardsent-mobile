@@ -10,6 +10,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -163,6 +165,8 @@ internal fun ChildSessionSetupScreen(
     val scope = rememberCoroutineScope()
     val pinStatus by runtime.pinStatus.collectAsState()
     val recoveryConfigured by runtime.recoveryConfigured.collectAsState()
+    val biometricEnabled by runtime.biometricEnabled.collectAsState()
+    val biometricAvailable = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
     val roleManager = remember(context) { context.getSystemService(RoleManager::class.java) }
     var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
     var notifications by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
@@ -180,6 +184,7 @@ internal fun ChildSessionSetupScreen(
     var revokeRecovery by remember { mutableStateOf(false) }
     var recoverPin by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var biometricChange by remember { mutableStateOf<Boolean?>(null) }
     var confirmStart by remember { mutableStateOf(false) }
     var modeName by rememberSaveable { mutableStateOf(ChildTimeMode.CONTINUOUS.name) }
     val mode = ChildTimeMode.valueOf(modeName)
@@ -202,6 +207,22 @@ internal fun ChildSessionSetupScreen(
     BackHandler(enabled = busy) { }
 
     if (changePin) ChangeParentPinDialog(runtime = runtime, onDismiss = { changePin = false })
+    biometricChange?.let { enable ->
+        CredentialDialog(
+            title = if (enable) "Ativar biometria parental" else "Exigir apenas PIN",
+            description = if (enable)
+                "Qualquer biometria forte cadastrada neste Android poderá encerrar ou estender sessões. Se a criança tem uma digital cadastrada, mantenha apenas o PIN. O PIN do Android não será aceito."
+            else "Somente o PIN parental poderá encerrar ou estender sessões.",
+            confirmLabel = if (enable) "Ativar biometria" else "Desativar",
+            onDismiss = { biometricChange = null },
+            action = { entered ->
+                val result = runtime.setBiometric(entered, enable)
+                if (result == ParentPinResult.Accepted) notice = if (enable) "Biometria parental ativada." else "Apenas PIN parental."
+                if (result == ParentPinResult.Unavailable && enable) "Não foi possível cadastrar a biometria forte. O PIN continua disponível."
+                else pinMessage(result)
+            }
+        )
+    }
     if (createRecovery) CreateRecoveryDialog(runtime, recoveryConfigured, onDismiss = { createRecovery = false },
         onCreated = { notice = "Código de recuperação ativado."; createRecovery = false })
     if (recoverPin) RecoverParentPinDialog(runtime, onDismiss = { recoverPin = false },
@@ -232,7 +253,7 @@ internal fun ChildSessionSetupScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text("Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text("Defina o tempo e os aplicativos disponíveis. O PIN parental é necessário para encerrar ou ampliar a sessão.",
+                Text("Defina o tempo e os aplicativos disponíveis. Iniciar exige o PIN; encerrar ou ampliar exige autorização parental.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
             if (pinStatus == ParentPinStatus.NONE) {
@@ -263,6 +284,20 @@ internal fun ChildSessionSetupScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { changePin = true }) { Text("Alterar") }
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Biometria parental", style = MaterialTheme.typography.titleMedium)
+                            Text(if (biometricEnabled) "Ativa. Qualquer biometria forte cadastrada pode autorizar o gerenciamento."
+                                else "Desativada. O gerenciamento exige o PIN parental.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (biometricAvailable) OutlinedButton(onClick = { biometricChange = true; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(if (biometricEnabled) "Reconfigurar biometria" else "Ativar biometria")
+                            } else Text("Biometria forte indisponível neste aparelho. Use o PIN parental.", style = MaterialTheme.typography.bodySmall)
+                            if (biometricEnabled) TextButton(onClick = { biometricChange = false; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Exigir apenas PIN") }
+                        }
                     }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -392,7 +427,8 @@ private fun CredentialDialog(
     description: String,
     confirmLabel: String,
     onDismiss: () -> Unit,
-    action: suspend (CharArray) -> String
+    action: suspend (CharArray) -> String,
+    biometricAction: (suspend () -> String)? = null
 ) {
     val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
@@ -406,6 +442,20 @@ private fun CredentialDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(description)
                 SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
+                if (biometricAction != null) {
+                    OutlinedButton(onClick = {
+                        if (busy) return@OutlinedButton
+                        pin = ""; message = ""; busy = true
+                        scope.launch {
+                            try {
+                                message = biometricAction()
+                                if (message.isBlank()) onDismiss()
+                            } finally { busy = false }
+                        }
+                    }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Usar biometria")
+                    }
+                }
                 if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
             }
         },
@@ -440,7 +490,7 @@ private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) 
         title = { Text("Alterar PIN parental") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Ao alterar o PIN, o código de recuperação anterior será invalidado.")
+                Text("Ao alterar o PIN, o código de recuperação anterior e a biometria parental serão desativados.")
                 SecretPinField(old, { old = it }, "PIN atual", !busy)
                 SecretPinField(new, { new = it }, "Novo PIN", !busy)
                 SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
@@ -547,7 +597,7 @@ private fun RecoverParentPinDialog(
         title = { Text("Recuperar PIN parental") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Use o código guardado. Ele será consumido ao criar o novo PIN. Uma sessão em andamento continuará bloqueada.")
+                Text("Use o código guardado. Ele será consumido e a biometria parental será desativada ao criar o novo PIN. Uma sessão em andamento continuará bloqueada.")
                 OutlinedTextField(value = code, onValueChange = { text ->
                     code = text.filter { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' || it == '-' || it == ' ' }.take(64)
                     message = ""
@@ -589,6 +639,8 @@ internal fun ChildSessionActiveScreen(
     val context = LocalContext.current
     val connected by GuardState.connected.collectAsState()
     val recoveryConfigured by runtime.recoveryConfigured.collectAsState()
+    val biometricEnabled by runtime.biometricEnabled.collectAsState()
+    val activity = LocalActivity.current as? FragmentActivity
     var recoverPin by remember { mutableStateOf(false) }
     var recoveryNotice by remember { mutableStateOf("") }
     var pulse by remember { mutableLongStateOf(0L) }
@@ -608,14 +660,32 @@ internal fun ChildSessionActiveScreen(
         val ticket = remember(action) { session.ticket }
         CredentialDialog(
             title = if (action == "end") "Encerrar sessão" else "Adicionar $extension minutos",
-            description = if (action == "end") "O PIN parental encerra a sessão e restaura o controle habitual." else "Confirme o PIN parental para ampliar o tempo.",
+            description = if (action == "end") "Confirme a autorização parental para encerrar a sessão e restaurar o controle habitual." else "Confirme a autorização parental para ampliar o tempo.",
             confirmLabel = if (action == "end") "Encerrar" else "Adicionar",
             onDismiss = { action = "" },
             action = { entered ->
                 val result = if (action == "end") runtime.end(ticket, entered) else runtime.extend(ticket, extension, entered)
                 if (result == ParentSessionActionResult.Session(ChildSessionResult.Idle)) onEnd()
                 actionMessage(result)
-            }
+            },
+            biometricAction = if (biometricEnabled && activity != null) {
+                suspend {
+                    val requested = if (action == "end") ParentBiometricAction.End(ticket)
+                        else ParentBiometricAction.Extend(ticket, extension)
+                    val request = runtime.prepareBiometric(requested)
+                    if (request == null) "Biometria indisponível. Use o PIN parental."
+                    else try {
+                        val cipher = authenticateParentBiometric(activity, request)
+                        if (cipher == null) "Biometria não concluída. Use o PIN parental."
+                        else {
+                            val result = runtime.completeBiometric(request, cipher)
+                            if (result == ParentSessionActionResult.Session(ChildSessionResult.Idle)) onEnd()
+                            if (result == ParentSessionActionResult.Authentication(ParentPinResult.Unavailable))
+                                "Biometria não confirmada. Use o PIN parental." else actionMessage(result)
+                        }
+                    } finally { runtime.cancelBiometric(request) }
+                }
+            } else null
         )
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

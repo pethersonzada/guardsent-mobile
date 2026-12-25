@@ -8,6 +8,7 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKey
@@ -95,7 +96,8 @@ internal data class ParentPinRecord(
     val salt: ByteArray,
     val verifier: ByteArray,
     val attempt: PinAttemptState,
-    val recovery: ParentRecoveryRecord? = null
+    val recovery: ParentRecoveryRecord? = null,
+    val biometricId: String? = null
 )
 
 /** 16 random bytes displayed as 4 groups of 8 hexadecimal characters. */
@@ -180,10 +182,11 @@ private object ParentPinCodec {
 
     fun encode(record: ParentPinRecord): String = encodeAttempt(
         JSONObject()
-            .put("version", 2)
+            .put("version", 3)
             .put("salt", Base64.getEncoder().encodeToString(record.salt))
             .put("verifier", Base64.getEncoder().encodeToString(record.verifier))
-            .put("recovery", record.recovery?.let(::encodeRecovery) ?: JSONObject.NULL),
+            .put("recovery", record.recovery?.let(::encodeRecovery) ?: JSONObject.NULL)
+            .put("biometric", record.biometricId ?: JSONObject.NULL),
         record.attempt
     ).toString()
 
@@ -206,7 +209,7 @@ private object ParentPinCodec {
         require(encoded.length <= 4096)
         val json = JSONObject(encoded)
         val version = json.getInt("version")
-        require(version == 1 || version == 2)
+        require(version in 1..3)
         // Upgrade the previous format only through a successful durable write.
         val recovery = if (version == 1) null else {
             require(json.has("recovery"))
@@ -214,7 +217,13 @@ private object ParentPinCodec {
                 ParentRecoveryRecord(decodeBytes(it, "salt"), decodeBytes(it, "verifier"), decodeAttempt(it))
             }
         }
-        return ParentPinRecord(decodeBytes(json, "salt"), decodeBytes(json, "verifier"), decodeAttempt(json), recovery)
+        val biometricId = if (version < 3) null else {
+            require(json.has("biometric"))
+            if (json.isNull("biometric")) null else json.getString("biometric").also {
+                require(it.length == 32 && it.all { c -> c in '0'..'9' || c in 'a'..'f' })
+            }
+        }
+        return ParentPinRecord(decodeBytes(json, "salt"), decodeBytes(json, "verifier"), decodeAttempt(json), recovery, biometricId)
     }
 }
 
@@ -243,7 +252,8 @@ internal enum class ParentPinStatus { NONE, CONFIGURED, UNAVAILABLE }
  */
 internal class ParentPinRepository(
     private val storage: ParentPinStorage,
-    private val crypto: ParentPinCrypto
+    private val crypto: ParentPinCrypto,
+    private val biometricKeys: ParentBiometricKeys? = null
 ) {
     private var writeFailed = false
 
@@ -254,6 +264,41 @@ internal class ParentPinRepository(
             ParentPinCodec.decode(value)
             ParentPinStatus.CONFIGURED
         } catch (_: Exception) { ParentPinStatus.UNAVAILABLE }
+    }
+
+    @Synchronized fun biometricId(): String? {
+        if (writeFailed) return null
+        return try { storage.read()?.let(ParentPinCodec::decode)?.biometricId }
+        catch (_: Exception) { null }
+    }
+
+    /**
+     * PIN is always required to enroll, replace or disable biometric authorization.
+     * A newly enrolled key is committed in the credential record; old keys cannot
+     * authorize actions after that commit, even if platform deletion fails.
+     */
+    @Synchronized fun setBiometric(pin: CharArray, enabled: Boolean, now: ChildClock): ParentPinResult {
+        try {
+            val auth = verifyInternal(pin, now)
+            if (auth != ParentPinResult.Accepted) return auth
+            val keys = biometricKeys ?: return ParentPinResult.Unavailable
+            val record = try { ParentPinCodec.decode(storage.read() ?: return ParentPinResult.Unavailable) }
+                catch (_: Exception) { return ParentPinResult.Unavailable }
+            val previous = record.biometricId
+            if (!enabled) {
+                if (!persist(record.copy(biometricId = null))) return ParentPinResult.PersistenceFailed
+                previous?.let { runCatching { keys.delete(it) } }
+                return ParentPinResult.Accepted
+            }
+            val id = UUID.randomUUID().toString().replace("-", "")
+            if (!runCatching { keys.create(id) }.getOrDefault(false)) return ParentPinResult.Unavailable
+            if (!persist(record.copy(biometricId = id))) {
+                runCatching { keys.delete(id) }
+                return ParentPinResult.PersistenceFailed
+            }
+            previous?.let(keys::delete)
+            return ParentPinResult.Accepted
+        } finally { pin.fill('\u0000') }
     }
 
     @Synchronized fun recoveryConfigured(): Boolean {
@@ -363,8 +408,12 @@ internal class ParentPinRepository(
             val salt = crypto.salt()
             val verifier = crypto.verifier(pin, salt, createKey)
             if (verifier.size != 32) return ParentPinResult.Unavailable
+            val previousBiometric = if (createKey) null else storage.read()?.let(ParentPinCodec::decode)?.biometricId
             val record = ParentPinRecord(salt, verifier, PinAttemptState())
-            if (persist(record)) ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
+            if (persist(record)) {
+                previousBiometric?.let { runCatching { biometricKeys?.delete(it) } }
+                ParentPinResult.Accepted
+            } else ParentPinResult.PersistenceFailed
         } catch (_: Exception) { ParentPinResult.Unavailable }
     }
 
