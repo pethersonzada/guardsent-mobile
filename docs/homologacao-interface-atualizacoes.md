@@ -24,3 +24,17 @@ Usar dispositivo Android 14 ou superior, build de teste compatível com a assina
 ## Evidências e encerramento
 
 Anexar capturas antes/depois de Ajustes e Home, registrar falhas com passos de reprodução e vincular os commits corretivos. Não marcar cenários como aprovados apenas pelo CI. Encerrar cada issue somente após seus critérios serem comprovados. Não publicar release antes da homologação e autorização.
+
+## Regressões posteriores à versão 0.3.14 (issues #32, #33 e #34)
+
+| Issue | Cenário | Resultado esperado | Resultado |
+| --- | --- | --- | --- |
+| #34 | Ajustes > Aparência > Início > Ajustes | Retorna a Aparência, preservando a seção | Pendente em aparelho físico |
+| #34 | Ajustes > Atualizações > Início > Ajustes | Retorna a Atualizações | Pendente em aparelho físico |
+| #34 | Tocar na aba Ajustes quando uma subseção já está aberta | Permanece na subseção | Pendente em aparelho físico |
+| #34 | Tela de Atualizações com changelog longo e fonte ampliada | Conteúdo rola; ações Verificar/Baixar/Instalar e Cancelar download ficam acessíveis no rodapé | Pendente em aparelho físico |
+| #32 | Selecionar Experimental, fechar e reabrir o aplicativo | Canal experimental permanece selecionado sem pedir nova confirmação | Teste instrumentado aprovado em 8c71d7d; aparelho físico pendente |
+| #33 | Selecionar apps ocultos mantendo outro launcher como padrão | Aviso explícito de que a seleção não oculta ícones nesse launcher | Pendente em aparelho físico |
+| #33 | Ativar Guardsent Home, ocultar e depois restaurar aplicativos | Ícones somem apenas na Guardsent Home e reaparecem após restaurar | Pendente em aparelho físico |
+
+Os workflows Android CI e Android 16 devem ser consultados pelo SHA **final** da candidata; execução cancelada por substituição de commit não é aprovação nem reprovação. Registrar URL e conclusão de cada workflow antes de distribuir APK. Não confundir teste instrumentado com homologação visual e funcional em aparelho físico.
