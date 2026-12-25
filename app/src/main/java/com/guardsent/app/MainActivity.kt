@@ -13,6 +13,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.selection.selectable
@@ -89,7 +90,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.ui.platform.LocalContext
@@ -433,7 +434,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                                     android.net.Uri.parse("https://github.com/pethersonzada")))
                             })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        SettingsEntry(Icons.Outlined.OpenInNew, "Código-fonte",
+                        SettingsEntry(Icons.AutoMirrored.Outlined.OpenInNew, "Código-fonte",
                             "Repositório no GitHub", external = true, onClick = {
                                 context.startActivity(Intent(Intent.ACTION_VIEW,
                                     android.net.Uri.parse("https://github.com/pethersonzada/guardsent-mobile")))
@@ -778,7 +779,7 @@ private fun guardsentColors(dark: Boolean, accent: Color): ColorScheme {
 
 @Composable
 private fun ApplySystemBarContrast(dark: Boolean) {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     SideEffect {
         activity?.let {
             WindowCompat.getInsetsController(it.window, it.window.decorView).apply {
@@ -804,7 +805,7 @@ private fun SettingsEntry(
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(if (external) Icons.Outlined.OpenInNew else Icons.Outlined.ChevronRight, contentDescription = null,
+            Icon(if (external) Icons.AutoMirrored.Outlined.OpenInNew else Icons.Outlined.ChevronRight, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
