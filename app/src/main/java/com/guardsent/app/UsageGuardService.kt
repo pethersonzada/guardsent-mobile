@@ -32,6 +32,7 @@ import android.widget.ImageView
 import android.graphics.drawable.GradientDrawable
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.guardsent.app.child.ChildRuntime
 
 /**
  * Experimental user-started foreground monitor. Uses only usage-event package names.
@@ -66,6 +67,22 @@ class UsageGuardService : Service() {
     private var lastPollElapsed: Long? = null
     private var lastForegroundPackage: String? = null
     private val eventCursor = ForegroundEventCursor()
+    private val childRuntime by lazy { ChildRuntime.get(this) }
+    private var childEligible = emptySet<String>()
+    private var childCatalogAt = -1L
+
+    private fun refreshParentalPolicy(elapsed: Long): Boolean {
+        if (!childRuntime.needsManagement()) {
+            childCatalogAt = -1L
+            childEligible = emptySet()
+            return GuardState.machine.updateParentalRestricted(emptySet())
+        }
+        if (childCatalogAt < 0L || elapsed < childCatalogAt || elapsed - childCatalogAt >= 3_000L) {
+            childEligible = queryHideableApps(this).mapTo(mutableSetOf()) { it.packageName }
+            childCatalogAt = elapsed
+        }
+        return GuardState.machine.updateParentalRestricted(childRuntime.restrictions(childEligible))
+    }
     private val power by lazy { getSystemService(PowerManager::class.java) }
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
     private val screenEvents = object : BroadcastReceiver() {
@@ -89,6 +106,7 @@ class UsageGuardService : Service() {
             try {
                 val elapsed = SystemClock.elapsedRealtime()
                 val previousPoll = lastPollElapsed
+                val parentalPolicyChanged = refreshParentalPolicy(elapsed)
                 lastPollElapsed = elapsed
                 if (power?.isInteractive != true || keyguard?.isKeyguardLocked != false) {
                     onScreenUnavailable()
@@ -128,7 +146,7 @@ class UsageGuardService : Service() {
                     val decision = GuardState.machine.onForeground(foreground.packageName)
                     if (decision != GuardMachine.Decision.IGNORE) action = decision
                 }
-                if (reconcile && accepted.isEmpty()) {
+                if ((reconcile || parentalPolicyChanged) && accepted.isEmpty()) {
                     val decision = GuardState.machine.onForeground(lastForegroundPackage)
                     if (decision != GuardMachine.Decision.IGNORE) action = decision
                 }
@@ -246,6 +264,15 @@ class UsageGuardService : Service() {
     private fun showOverlay() {
         val blockedPackage = GuardState.machine.blockedPackage() ?: return
         val blockedSession = GuardState.machine.blockedSession()
+        val parentalBlock = GuardState.machine.isParentalRestricted(blockedPackage)
+        // A default phone or home app can change between catalog refreshes.
+        if (parentalBlock && blockedPackage in recoveryPackages(this)) {
+            childEligible = childEligible - blockedPackage
+            GuardState.machine.updateParentalRestricted(childRuntime.restrictions(childEligible))
+            if (GuardState.machine.onForeground(blockedPackage) == GuardMachine.Decision.SHOW) showOverlay()
+            else hideOverlay()
+            return
+        }
         if (screenWasUnavailable || power?.isInteractive != true || keyguard?.isKeyguardLocked != false ||
             authVisibleSession == blockedSession
         ) return
@@ -323,13 +350,13 @@ class UsageGuardService : Service() {
             isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout.addView(TextView(this).apply {
-            text = "Protegido pela Guardsent"
+            text = if (parentalBlock) "Acesso restrito pelo modo criança" else "Protegido pela Guardsent"
             textSize = 14f
             setTextColor(Color.rgb(170, 170, 176))
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(16))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addAction(action("Desbloquear com biometria", true) {
+        addAction(action(if (parentalBlock) "Gerenciar sessão" else "Desbloquear com biometria", true) {
                 // Ignore taps on an obsolete overlay during a rapid app switch.
                 if (GuardState.machine.blockedPackage() != blockedPackage ||
                     GuardState.machine.blockedSession() != blockedSession
@@ -337,7 +364,8 @@ class UsageGuardService : Service() {
                     showOverlay()
                     return@action
                 }
-                launchAuthentication(blockedPackage, blockedSession)
+                if (parentalBlock) openParentalControls(blockedPackage, blockedSession)
+                else launchAuthentication(blockedPackage, blockedSession)
             })
 
         addAction(action("Voltar ao início", false) {
@@ -363,7 +391,7 @@ class UsageGuardService : Service() {
             overlaySession = blockedSession
             // Best-effort automatic authentication. Android 16 may reject
             // background Activity launches; the overlay button remains the fallback.
-            if (autoAuthAttemptedSession != blockedSession) {
+            if (!parentalBlock && autoAuthAttemptedSession != blockedSession) {
                 autoAuthAttemptedSession = blockedSession
                 // Let WindowManager attach and display the overlay before trying
                 // to launch an Activity from this background service. Android may
@@ -383,7 +411,26 @@ class UsageGuardService : Service() {
         }
     }
 
+    private fun openParentalControls(target: String, session: Long) {
+        if (awaitingAuthWindow || GuardState.machine.blockedPackage() != target ||
+            GuardState.machine.blockedSession() != session || !GuardState.machine.isParentalRestricted(target)) return
+        try {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            awaitingAuthWindow = true
+            yieldOverlayFocus()
+            handler.removeCallbacks(authWindowTimeout)
+            handler.postDelayed(authWindowTimeout, 5_000L)
+        } catch (_: android.content.ActivityNotFoundException) {
+            awaitingAuthWindow = false
+            showOverlay()
+        } catch (_: SecurityException) {
+            awaitingAuthWindow = false
+            showOverlay()
+        }
+    }
+
     private fun launchAuthentication(target: String, session: Long) {
+        if (GuardState.machine.isParentalRestricted(target) || target in childRuntime.restrictions(childEligible)) return
         if (awaitingAuthWindow || GuardState.machine.blockedPackage() != target ||
             GuardState.machine.blockedSession() != session) return
         try {

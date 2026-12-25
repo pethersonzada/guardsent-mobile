@@ -64,6 +64,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.collectAsState
+import com.guardsent.app.child.ChildRuntime
+import com.guardsent.app.child.ChildSessionResult
+import com.guardsent.app.child.childRestrictedPackages
+import com.guardsent.app.child.childSessionNeedsManagement
+import com.guardsent.app.child.childTimeText
+import com.guardsent.app.child.isGuardsentHome
 
 /** A presentation preference for Guardsent Home, never a system package restriction. */
 internal object HiddenAppsStore {
@@ -84,7 +91,7 @@ internal object HiddenAppsStore {
 }
 
 @Suppress("DEPRECATION")
-private fun recoveryPackages(context: Context): Set<String> {
+internal fun recoveryPackages(context: Context): Set<String> {
     val pm = context.packageManager
     val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
     val settings = Intent(Settings.ACTION_SETTINGS)
@@ -103,7 +110,7 @@ private fun recoveryPackages(context: Context): Set<String> {
 internal fun hiddenForLauncher(stored: Set<String>, recovery: Set<String>): Set<String> =
     stored.filterTo(mutableSetOf()) { GuardState.isSelectablePackage(it) && it !in recovery }
 
-private fun queryHideableApps(context: Context): List<LaunchableApp> {
+internal fun queryHideableApps(context: Context): List<LaunchableApp> {
     val recovery = recoveryPackages(context)
     return queryLaunchableApps(context).filterNot { it.packageName in recovery }
 }
@@ -129,6 +136,8 @@ class GuardHomeActivity : ComponentActivity() {
     private var hidden by mutableStateOf<Set<String>>(emptySet())
     private var revision by mutableIntStateOf(0)
     private var receiverRegistered = false
+    private val childRuntime by lazy { ChildRuntime.get(this) }
+    private var recovery by mutableStateOf<Set<String>>(emptySet())
     private val packageChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             refresh(resetSearch = false)
@@ -138,11 +147,20 @@ class GuardHomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            val childState by childRuntime.state.collectAsState()
+            val monitoring by GuardState.connected.collectAsState()
+            val projected = remember(childState, revision) { childRuntime.projected() }
+            val eligible = remember(apps, recovery) {
+                apps.map { it.packageName }.filterTo(mutableSetOf()) { GuardState.isSelectablePackage(it) && it !in recovery }
+            }
+            val restrictions = remember(projected, eligible) { childRestrictedPackages(projected, eligible) }
             key(revision) {
                 GuardsentSavedAppearance {
                     GuardHomeScreen(
                         apps = apps,
-                        hidden = hidden,
+                        hidden = hidden + restrictions,
+                        childState = projected,
+                        monitoring = monitoring,
                         openApp = ::openApp,
                         openGuardsent = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) },
                         changeHome = {
@@ -176,6 +194,14 @@ class GuardHomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refresh(resetSearch = true)
+        // Boot/process recovery: the already configured foreground service can
+        // be restarted while the chosen HOME Activity is visible.
+        if (childRuntime.needsManagement() && isGuardsentHome(this) && !GuardState.connected.value &&
+            UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
+        ) {
+            try { ContextCompat.startForegroundService(this, Intent(this, UsageGuardService::class.java)) }
+            catch (_: Exception) { /* Launcher policy remains applied; status is shown in the UI. */ }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -193,13 +219,16 @@ class GuardHomeActivity : ComponentActivity() {
 
     private fun refresh(resetSearch: Boolean) {
         hidden = HiddenAppsStore.effectiveHidden(this)
+        recovery = recoveryPackages(this)
         apps = queryHomeApps(this)
         if (resetSearch) revision++
     }
 
     private fun openApp(pkg: String): Boolean {
         // Revalidate at the point of launch rather than trusting an old list item.
-        if (pkg in HiddenAppsStore.effectiveHidden(this)) {
+        val parentalRestriction = GuardState.isSelectablePackage(pkg) && pkg !in recoveryPackages(this) &&
+            pkg in childRuntime.restrictions(setOf(pkg))
+        if (pkg in HiddenAppsStore.effectiveHidden(this) || parentalRestriction) {
             refresh(resetSearch = false)
             return false
         }
@@ -217,9 +246,11 @@ class GuardHomeActivity : ComponentActivity() {
 }
 
 @Composable
-private fun GuardHomeScreen(
+internal fun GuardHomeScreen(
     apps: List<LaunchableApp>,
     hidden: Set<String>,
+    childState: ChildSessionResult,
+    monitoring: Boolean,
     openApp: (String) -> Boolean,
     openGuardsent: () -> Unit,
     changeHome: () -> Unit
@@ -238,7 +269,22 @@ private fun GuardHomeScreen(
             ) {
                 Text("Aplicativos", modifier = Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = openGuardsent) { Text("Guardsent") }
+                TextButton(onClick = openGuardsent) { Text(if (childSessionNeedsManagement(childState)) "Gerenciar sessão" else "Guardsent") }
+            }
+            if (childSessionNeedsManagement(childState)) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Modo criança", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(
+                            if (childState is ChildSessionResult.Running) {
+                                if (childState.session.expired) "Tempo encerrado" else "Tempo restante: " + childTimeText(childState.session.remainingMillis)
+                            } else "Sessão indisponível. Peça ajuda ao responsável.",
+                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        if (!monitoring) Text("Monitoramento externo interrompido", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
             }
             OutlinedTextField(
                 value = search,
@@ -275,13 +321,13 @@ private fun GuardHomeScreen(
                     }
                 }
             }
-            TextButton(onClick = changeHome, modifier = Modifier.fillMaxWidth()) { Text("Trocar tela inicial") }
+            if (!childSessionNeedsManagement(childState)) TextButton(onClick = changeHome, modifier = Modifier.fillMaxWidth()) { Text("Trocar tela inicial") }
         }
     }
 }
 
 @Composable
-private fun HomeAppIcon(pkg: String, size: Int) {
+internal fun HomeAppIcon(pkg: String, size: Int) {
     val context = LocalContext.current
     val bitmap = remember(pkg) {
         try {

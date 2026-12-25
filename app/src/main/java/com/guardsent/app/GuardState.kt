@@ -91,6 +91,7 @@ object GuardState {
 /** Deterministic event-driven lock state; no screen content is ever consumed. */
 class GuardMachine(private val ownPackage: String) {
     private var protectedPackages = emptySet<String>()
+    private var parentalRestricted = emptySet<String>()
     private var foreground: String? = null
     private var released: String? = null
     private var blocked: String? = null
@@ -100,7 +101,7 @@ class GuardMachine(private val ownPackage: String) {
         protectedPackages = packages.filterTo(mutableSetOf()) { pkg ->
             pkg != ownPackage && GuardState.isSelectablePackage(pkg)
         }
-        if (blocked != null && blocked !in protectedPackages) blocked = null
+        if (blocked != null && blocked !in protectedPackages && blocked !in parentalRestricted) blocked = null
         if (released !in protectedPackages) released = null
         // Every selection update invalidates an in-flight biometric prompt.
         // A fresh foreground event must establish a new blocked session.
@@ -109,18 +110,32 @@ class GuardMachine(private val ownPackage: String) {
         foreground = null
     }
 
+    /** Parental restrictions are independent of the user's saved block list. */
+    @Synchronized fun updateParentalRestricted(packages: Set<String>): Boolean {
+        val next = packages.filterTo(mutableSetOf()) { it != ownPackage && GuardState.isSelectablePackage(it) }
+        if (next == parentalRestricted) return false
+        parentalRestricted = next
+        released = null
+        if (blocked != null && blocked !in protectedPackages && blocked !in parentalRestricted) blocked = null
+        blockSession++
+        foreground = null
+        return true
+    }
+
+    @Synchronized fun isParentalRestricted(pkg: String): Boolean = pkg in parentalRestricted
+
     @Synchronized fun onForeground(pkg: String?): Decision {
         if (pkg.isNullOrBlank()) return Decision.IGNORE
         // Repeated blocked-app events may retry an overlay that Android failed to attach.
         if (pkg == foreground) return if (pkg == blocked) Decision.SHOW else Decision.IGNORE
         foreground = pkg
         if (released != null && released != pkg) released = null
-        if (pkg !in protectedPackages) {
+        if (pkg !in protectedPackages && pkg !in parentalRestricted) {
             if (blocked != null) blockSession++
             blocked = null
             return Decision.HIDE
         }
-        if (pkg == released) return Decision.HIDE
+        if (pkg == released && pkg !in parentalRestricted) return Decision.HIDE
         if (pkg == blocked) return Decision.SHOW
         blocked = pkg
         blockSession++
@@ -138,7 +153,7 @@ class GuardMachine(private val ownPackage: String) {
     }
 
     @Synchronized fun releaseAfterAuthentication(expectedPackage: String): Boolean {
-        if (blocked != expectedPackage || foreground != expectedPackage) return false
+        if (blocked != expectedPackage || foreground != expectedPackage || expectedPackage in parentalRestricted) return false
         released = expectedPackage
         blocked = null
         return true

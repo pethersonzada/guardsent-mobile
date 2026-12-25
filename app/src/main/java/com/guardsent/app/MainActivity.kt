@@ -97,6 +97,11 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.guardsent.app.updates.UpdateController
+import com.guardsent.app.child.ChildRuntime
+import com.guardsent.app.child.ChildSessionSetupScreen
+import com.guardsent.app.child.ChildSessionActiveScreen
+import com.guardsent.app.child.childSessionNeedsManagement
+import androidx.compose.material.icons.outlined.Timer
 import com.guardsent.app.updates.UpdateScreenState
 import java.util.Date
 
@@ -106,6 +111,7 @@ class MainActivity : FragmentActivity() {
     private val authenticationAvailable = mutableStateOf(false)
     private val active = mutableStateOf(false)
     private lateinit var updateController: UpdateController
+    private lateinit var childRuntime: ChildRuntime
 
     override fun onResume() {
         super.onResume()
@@ -119,13 +125,24 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
         GuardState.initialize(this)
+        childRuntime = ChildRuntime.get(this)
         updateController = UpdateController(this)
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(allowed) == BiometricManager.BIOMETRIC_SUCCESS
         setContent {
             val stateHolder = rememberSaveableStateHolder()
-            if (authenticated.value) {
+            val childState by childRuntime.state.collectAsState()
+            if (childSessionNeedsManagement(childState)) {
+                GuardsentSavedAppearance {
+                    ChildSessionActiveScreen(runtime = childRuntime, observed = childState,
+                        onHome = {
+                            try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            catch (_: android.content.ActivityNotFoundException) { finish() }
+                        },
+                        onEnd = { authenticated.value = false; window.decorView.post { requestAuthentication() } })
+                }
+            } else if (authenticated.value) {
                 stateHolder.SaveableStateProvider("guardsent") {
                     GuardsentApp(active.value, updateController)
                 }
@@ -199,7 +216,8 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun requestAuthentication() {
-        if (authenticated.value || authenticationPromptActive || !authenticationAvailable.value || isFinishing || isDestroyed) return
+        if (authenticated.value || authenticationPromptActive || !authenticationAvailable.value || isFinishing || isDestroyed ||
+            (::childRuntime.isInitialized && childRuntime.needsManagement())) return
         authenticationPromptActive = true
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -296,7 +314,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
         else openPage(destination)
     }
     val hiddenFromCatalog = page == "ocultar" && hiddenReturnTo == "aplicativos"
-    val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes") ||
+    val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes", "crianca") ||
         (page == "ocultar" && !hiddenFromCatalog)
     BackHandler(enabled = settingsSubpage || hiddenFromCatalog || page == "aplicativos") {
         navigate(when {
@@ -456,6 +474,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             if (ready) "Permissões concedidas" else "Configuração necessária",
                             onClick = { navigate("seguranca") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        SettingsEntry(Icons.Outlined.Timer, "Modo criança",
+                            "Sessões temporárias e PIN parental", onClick = { navigate("crianca") })
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
                             "Tela inicial opcional da Guardsent", onClick = { navigate("ocultar") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
@@ -490,6 +511,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             })
                     }
                 }
+                "crianca" -> ChildSessionSetupScreen(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    runtime = ChildRuntime.get(context), ready = ready, monitoring = connected,
+                    onPermissions = { navigate("seguranca") },
+                    onStartMonitoring = {
+                        ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java))
+                    }
+                )
                 "ocultar" -> HiddenAppsScreen(
                     modifier = Modifier.fillMaxSize().padding(padding),
                     saved = hidden,

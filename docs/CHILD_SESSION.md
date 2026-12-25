@@ -1,6 +1,6 @@
-# Modo criança: núcleo de sessão e credencial parental
+# Modo criança: sessões, credencial e integração
 
-Implementação interna das issues #28, #29 e #30. **Esta etapa não habilita o modo criança na interface nem promete bloquear todo o telefone.** A integração com a tela inicial opcional, o monitoramento e as telas de gerenciamento permanece pendente.
+Implementação das issues #28, #29 e #30. O modo criança está integrado à Guardsent Home opcional e ao monitoramento. A Guardsent não administra o dispositivo nem substitui o bloqueio de tela nativo do Android.
 
 ## Sessão
 
@@ -18,16 +18,23 @@ Implementação interna das issues #28, #29 e #30. **Esta etapa não habilita o 
 - A derivação deve ser executada fora da thread de interface. As entradas recebidas em CharArray são limpas após a operação.
 - A tentativa é reservada e persistida antes da verificação, para que fechar o processo no meio da operação não apague tentativas. Cinco erros iniciam um intervalo de 30 segundos; falhas seguintes aumentam o intervalo até 15 minutos. Reiniciar ou alterar o relógio de parede não reduz o intervalo pendente.
 - Nenhuma substituição silenciosa do PIN ou geração automática de nova chave quando um registro existente perde acesso à chave original.
-- A configuração inicial precisará de autenticação nativa do Android e confirmação do novo PIN. A recuperação deverá ser explícita e documentada. A biometria, quando integrada como alternativa, não distingue as digitais cadastradas; o modo estrito deverá exigir o PIN parental.
+- A configuração inicial é acessível após a autenticação habitual do Android e exige confirmação do novo PIN. A troca do PIN exige a credencial anterior. A biometria parental opcional permanece pendente: a biometria do Android não distingue as digitais cadastradas; o modo estrito exige o PIN parental.
 - O controlador valida o ticket da sessão antes da autenticação e novamente no repositório na mutação. Um sucesso de autenticação pertence somente à ação solicitada, não a um estado global de desbloqueio. Tickets obsoletos não alteram sessões novas ou já estendidas.
 
-## Integração pendente
+## Uso e limites da integração
 
-1. Criar tela de configuração, autenticação e seleção reaproveitando o catálogo aprovado.
-2. Usar uma instância compartilhada do controlador por processo, com chamadas de credencial fora da thread principal e checkpoints em transições da tela e em intervalos controlados.
-3. Exibir e restringir a lista de apps na Guardsent Home durante a sessão, sem modificar o launcher original.
-4. Integrar a política ao monitoramento e à sobreposição, distinguindo a restrição parental do bloqueio comum. Nenhum fluxo biométrico de um app individual poderá encerrar a sessão parental.
-5. Preservar rotas de emergência, chamadas e configurações de recuperação. A Guardsent é um aplicativo comum, não um administrador de dispositivo.
-6. Validar reinicialização real, revogação de permissões, encerramento do processo, clock alterado e acessibilidade no Motorola Edge 60 Neo e Galaxy A15.
+1. Em Ajustes > Modo criança, é possível configurar o PIN, selecionar a Guardsent Home como launcher, verificar as permissões e iniciar o monitoramento.
+2. Selecionar os aplicativos permitidos, duração e modo contínuo ou uso efetivo. Confirmar a ação com o PIN parental. O uso efetivo acompanha o tempo de tela interativa e desbloqueada, não apenas o tempo dentro de um aplicativo.
+3. Durante a sessão, a Guardsent Home mostra os apps permitidos e o tempo restante. Apps ocultos previamente continuam ocultos. Ao expirar, a lista de apps de uso comum fica restrita, inclusive os anteriormente permitidos.
+4. O monitoramento também aplica a política parental aos aplicativos elegíveis abertos por outros caminhos. A sobreposição distingue a restrição parental do bloqueio comum e encaminha ao gerenciamento; autenticar um aplicativo individual não libera a restrição parental.
+5. Para encerrar ou estender, confirmar o PIN parental. Uma sessão expirada continua exigindo gerenciamento. A tela de gerenciamento sinaliza monitoramento indisponível; ao retomar a Guardsent Home, o app tenta restaurar o serviço quando as permissões estão disponíveis.
+6. Os avisos dependem das permissões de notificação do Android. O tempo e o estado são recuperados localmente mesmo sem internet.
 
-Os testes unitários usam armazenamento em memória e relógio injetado; testes instrumentados usam preferências e chave de teste isoladas no Android KeyStore. Não há configuração de PIN parental exposta ao usuário nesta revisão.
+Chamadas, configurações de recuperação e o launcher padrão do sistema precisam permanecer acessíveis. O usuário pode trocar de launcher, revogar permissões, parar ou desinstalar o aplicativo pelo Android. Em particular, a Guardsent não pode garantir bloqueio de todo o telefone, nem recuperação automática em todos os cenários de reinício ou encerramento forçado. Não é um modo quiosque nem substitui o Family Link ou um dispositivo gerenciado. Uma sessão com armazenamento inacessível deve conservar a restrição até recuperação explícita, sem redefinir a credencial automaticamente.
+
+## Validação
+
+- Testes unitários com armazenamento em memória, relógio injetado e regras de restrição independentes da seleção habitual.
+- Testes instrumentados de credenciais em preferências e chave de teste isoladas no Android KeyStore, além de interface do launcher com estados de sessão simulados.
+- Homologação física ainda necessária: Motorola Edge 60 Neo e Galaxy A15, reinício real, expiração durante biometria, atalhos de outros apps, revogação de permissões, alteração de relógio, serviço encerrado e TalkBack.
+- A biometria parental opcional e a recuperação de PIN perdido ainda não foram implementadas. Não publicar a função como bloqueio integral do dispositivo.

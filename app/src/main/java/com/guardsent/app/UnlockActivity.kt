@@ -17,6 +17,7 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.guardsent.app.child.ChildRuntime
 
 /** Authentication is delegated to Android. No PIN or biometric data is stored. */
 class UnlockActivity : FragmentActivity() {
@@ -84,7 +85,7 @@ class UnlockActivity : FragmentActivity() {
         setContentView(content)
         GuardState.initialize(this)
         val target = intent.getStringExtra(EXTRA_PACKAGE)
-        if (target.isNullOrBlank() || GuardState.machine.blockedPackage() != target) {
+        if (target.isNullOrBlank() || GuardState.machine.blockedPackage() != target || GuardState.machine.isParentalRestricted(target)) {
             finish()
             return
         }
@@ -218,6 +219,14 @@ class UnlockActivity : FragmentActivity() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     promptActive = false
                     if (completed) return
+                    // The countdown may expire between a service poll and this callback.
+                    val parentalRestricted = GuardState.machine.isParentalRestricted(target) ||
+                        (target !in recoveryPackages(this@UnlockActivity) &&
+                            target in ChildRuntime.get(this@UnlockActivity).restrictions(setOf(target)))
+                    if (parentalRestricted) {
+                        finish()
+                        return
+                    }
                     if (GuardState.machine.releaseAfterAuthentication(target, expectedBlockSession)) {
                         completed = true
                         startService(Intent(this@UnlockActivity, UsageGuardService::class.java).apply {

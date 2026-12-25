@@ -1,0 +1,496 @@
+package com.guardsent.app.child
+
+import android.Manifest
+import android.app.role.RoleManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import com.guardsent.app.GuardState
+import com.guardsent.app.HiddenAppsStore
+import com.guardsent.app.HomeAppIcon
+import com.guardsent.app.UsageGuardService
+import com.guardsent.app.queryHideableApps
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+internal fun childTimeText(millis: Long): String {
+    val seconds = (millis.coerceAtLeast(0L) + 999L) / 1000L
+    return if (seconds >= 3600L) String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600L, seconds / 60L % 60L, seconds % 60L)
+        else String.format(Locale.ROOT, "%02d:%02d", seconds / 60L, seconds % 60L)
+}
+
+private fun modeLabel(mode: ChildTimeMode): String =
+    if (mode == ChildTimeMode.CONTINUOUS) "Tempo contínuo" else "Tempo de uso efetivo"
+
+private fun pinMessage(result: ParentPinResult): String = when (result) {
+    ParentPinResult.Accepted -> ""
+    ParentPinResult.InvalidFormat -> "Use de 6 a 12 dígitos."
+    ParentPinResult.NotConfigured -> "Configure o PIN parental primeiro."
+    ParentPinResult.AlreadyConfigured -> "Já existe um PIN parental."
+    is ParentPinResult.Rejected -> if (result.retryAfterMillis > 0) "PIN incorreto. Aguarde ${childTimeText(result.retryAfterMillis)}."
+        else "PIN incorreto. Restam ${result.remainingBeforeCooldown} tentativa(s) antes da pausa."
+    is ParentPinResult.Locked -> "Aguarde ${childTimeText(result.retryAfterMillis)} para tentar novamente."
+    ParentPinResult.Unavailable -> "Credencial indisponível. A Guardsent não vai redefinir o PIN automaticamente."
+    ParentPinResult.PersistenceFailed -> "Não foi possível gravar a credencial. Nenhuma autorização foi concedida."
+}
+
+private fun actionMessage(result: ParentSessionActionResult): String = when (result) {
+    is ParentSessionActionResult.Authentication -> pinMessage(result.result)
+    is ParentSessionActionResult.Session -> when (result.result) {
+        ChildSessionResult.Idle, is ChildSessionResult.Running -> ""
+        ChildSessionResult.Conflict -> "A sessão mudou. Feche esta confirmação e tente novamente."
+        ChildSessionResult.InvalidRequest -> "Verifique a duração, a tela inicial e o monitoramento."
+        ChildSessionResult.PersistenceFailed -> "Não foi possível salvar a sessão. Tente novamente."
+        ChildSessionResult.Corrupt -> "O registro da sessão está indisponível."
+    }
+}
+
+@Composable
+private fun ClearPinsOnStop(clear: () -> Unit) {
+    val activity = LocalActivity.current
+    val latestClear by rememberUpdatedState(clear)
+    DisposableEffect(activity) {
+        val owner = activity as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) latestClear() }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+}
+
+@Composable
+private fun ProtectPinScreen() {
+    val activity = LocalActivity.current
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val flag = WindowManager.LayoutParams.FLAG_SECURE
+        val alreadySecure = window?.attributes?.flags?.and(flag) == flag
+        window?.addFlags(flag)
+        onDispose { if (!alreadySecure) window?.clearFlags(flag) }
+    }
+}
+
+@Composable
+private fun SecretPinField(value: String, onChange: (String) -> Unit, label: String, enabled: Boolean = true) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.filter { c -> c in '0'..'9' }.take(ParentPinPolicy.MAX_DIGITS)) },
+        label = { Text(label) }, singleLine = true, enabled = enabled,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+        visualTransformation = PasswordVisualTransformation(),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChildSessionSetupScreen(
+    modifier: Modifier,
+    runtime: ChildRuntime,
+    ready: Boolean,
+    monitoring: Boolean,
+    onPermissions: () -> Unit,
+    onStartMonitoring: () -> Unit
+) {
+    ProtectPinScreen()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pinStatus by runtime.pinStatus.collectAsState()
+    val roleManager = remember(context) { context.getSystemService(RoleManager::class.java) }
+    var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
+    var notifications by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    val chooseHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        roleHeld = isGuardsentHome(context)
+    }
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifications = it }
+    var pin by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    ClearPinsOnStop { pin = ""; confirmation = "" }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var changePin by remember { mutableStateOf(false) }
+    var confirmStart by remember { mutableStateOf(false) }
+    var modeName by rememberSaveable { mutableStateOf(ChildTimeMode.CONTINUOUS.name) }
+    val mode = ChildTimeMode.valueOf(modeName)
+    var duration by rememberSaveable { mutableStateOf("120") }
+    var customDuration by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var allowed by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
+        save = { it.toList() }, restore = { it.toSet() }
+    )) { mutableStateOf(emptySet<String>()) }
+    val apps = remember(context) {
+        val hidden = HiddenAppsStore.effectiveHidden(context)
+        queryHideableApps(context).filterNot { it.packageName in hidden }
+    }
+    val availablePackages = remember(apps) { apps.mapTo(mutableSetOf()) { it.packageName } }
+    val selected = allowed.intersect(availablePackages)
+    val filtered = remember(apps, search) { apps.filter { search.isBlank() || it.label.contains(search.trim(), true) || it.packageName.contains(search.trim(), true) } }
+    val minutes = duration.toIntOrNull()
+    val validDuration = minutes != null && minutes in 1..ChildSessionEngine.MAX_DURATION_MINUTES
+    val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
+    BackHandler(enabled = busy) { }
+
+    if (changePin) ChangeParentPinDialog(runtime = runtime, onDismiss = { changePin = false })
+    if (confirmStart) CredentialDialog(
+        title = "Iniciar sessão",
+        description = "${minutes ?: 0} min · ${selected.size} aplicativo(s) permitido(s)",
+        confirmLabel = "Iniciar",
+        onDismiss = { confirmStart = false },
+        action = { entered ->
+            val result = runtime.start(entered, mode, selected, minutes ?: 0)
+            actionMessage(result)
+        }
+    )
+    Column(modifier.padding(horizontal = 20.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Text("Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                Text("Defina o tempo e os aplicativos disponíveis. O PIN parental é necessário para encerrar ou ampliar a sessão.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (pinStatus == ParentPinStatus.NONE) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Crie um PIN parental", style = MaterialTheme.typography.titleMedium)
+                            Text("Use de 6 a 12 dígitos que a criança não conheça. Guarde o PIN: ele não é o PIN do Android.", style = MaterialTheme.typography.bodyMedium)
+                            SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
+                            SecretPinField(confirmation, { confirmation = it; message = "" }, "Confirmar PIN", !busy)
+                            Button(onClick = {
+                                if (busy || pin != confirmation) return@Button
+                                val entered = pin.toCharArray()
+                                pin = ""; confirmation = ""; busy = true
+                                scope.launch {
+                                    try { message = pinMessage(runtime.configurePin(entered)) }
+                                    finally { entered.fill('\u0000'); busy = false }
+                                }
+                            }, enabled = !busy && pin.length >= ParentPinPolicy.MIN_DIGITS && pin == confirmation,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (busy) "Protegendo PIN…" else "Criar PIN") }
+                        }
+                    }
+                }
+            } else if (pinStatus == ParentPinStatus.UNAVAILABLE) {
+                item { Text("PIN parental indisponível. A Guardsent não substituirá uma credencial existente sem autenticação.", color = MaterialTheme.colorScheme.error) }
+            } else {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { changePin = true }) { Text("Alterar") }
+                    }
+                }
+            }
+
+            if (message.isNotBlank()) item { Text(message, color = MaterialTheme.colorScheme.error) }
+            if (pinStatus == ParentPinStatus.CONFIGURED && !canConfigure) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Prepare a sessão", style = MaterialTheme.typography.titleMedium)
+                            if (!roleHeld) {
+                                Text("Escolha a Guardsent Home como tela inicial para aplicar a lista de aplicativos permitidos.", style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = {
+                                    try {
+                                        val intent = if (roleManager?.isRoleAvailable(RoleManager.ROLE_HOME) == true)
+                                            roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME) else Intent(Settings.ACTION_HOME_SETTINGS)
+                                        chooseHome.launch(intent)
+                                    } catch (_: Exception) { message = "Não foi possível abrir o seletor de tela inicial." }
+                                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Escolher tela inicial") }
+                            }
+                            if (!ready) {
+                                Text("O monitoramento precisa das permissões de uso e sobreposição.", style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = onPermissions, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Configurar permissões") }
+                            } else if (!monitoring) {
+                                OutlinedButton(onClick = {
+                                    try { onStartMonitoring() } catch (_: Exception) { message = "Não foi possível iniciar o monitoramento." }
+                                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ativar monitoramento") }
+                            }
+                        }
+                    }
+                }
+            }
+            if (canConfigure) {
+                item {
+                    Text("Duração", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("30" to "30 min", "60" to "1 h", "120" to "2 h").forEach { (value, label) ->
+                            FilterChip(selected = !customDuration && duration == value,
+                                onClick = { duration = value; customDuration = false }, label = { Text(label) })
+                        }
+                        FilterChip(selected = customDuration, onClick = { customDuration = true }, label = { Text("Personalizado") })
+                    }
+                    if (customDuration) OutlinedTextField(
+                        value = duration, onValueChange = { duration = it.filter(Char::isDigit).take(4) },
+                        label = { Text("Minutos (1 a 1440)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = !validDuration, singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    Text("Tipo de contagem", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    ChildTimeMode.entries.forEach { option ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                                .selectable(selected = mode == option, onClick = { modeName = option.name }, role = Role.RadioButton)
+                                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            RadioButton(selected = mode == option, onClick = null)
+                            Column(Modifier.weight(1f)) {
+                                Text(modeLabel(option), style = MaterialTheme.typography.bodyLarge)
+                                Text(if (option == ChildTimeMode.CONTINUOUS) "Mesmo com a tela apagada" else "Enquanto a tela estiver interativa e desbloqueada", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    if (!notifications) TextButton(onClick = { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Ativar avisos de tempo") }
+                }
+                item {
+                    Text("Aplicativos permitidos (${selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text("Bloqueios existentes continuam valendo. Telefone e recursos de recuperação permanecem acessíveis.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 6.dp))
+                    OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Pesquisar aplicativos") }, singleLine = true)
+                    if (filtered.isEmpty()) Text("Nenhum aplicativo disponível.", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(filtered, key = { it.packageName }) { app ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                        .toggleable(app.packageName in selected, role = Role.Checkbox, onValueChange = { checked ->
+                            allowed = if (checked) allowed + app.packageName else allowed - app.packageName
+                        }).padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HomeAppIcon(app.packageName, 40)
+                        Column(Modifier.weight(1f)) {
+                            Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Checkbox(checked = app.packageName in selected, onCheckedChange = null)
+                    }
+                    HorizontalDivider()
+                }
+                item {
+                    Text("A restrição usa a Guardsent Home e o monitoramento. As configurações e rotas de recuperação do Android continuam acessíveis; não é um bloqueio administrativo do dispositivo.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (canConfigure) Button(
+            onClick = { confirmStart = true },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp),
+            enabled = selected.isNotEmpty() && validDuration && !busy
+        ) { Text("Iniciar sessão") }
+    }
+}
+
+@Composable
+private fun CredentialDialog(
+    title: String,
+    description: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    action: suspend (CharArray) -> String
+) {
+    val scope = rememberCoroutineScope()
+    var pin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    ClearPinsOnStop { pin = "" }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(description)
+                SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
+                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (busy) return@TextButton
+                val entered = pin.toCharArray()
+                pin = ""; busy = true
+                scope.launch {
+                    try {
+                        message = action(entered)
+                        if (message.isBlank()) onDismiss()
+                    } finally { entered.fill('\u0000'); busy = false }
+                }
+            }, enabled = !busy && pin.length >= ParentPinPolicy.MIN_DIGITS) { Text(if (busy) "Verificando…" else confirmLabel) }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var old by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    ClearPinsOnStop { old = ""; new = ""; confirmation = "" }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Alterar PIN parental") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecretPinField(old, { old = it }, "PIN atual", !busy)
+                SecretPinField(new, { new = it }, "Novo PIN", !busy)
+                SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
+                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (busy || new != confirmation) return@TextButton
+                val previous = old.toCharArray(); val replacement = new.toCharArray()
+                old = ""; new = ""; confirmation = ""; busy = true
+                scope.launch {
+                    try {
+                        message = pinMessage(runtime.changePin(previous, replacement))
+                        if (message.isBlank()) onDismiss()
+                    } finally { previous.fill('\u0000'); replacement.fill('\u0000'); busy = false }
+                }
+            }, enabled = !busy && old.length >= ParentPinPolicy.MIN_DIGITS && new.length >= ParentPinPolicy.MIN_DIGITS && new == confirmation) { Text(if (busy) "Verificando…" else "Alterar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+internal fun ChildSessionActiveScreen(
+    runtime: ChildRuntime, observed: ChildSessionResult, onHome: () -> Unit, onEnd: () -> Unit
+) {
+    ProtectPinScreen()
+    val context = LocalContext.current
+    val connected by GuardState.connected.collectAsState()
+    var pulse by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(observed is ChildSessionResult.Running) {
+        while (true) { delay(1_000L); pulse++ }
+    }
+    val projected = remember(observed, pulse) { runtime.projected() }
+    val session = (projected as? ChildSessionResult.Running)?.session
+    var action by remember { mutableStateOf("") }
+    var extension by remember { mutableStateOf(15) }
+    val monitored = connected && UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
+    BackHandler { onHome() }
+    if (action.isNotBlank() && session != null) {
+        // Keep the ticket tied to the session revision when the request was opened.
+        val ticket = remember(action) { session.ticket }
+        CredentialDialog(
+            title = if (action == "end") "Encerrar sessão" else "Adicionar $extension minutos",
+            description = if (action == "end") "O PIN parental encerra a sessão e restaura o controle habitual." else "Confirme o PIN parental para ampliar o tempo.",
+            confirmLabel = if (action == "end") "Encerrar" else "Adicionar",
+            onDismiss = { action = "" },
+            action = { entered ->
+                val result = if (action == "end") runtime.end(ticket, entered) else runtime.extend(ticket, extension, entered)
+                if (result == ParentSessionActionResult.Session(ChildSessionResult.Idle)) onEnd()
+                actionMessage(result)
+            }
+        )
+    }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text("Modo criança", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            if (session == null) {
+                Text("Registro da sessão indisponível", style = MaterialTheme.typography.titleLarge)
+                Text("A Guardsent não considera uma falha de leitura como autorização para encerrar. As rotas de recuperação do Android continuam disponíveis.")
+            } else {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (session.expired) "Tempo encerrado" else "Tempo restante", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(childTimeText(session.remainingMillis), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(modeLabel(session.mode), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (!monitored || !isGuardsentHome(context)) {
+                    Text("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    if (!connected && UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)) {
+                        OutlinedButton(onClick = {
+                            try { ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java)) }
+                            catch (_: Exception) { }
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Reativar monitoramento") }
+                    }
+                }
+                Text("Ações do responsável", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                Text("Adicionar tempo", style = MaterialTheme.typography.bodyMedium)
+                listOf(listOf(5, 15), listOf(30, 60)).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { amount ->
+                            OutlinedButton(onClick = { extension = amount; action = "extend" }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("+ $amount min") }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { action = "end" }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Encerrar sessão") }
+            }
+            Button(onClick = onHome, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Voltar à tela inicial") }
+        }
+    }
+}
