@@ -273,6 +273,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val connected by GuardState.connected.collectAsState()
     val apps = remember { queryLaunchableApps(context) }
     var page by rememberSaveable { mutableStateOf("inicio") }
+    var lastSettingsPage by rememberSaveable { mutableStateOf("configuracoes") }
     var appSearch by rememberSaveable { mutableStateOf("") }
     var pendingApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
@@ -296,7 +297,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
             pendingHidden = hidden
             hiddenError = false
         }
-        page = destination
+        if (destination == "configuracoes" && page !in setOf("configuracoes", "aparencia", "seguranca", "atualizacoes", "crianca", "ocultar")) {
+            page = lastSettingsPage
+        } else {
+            page = destination
+            if (destination in setOf("aparencia", "seguranca", "atualizacoes", "crianca") ||
+                (destination == "ocultar" && hiddenReturnTo == "configuracoes")) {
+                lastSettingsPage = destination
+            }
+        }
     }
     fun saveHidden(): Boolean {
         if (!HiddenAppsStore.save(context, pendingHidden)) {
@@ -1017,10 +1026,9 @@ private fun UpdateSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    Column(
-        modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    val updateAvailable = state.available?.versionCode?.let { it > state.installedVersionCode } == true
+    Column(modifier) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Atualizações", style = MaterialTheme.typography.headlineMedium)
         Text("Versão instalada: ${state.installedVersionName} (${state.installedVersionCode})")
         var confirmExperimental by remember { mutableStateOf(false) }
@@ -1080,33 +1088,6 @@ private fun UpdateSettingsScreen(
                 style = MaterialTheme.typography.bodySmall
             )
         }
-        val updateAvailable = state.available?.versionCode?.let { it > state.installedVersionCode } == true
-        Button(
-            onClick = {
-                when {
-                    state.downloading || state.preparingInstall -> Unit
-                    state.error != null && state.errorStage == "check" -> onCheck()
-                    updateAvailable && state.downloadedFile != null -> onInstall()
-                    updateAvailable -> onDownload()
-                    else -> onCheck()
-                }
-            },
-            enabled = !state.checking && !state.downloading && !state.preparingInstall,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                when {
-                    state.preparingInstall -> "Validando…"
-                    state.checking -> "Verificando…"
-                    state.downloading -> "Baixando…"
-                    state.error != null && state.errorStage == "check" -> "Tentar verificar novamente"
-                    updateAvailable && state.downloadedFile != null ->
-                        if (state.canInstallUnknownApps) "Instalar atualização" else "Permitir instalação"
-                    updateAvailable -> if (state.error != null) "Tentar baixar novamente" else "Baixar e instalar"
-                    else -> "Verificar agora"
-                }
-            )
-        }
         HorizontalDivider()
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Verificar atualizações automaticamente", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -1148,6 +1129,33 @@ private fun UpdateSettingsScreen(
                     Text("Cancelar download")
                 }
             }
+        }
+        }
+        Button(
+            onClick = {
+                when {
+                    state.downloading || state.preparingInstall -> Unit
+                    state.error != null && state.errorStage == "check" -> onCheck()
+                    updateAvailable && state.downloadedFile != null -> onInstall()
+                    updateAvailable -> onDownload()
+                    else -> onCheck()
+                }
+            },
+            enabled = !state.checking && !state.downloading && !state.preparingInstall,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                when {
+                    state.preparingInstall -> "Validando…"
+                    state.checking -> "Verificando…"
+                    state.downloading -> "Baixando…"
+                    state.error != null && state.errorStage == "check" -> "Tentar verificar novamente"
+                    updateAvailable && state.downloadedFile != null ->
+                        if (state.canInstallUnknownApps) "Instalar atualização" else "Permitir instalação"
+                    updateAvailable -> if (state.error != null) "Tentar baixar novamente" else "Baixar e instalar"
+                    else -> "Verificar agora"
+                }
+            )
         }
     }
 }
