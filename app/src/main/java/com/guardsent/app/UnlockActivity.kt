@@ -222,6 +222,8 @@ class UnlockActivity : FragmentActivity() {
                         completed = true
                         startService(Intent(this@UnlockActivity, UsageGuardService::class.java).apply {
                             action = UsageGuardService.ACTION_AUTHENTICATED
+                            putExtra(EXTRA_PACKAGE, target)
+                            putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
                         })
                         // UnlockActivity belongs to Guardsent's task. Merely finishing it
                         // can reveal MainActivity instead of the protected application.

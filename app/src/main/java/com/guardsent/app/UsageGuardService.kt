@@ -1,12 +1,15 @@
 package com.guardsent.app
 
 import android.app.AppOpsManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Color
@@ -15,6 +18,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Process
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import android.provider.Settings
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -54,13 +60,25 @@ class UsageGuardService : Service() {
     private var running = false
     private var awaitingAuthWindow = false
     private var autoAuthAttemptedSession = -1L
+    private var authVisibleSession = -1L
+    private var receiverRegistered = false
+    private var screenWasUnavailable = false
+    private var lastPollElapsed: Long? = null
+    private var lastForegroundPackage: String? = null
+    private val eventCursor = ForegroundEventCursor()
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    private val screenEvents = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) onScreenUnavailable()
+        }
+    }
     private val authWindowTimeout = Runnable {
         if (awaitingAuthWindow) {
             awaitingAuthWindow = false
             if (GuardState.machine.blockedPackage() != null) showOverlay()
         }
     }
-    private var lastEventTime = 0L
     private val poll = object : Runnable {
         override fun run() {
             if (!running) return
@@ -69,27 +87,67 @@ class UsageGuardService : Service() {
                 return
             }
             try {
+                val elapsed = SystemClock.elapsedRealtime()
+                val previousPoll = lastPollElapsed
+                lastPollElapsed = elapsed
+                if (power?.isInteractive != true || keyguard?.isKeyguardLocked != false) {
+                    onScreenUnavailable()
+                    handler.postDelayed(this, 750L)
+                    return
+                }
                 val now = System.currentTimeMillis()
-                val events = usage.queryEvents((now - 15_000L).coerceAtLeast(lastEventTime + 1L), now)
+                val clockReset = eventCursor.lastTimestamp?.let { now < it } == true
+                if (clockReset) eventCursor.reset()
+                // A long pause (e.g. suspend or delayed service) can conceal transitions.
+                // Never preserve a temporary release over an unobserved gap.
+                val gap = previousPoll != null && (elapsed < previousPoll || elapsed - previousPoll > 3_000L)
+                val reconcile = screenWasUnavailable || gap || clockReset
+                screenWasUnavailable = false
+                if (reconcile) invalidateTemporaryAccess()
+
+                val start = eventCursor.queryStart(now, 15_000L)
+                val events = usage.queryEvents(start, now)
                 val event = UsageEvents.Event()
-                // Process transitions in order. Keeping only the latest event
-                // misses a leave-and-return within one 750 ms polling interval,
-                // potentially preserving an earlier temporary unlock.
+                val batch = mutableListOf<ForegroundEvent>()
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
                     if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
-                    lastEventTime = event.timeStamp
                     val foregroundPackage = event.packageName ?: continue
-                    // UnlockActivity shares our package name and must not clear
-                    // the protected session while the biometric prompt is shown.
+                    // The authentication Activity shares our package and must not
+                    // masquerade as a departure from the currently protected app.
                     if (foregroundPackage == packageName &&
                         event.className != MainActivity::class.java.name &&
                         event.className != GuardHomeActivity::class.java.name
                     ) continue
-                    when (GuardState.machine.onForeground(foregroundPackage)) {
-                        GuardMachine.Decision.SHOW -> showOverlay()
-                        GuardMachine.Decision.HIDE -> hideOverlay()
-                        GuardMachine.Decision.IGNORE -> Unit
+                    batch.add(ForegroundEvent(event.timeStamp, foregroundPackage, event.className.orEmpty()))
+                }
+                val accepted = eventCursor.consume(batch)
+                var action = GuardMachine.Decision.IGNORE
+                for (foreground in accepted) {
+                    lastForegroundPackage = foreground.packageName
+                    val decision = GuardState.machine.onForeground(foreground.packageName)
+                    if (decision != GuardMachine.Decision.IGNORE) action = decision
+                }
+                if (reconcile && accepted.isEmpty()) {
+                    val decision = GuardState.machine.onForeground(lastForegroundPackage)
+                    if (decision != GuardMachine.Decision.IGNORE) action = decision
+                }
+                // Process all state transitions, but update the window only for
+                // the final state. Never flash a historical app's overlay.
+                when (action) {
+                    GuardMachine.Decision.SHOW -> showOverlay()
+                    GuardMachine.Decision.HIDE -> {
+                        authVisibleSession = -1L
+                        hideOverlay()
+                    }
+                    GuardMachine.Decision.IGNORE -> {
+                        val blocked = GuardState.machine.blockedPackage()
+                        if (blocked == null && overlay != null) hideOverlay()
+                        else if (blocked != null && overlay == null && !awaitingAuthWindow &&
+                            authVisibleSession != GuardState.machine.blockedSession()) {
+                            // A transient WindowManager failure must not release a session.
+                            showOverlay()
+                        }
                     }
                 }
             } catch (_: SecurityException) {
@@ -100,9 +158,24 @@ class UsageGuardService : Service() {
         }
     }
 
+    private fun invalidateTemporaryAccess() {
+        GuardState.machine.reset()
+        authVisibleSession = -1L
+        hideOverlay()
+    }
+
+    private fun onScreenUnavailable() {
+        if (!screenWasUnavailable) {
+            screenWasUnavailable = true
+            invalidateTemporaryAccess()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         GuardState.initialize(this)
+        ContextCompat.registerReceiver(this, screenEvents, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        receiverRegistered = true
         val notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Monitoramento Guardsent", NotificationManager.IMPORTANCE_LOW))
     }
@@ -116,6 +189,7 @@ class UsageGuardService : Service() {
                 GuardState.machine.blockedPackage() == target &&
                 GuardState.machine.blockedSession() == session
             ) {
+                authVisibleSession = session
                 awaitingAuthWindow = false
                 handler.removeCallbacks(authWindowTimeout)
                 hideOverlay()
@@ -123,9 +197,14 @@ class UsageGuardService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUTHENTICATED) {
-            awaitingAuthWindow = false
-            handler.removeCallbacks(authWindowTimeout)
-            if (GuardState.machine.blockedPackage() == null) hideOverlay()
+            val session = intent.getLongExtra(UnlockActivity.EXTRA_BLOCK_SESSION, -1L)
+            // A queued success from an earlier prompt must not dismiss a new block.
+            if (session >= 0 && GuardState.machine.blockedSession() == session &&
+                GuardState.machine.blockedPackage() == null
+            ) {
+                authVisibleSession = -1L
+                hideOverlay()
+            }
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_AUTH_CANCELLED) {
@@ -136,6 +215,7 @@ class UsageGuardService : Service() {
                 GuardState.machine.blockedPackage() == target &&
                 GuardState.machine.blockedSession() == session
             ) {
+                authVisibleSession = -1L
                 awaitingAuthWindow = false
                 handler.removeCallbacks(authWindowTimeout)
                 if (hasUsageAccess(this) && Settings.canDrawOverlays(this)) showOverlay()
@@ -166,6 +246,9 @@ class UsageGuardService : Service() {
     private fun showOverlay() {
         val blockedPackage = GuardState.machine.blockedPackage() ?: return
         val blockedSession = GuardState.machine.blockedSession()
+        if (screenWasUnavailable || power?.isInteractive != true || keyguard?.isKeyguardLocked != false ||
+            authVisibleSession == blockedSession
+        ) return
         // A different protected app needs a fresh overlay and accessibility label.
         // Never keep the previous app's icon or controls on the new lock session.
         if (overlay != null && (overlayPackage != blockedPackage || overlaySession != blockedSession)) {
@@ -292,11 +375,11 @@ class UsageGuardService : Service() {
                 }, 300L)
             }
         } catch (_: WindowManager.BadTokenException) {
-            GuardState.machine.reset()
+            // Keep the blocked session; the next poll retries if permitted.
         } catch (_: SecurityException) {
-            GuardState.machine.reset()
+            // Revoked permissions are detected by the next poll.
         } catch (_: IllegalArgumentException) {
-            GuardState.machine.reset()
+            // A transient window attachment failure must not grant access.
         }
     }
 
@@ -347,6 +430,10 @@ class UsageGuardService : Service() {
 
     override fun onDestroy() {
         running = false
+        if (receiverRegistered) {
+            unregisterReceiver(screenEvents)
+            receiverRegistered = false
+        }
         handler.removeCallbacks(poll)
         handler.removeCallbacks(authWindowTimeout)
         hideOverlay()

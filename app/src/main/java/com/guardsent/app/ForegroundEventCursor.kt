@@ -1,0 +1,51 @@
+package com.guardsent.app
+
+/** Only package/activity metadata; no content from the target app. */
+internal data class ForegroundEvent(val timestamp: Long, val packageName: String, val className: String)
+
+/**
+ * UsageEvents can contain more than one transition at the same millisecond.
+ * Keep the inclusive boundary and the observed multiplicity of each event at
+ * that instant instead of advancing the next query by one millisecond.
+ */
+internal class ForegroundEventCursor {
+    var lastTimestamp: Long? = null
+        private set
+    private var boundaryCounts = emptyMap<ForegroundEvent, Int>()
+
+    fun queryStart(now: Long, lookbackMillis: Long): Long =
+        maxOf(0L, now - lookbackMillis, minOf(now, lastTimestamp ?: now - lookbackMillis))
+
+    fun reset() {
+        lastTimestamp = null
+        boundaryCounts = emptyMap()
+    }
+
+    fun consume(events: List<ForegroundEvent>): List<ForegroundEvent> {
+        val previousTimestamp = lastTimestamp
+        val previousCounts = boundaryCounts
+        val occurrences = mutableMapOf<ForegroundEvent, Int>()
+        val accepted = mutableListOf<ForegroundEvent>()
+        // UsageStats supplies time-ordered events. Stable sorting also preserves
+        // Android's relative order when different windows share a timestamp.
+        val ordered = events.sortedBy { it.timestamp }
+        for (event in ordered) {
+            if (previousTimestamp != null && event.timestamp < previousTimestamp) continue
+            val occurrence = (occurrences[event] ?: 0) + 1
+            occurrences[event] = occurrence
+            if (event.timestamp == previousTimestamp && occurrence <= (previousCounts[event] ?: 0)) continue
+            accepted.add(event)
+        }
+        val newest = ordered.lastOrNull()?.timestamp ?: return accepted
+        if (previousTimestamp == null || newest > previousTimestamp) {
+            lastTimestamp = newest
+            boundaryCounts = occurrences.filterKeys { it.timestamp == newest }
+        } else if (newest == previousTimestamp) {
+            // A partial query must not erase duplicates already consumed at the boundary.
+            boundaryCounts = (previousCounts.keys + occurrences.keys)
+                .filter { it.timestamp == newest }
+                .associateWith { maxOf(previousCounts[it] ?: 0, occurrences[it] ?: 0) }
+        }
+        return accepted
+    }
+}
