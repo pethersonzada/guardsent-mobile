@@ -50,4 +50,34 @@ class ForegroundEventCursorTest {
         cursor.consume(listOf(event(100L, "app.a")))
         assertEquals(25_000L, cursor.queryStart(40_000L, 15_000L))
     }
+    @Test fun unsortedBatchPreservesAllSameMillisecondTransitions() {
+        val cursor = ForegroundEventCursor()
+        val first = event(100L, "app.first")
+        val second = event(100L, "app.second")
+        val later = event(101L, "app.later")
+        assertEquals(listOf(first, second, later), cursor.consume(listOf(later, first, second)))
+        assertTrue(cursor.consume(listOf(second, first, later)).isEmpty())
+        assertEquals(101L, cursor.lastTimestamp)
+    }
+
+    @Test fun overlappingQueryAcceptsOnlyNewEventsAtLatestBoundary() {
+        val cursor = ForegroundEventCursor()
+        val old = event(100L, "app.old")
+        val boundary = event(200L, "app.boundary")
+        val newlyObserved = event(200L, "app.new")
+        assertEquals(listOf(old, boundary), cursor.consume(listOf(old, boundary)))
+        assertEquals(listOf(newlyObserved), cursor.consume(listOf(old, boundary, newlyObserved)))
+        assertTrue(cursor.consume(listOf(boundary, newlyObserved)).isEmpty())
+    }
+
+    @Test fun resetReacceptsPreviouslyConsumedBoundaryEvents() {
+        val cursor = ForegroundEventCursor()
+        val first = event(100L, "app.first")
+        val second = event(100L, "app.second")
+        cursor.consume(listOf(first, second))
+        cursor.reset()
+        assertEquals(null, cursor.lastTimestamp)
+        assertEquals(listOf(first, second), cursor.consume(listOf(first, second)))
+    }
+
 }
