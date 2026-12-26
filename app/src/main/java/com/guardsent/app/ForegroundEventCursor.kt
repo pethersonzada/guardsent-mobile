@@ -49,3 +49,10 @@ internal class ForegroundEventCursor {
         return accepted
     }
 }
+
+/** Bounded event replay after a permission gap; never queries before epoch zero. */
+internal fun recoveryQueryStart(now: Long, cursorStart: Long, permissionLostAt: Long?): Long {
+    if (permissionLostAt == null || permissionLostAt > now) return cursorStart
+    val maximumReplay = 6L * 60 * 60 * 1000
+    return minOf(cursorStart, maxOf(0L, now - maximumReplay, permissionLostAt))
+}
