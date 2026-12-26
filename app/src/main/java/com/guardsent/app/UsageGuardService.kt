@@ -60,10 +60,12 @@ class UsageGuardService : Service() {
     private var overlaySession: Long = -1L
     private val overlayHealth = OverlayHealthTracker()
     private var healthNotificationDegraded = false
+    private var permissionHealthDegraded = false
 
     /** Diagnóstico de falhas persistentes sem conceder acesso ao aplicativo. */
     private fun publishOverlayHealth() {
-        val degraded = overlayHealth.status == OverlayHealthTracker.Status.DEGRADED
+        val degraded = permissionHealthDegraded ||
+            overlayHealth.status == OverlayHealthTracker.Status.DEGRADED
         if (healthNotificationDegraded == degraded || !running) return
         healthNotificationDegraded = degraded
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
@@ -125,9 +127,21 @@ class UsageGuardService : Service() {
     private val poll = object : Runnable {
         override fun run() {
             if (!running) return
-            if (!hasUsageAccess(this@UsageGuardService) || !Settings.canDrawOverlays(this@UsageGuardService)) {
-                stopSelf()
+            val permissionsAvailable = hasUsageAccess(this@UsageGuardService) &&
+                Settings.canDrawOverlays(this@UsageGuardService)
+            if (!permissionsAvailable) {
+                if (!permissionHealthDegraded) {
+                    permissionHealthDegraded = true
+                    invalidateTemporaryAccess()
+                    publishOverlayHealth()
+                }
+                handler.postDelayed(this, 750L)
                 return
+            }
+            if (permissionHealthDegraded) {
+                permissionHealthDegraded = false
+                invalidateTemporaryAccess()
+                publishOverlayHealth()
             }
             try {
                 val elapsed = SystemClock.elapsedRealtime()
@@ -286,6 +300,7 @@ class UsageGuardService : Service() {
             .build()
         startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         healthNotificationDegraded = false
+        permissionHealthDegraded = false
         if (!running) {
             running = true
             GuardState.serviceConnected(true)
@@ -535,6 +550,7 @@ class UsageGuardService : Service() {
         hideOverlay()
         overlayHealth.clear()
         healthNotificationDegraded = false
+        permissionHealthDegraded = false
         GuardState.serviceConnected(false)
         super.onDestroy()
     }
