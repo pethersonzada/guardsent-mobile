@@ -59,7 +59,7 @@ class UsageGuardService : Service() {
     private var overlayPackage: String? = null
     private var overlaySession: Long = -1L
     private val overlayHealth = OverlayHealthTracker()
-    private var healthNotificationDegraded = false
+    private var lastHealthNotificationState: String? = null
     private var permissionHealthDegraded = false
     private var permissionRecoveryStart: Long? = null
 
@@ -67,8 +67,13 @@ class UsageGuardService : Service() {
     private fun publishOverlayHealth() {
         val degraded = permissionHealthDegraded ||
             overlayHealth.status == OverlayHealthTracker.Status.DEGRADED
-        if (healthNotificationDegraded == degraded || !running) return
-        healthNotificationDegraded = degraded
+        val state = when {
+            permissionHealthDegraded -> "permissions"
+            overlayHealth.status == OverlayHealthTracker.Status.DEGRADED -> "overlay"
+            else -> "normal"
+        }
+        if (lastHealthNotificationState == state || !running) return
+        lastHealthNotificationState = state
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = Notification.Builder(this, CHANNEL)
@@ -321,7 +326,7 @@ class UsageGuardService : Service() {
             .setOngoing(true)
             .build()
         startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        healthNotificationDegraded = false
+        lastHealthNotificationState = null
         permissionHealthDegraded = false
         if (!running) {
             running = true
@@ -571,7 +576,7 @@ class UsageGuardService : Service() {
         handler.removeCallbacks(authWindowTimeout)
         hideOverlay()
         overlayHealth.clear()
-        healthNotificationDegraded = false
+        lastHealthNotificationState = null
         permissionHealthDegraded = false
         GuardState.serviceConnected(false)
         super.onDestroy()
