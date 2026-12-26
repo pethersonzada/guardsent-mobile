@@ -253,6 +253,7 @@ class UsageGuardService : Service() {
             ) {
                 authVisibleSession = -1L
                 hideOverlay()
+                clearOverlayHealthIfUnblocked()
             }
             return START_NOT_STICKY
         }
