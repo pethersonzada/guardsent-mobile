@@ -174,6 +174,19 @@ internal fun ChildSessionSetupScreen(
     val adminManager = remember(context) { context.getSystemService(DevicePolicyManager::class.java) }
     val adminComponent = remember(context) { ComponentName(context, GuardsentDeviceAdminReceiver::class.java) }
     var adminEnabled by remember { mutableStateOf(adminManager?.isAdminActive(adminComponent) == true) }
+    val activity = LocalActivity.current
+    var deviceOwnerEnabled by remember { mutableStateOf(adminManager?.isDeviceOwnerApp(context.packageName) == true) }
+    DisposableEffect(activity, adminManager, adminComponent) {
+        val owner = activity as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                adminEnabled = adminManager?.isAdminActive(adminComponent) == true
+                deviceOwnerEnabled = adminManager?.isDeviceOwnerApp(context.packageName) == true
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     val requestAdmin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         adminEnabled = adminManager?.isAdminActive(adminComponent) == true
     }
@@ -271,7 +284,8 @@ internal fun ChildSessionSetupScreen(
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            if (adminEnabled) "Administrador do dispositivo ativo. Para desinstalar, será necessário desativá-lo nas configurações do Android."
+                            if (deviceOwnerEnabled) "Dispositivo gerenciado: Guardsent reconhecido como Device Owner. O bloqueio de remoção exige uma política administrativa específica."
+                            else if (adminEnabled) "Administrador do dispositivo ativo. Para desinstalar, será necessário desativá-lo nas configurações do Android."
                             else "Ative voluntariamente o administrador do dispositivo para exigir uma etapa extra antes da desinstalação.",
                             style = MaterialTheme.typography.bodyMedium
                         )
