@@ -202,6 +202,11 @@ internal fun ChildSessionSetupScreen(
     }
     val requestAdmin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         adminEnabled = adminManager?.isAdminActive(adminComponent) == true
+        if (!adminEnabled && adminHistory.getBoolean("previously_enabled", false)) {
+            adminHistory.edit().putBoolean("disabled_since_activation", true).commit()
+        }
+        adminWasDisabled = adminHistory.getBoolean("disabled_since_activation", false)
+        deviceOwnerEnabled = adminManager?.isDeviceOwnerApp(context.packageName) == true
     }
 
     var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
