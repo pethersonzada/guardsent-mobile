@@ -374,7 +374,7 @@ internal fun HiddenAppsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text("Ocultar aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text("A seleção oculta ícones apenas na Guardsent Home quando ela é a tela inicial padrão. Outros launchers, Configurações e notificações continuam mostrando os aplicativos.",
+                Text("Os ícones selecionados ficam ocultos apenas na Guardsent Home.",
                     modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.material3.Card(
@@ -383,10 +383,10 @@ internal fun HiddenAppsScreen(
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (roleHeld) "Guardsent Home ativa" else "Tela inicial opcional", style = MaterialTheme.typography.titleMedium)
                         if (!roleHeld && saved.isNotEmpty()) {
-                            Text("Há ${saved.size} aplicativo(s) selecionado(s), mas nenhum ícone está oculto no launcher atual por esta função.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${saved.size} selecionado(s). Ative a Guardsent Home para ocultar os ícones.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(if (roleHeld) "Você pode voltar ao launcher anterior nas configurações do Android."
-                            else "Para ocultar os ícones, escolha a Guardsent como tela inicial padrão. Seu launcher atual não será desinstalado.",
+                            else "A troca de tela inicial é opcional e pode ser desfeita nas configurações do Android.",
                             style = MaterialTheme.typography.bodyMedium)
                         Button(
                             onClick = {
@@ -398,6 +398,7 @@ internal fun HiddenAppsScreen(
                                 } catch (_: ActivityNotFoundException) { roleError = true }
                                 catch (_: IllegalStateException) { roleError = true }
                                 catch (_: SecurityException) { roleError = true }
+                                catch (_: RuntimeException) { roleError = true }
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) { Text(if (roleHeld) "Trocar tela inicial" else "Escolher tela inicial") }
