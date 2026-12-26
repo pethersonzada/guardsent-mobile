@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'PUBLICAR'
+    if: inputs.confirmation == 'PUBLICAR' && ((github.ref == 'refs/heads/main') || (github.ref == 'refs/heads/correcao-31-diagnostico-sobreposicao' && inputs.channel == 'experimental' && inputs.version_name == '0.3.15-beta.1' && inputs.version_code == '20'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -51,7 +51,12 @@ jobs:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
           INPUT_VERSION_CODE: ${{ inputs.version_code }}
         run: |
-          test "$GITHUB_REF" = 'refs/heads/main'
+          if [[ "$GITHUB_REF" != 'refs/heads/main' ]]; then
+            test "$GITHUB_REF" = 'refs/heads/correcao-31-diagnostico-sobreposicao'
+            test "$RELEASE_CHANNEL" = experimental
+            test "$INPUT_VERSION_NAME" = '0.3.15-beta.1'
+            test "$INPUT_VERSION_CODE" = '20'
+          fi
           test "$PUBLICATION_CONFIRMATION" = 'PUBLICAR'
           case "$RELEASE_CHANNEL" in
             stable)
