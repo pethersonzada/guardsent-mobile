@@ -2,6 +2,9 @@ name: Build signed test APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - correcao-31-diagnostico-sobreposicao
 
 permissions:
   contents: read
@@ -43,18 +46,19 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --stacktrace
+        run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PversionName=0.3.15-beta.1 -PversionCode=20 --stacktrace
       - name: Verify signed APK
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionCode=\'20\' versionName=\'0.3.15-beta.1\'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > signing-report.txt
           sha256sum "$APK" > guardsent-test.apk.sha256
           cp "$APK" guardsent-test.apk
       - name: Upload private test artifact
         uses: actions/upload-artifact@v4
         with:
-          name: guardsent-signed-test-apk
+          name: guardsent-0.3.15-beta.1-${{ github.sha }}
           path: |
             guardsent-test.apk
             guardsent-test.apk.sha256
