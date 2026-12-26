@@ -73,8 +73,11 @@ class UsageGuardService : Service() {
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle(if (degraded) "Guardsent: proteção indisponível" else "Guardsent monitorando")
-            .setContentText(if (degraded) "Falha ao exibir o bloqueio. Verifique as permissões."
-                else "Toque para gerenciar a proteção")
+            .setContentText(when {
+                permissionHealthDegraded -> "Permissões essenciais ausentes. Abra a Guardsent para restaurar a proteção."
+                overlayHealth.status == OverlayHealthTracker.Status.DEGRADED -> "Falha ao exibir o bloqueio. Abra a Guardsent para verificar."
+                else -> "Toque para gerenciar a proteção"
+            })
             .setContentIntent(open)
             .setOngoing(true)
             .build()
