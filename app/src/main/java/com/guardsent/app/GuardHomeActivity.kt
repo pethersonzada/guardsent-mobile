@@ -358,11 +358,16 @@ internal fun HiddenAppsScreen(
 ) {
     val context = LocalContext.current
     val roles = remember(context) { context.getSystemService(RoleManager::class.java) }
-    var roleHeld by remember { mutableStateOf(roles?.isRoleHeld(RoleManager.ROLE_HOME) == true) }
-    val available = roles?.isRoleAvailable(RoleManager.ROLE_HOME) == true
+    fun homeRoleHeld(): Boolean = try {
+        roles?.isRoleHeld(RoleManager.ROLE_HOME) == true
+    } catch (_: RuntimeException) { false }
+    var roleHeld by remember { mutableStateOf(homeRoleHeld()) }
+    val available = try {
+        roles?.isRoleAvailable(RoleManager.ROLE_HOME) == true
+    } catch (_: RuntimeException) { false }
     var roleError by rememberSaveable { mutableStateOf(false) }
     val requestRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        roleHeld = roles?.isRoleHeld(RoleManager.ROLE_HOME) == true
+        roleHeld = homeRoleHeld()
     }
     val apps = remember(context) { queryHideableApps(context) }
     var search by rememberSaveable { mutableStateOf("") }
