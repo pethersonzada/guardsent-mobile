@@ -1045,10 +1045,62 @@ private fun UpdateSettingsScreen(
 ) {
     val context = LocalContext.current
     val updateAvailable = state.available?.versionCode?.let { it > state.installedVersionCode } == true
+    var preferencesExpanded by rememberSaveable { mutableStateOf(false) }
     Column(modifier) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Atualizações", style = MaterialTheme.typography.headlineMedium)
-        Text("Versão instalada: ${state.installedVersionName} (${state.installedVersionCode})")
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Atualizações", style = MaterialTheme.typography.headlineLarge,
+                modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(24.dp))
+            Surface(shape = androidx.compose.foundation.shape.CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(64.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(if (updateAvailable) Icons.Outlined.Update else Icons.Outlined.Shield,
+                        contentDescription = null, modifier = Modifier.size(32.dp))
+                }
+            }
+            Text(when {
+                state.checking -> "Verificando atualizações"
+                state.downloading -> "Baixando atualização"
+                state.preparingInstall -> "Preparando instalação"
+                state.error != null -> "Não foi possível verificar a atualização"
+                updateAvailable -> "Atualização disponível"
+                state.lastCheckedAt > 0L -> "Seu Guardsent está atualizado"
+                else -> "Verifique se há atualizações"
+            }, style = MaterialTheme.typography.headlineMedium)
+            Text("Versão instalada: ${state.installedVersionName}",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = {
+                when {
+                    state.checking || state.downloading || state.preparingInstall -> Unit
+                    state.error != null && state.errorStage == "check" -> onCheck()
+                    updateAvailable && state.downloadedFile != null -> onInstall()
+                    updateAvailable -> onDownload()
+                    else -> onCheck()
+                }
+            }, enabled = !state.checking && !state.downloading && !state.preparingInstall,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(when {
+                    state.checking -> "Verificando…"
+                    state.preparingInstall -> "Validando…"
+                    state.downloading -> "Baixando…"
+                    updateAvailable && state.downloadedFile != null -> "Instalar atualização"
+                    updateAvailable -> "Baixar e instalar"
+                    else -> "Verificar atualizações"
+                })
+            }
+            Spacer(Modifier.height(24.dp))
+            androidx.compose.material3.TextButton(
+                onClick = { preferencesExpanded = !preferencesExpanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Preferências de atualização", modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Start)
+                Icon(Icons.Outlined.ChevronRight,
+                    contentDescription = if (preferencesExpanded) "Recolher" else "Expandir")
+            }
+            if (preferencesExpanded) {
         var confirmExperimental by remember { mutableStateOf(false) }
         val canSwitch = !state.checking && !state.downloading && !state.preparingInstall
         Text("Canal de atualizações", style = MaterialTheme.typography.titleMedium)
@@ -1124,6 +1176,7 @@ private fun UpdateSettingsScreen(
                 Text("Semanal")
             }
         }
+            }
         state.available?.let { release ->
             HorizontalDivider()
             Text("Versão disponível: ${release.versionName} (${UpdateChannel.fromTag(release.tagName)?.label})")
@@ -1151,32 +1204,7 @@ private fun UpdateSettingsScreen(
                 Text("Cancelar download")
             }
         }
-        Button(
-            onClick = {
-                when {
-                    state.downloading || state.preparingInstall -> Unit
-                    state.error != null && state.errorStage == "check" -> onCheck()
-                    updateAvailable && state.downloadedFile != null -> onInstall()
-                    updateAvailable -> onDownload()
-                    else -> onCheck()
-                }
-            },
-            enabled = !state.checking && !state.downloading && !state.preparingInstall,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                when {
-                    state.preparingInstall -> "Validando…"
-                    state.checking -> "Verificando…"
-                    state.downloading -> "Baixando…"
-                    state.error != null && state.errorStage == "check" -> "Tentar verificar novamente"
-                    updateAvailable && state.downloadedFile != null ->
-                        if (state.canInstallUnknownApps) "Instalar atualização" else "Permitir instalação"
-                    updateAvailable -> if (state.error != null) "Tentar baixar novamente" else "Baixar e instalar"
-                    else -> "Verificar agora"
-                }
-            )
-        }
+
     }
 }
 
