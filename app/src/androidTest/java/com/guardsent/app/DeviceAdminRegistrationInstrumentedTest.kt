@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,11 +39,15 @@ class DeviceAdminRegistrationInstrumentedTest {
         val receiver = GuardsentDeviceAdminReceiver()
         try {
             preferences.edit().clear().commit()
-            receiver.onEnabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED))
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                receiver.onEnabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED))
+            }
             assertEquals(true, preferences.getBoolean("previously_enabled", false))
             assertFalse(preferences.getBoolean("disabled_since_activation", true))
 
-            receiver.onDisabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_DISABLED))
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                receiver.onDisabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_DISABLED))
+            }
             assertEquals(true, preferences.getBoolean("disabled_since_activation", false))
 
             receiver.onEnabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED))
