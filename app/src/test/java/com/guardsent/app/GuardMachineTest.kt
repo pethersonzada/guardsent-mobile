@@ -403,4 +403,31 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
     }
 
+    @Test fun recoveryReplayBlocksAppStillForegroundAfterPermissionGap() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val oldSession = m.blockedSession()
+        m.reset()
+        val cursor = ForegroundEventCursor()
+        val events = cursor.consume(listOf(
+            ForegroundEvent(100L, "com.test.other", "Main"),
+            ForegroundEvent(200L, "com.test.protected", "Main")
+        ))
+        events.forEach { m.onForeground(it.packageName) }
+        assertEquals("com.test.protected", m.blockedPackage())
+        assertFalse(m.releaseAfterAuthentication("com.test.protected", oldSession))
+    }
+
+    @Test fun recoveryReplayDoesNotBlockAppLeftDuringPermissionGap() {
+        val m = machine()
+        m.reset()
+        val cursor = ForegroundEventCursor()
+        val events = cursor.consume(listOf(
+            ForegroundEvent(100L, "com.test.protected", "Main"),
+            ForegroundEvent(200L, "com.test.other", "Main")
+        ))
+        events.forEach { m.onForeground(it.packageName) }
+        assertEquals(null, m.blockedPackage())
+    }
+
 }
