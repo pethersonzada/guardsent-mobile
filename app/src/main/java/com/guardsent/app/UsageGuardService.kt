@@ -61,6 +61,7 @@ class UsageGuardService : Service() {
     private val overlayHealth = OverlayHealthTracker()
     private var healthNotificationDegraded = false
     private var permissionHealthDegraded = false
+    private var permissionRecoveryStart: Long? = null
 
     /** Diagnóstico de falhas persistentes sem conceder acesso ao aplicativo. */
     private fun publishOverlayHealth() {
@@ -135,6 +136,7 @@ class UsageGuardService : Service() {
             if (!permissionsAvailable) {
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
+                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
@@ -167,11 +169,16 @@ class UsageGuardService : Service() {
                 // A long pause (e.g. suspend or delayed service) can conceal transitions.
                 // Never preserve a temporary release over an unobserved gap.
                 val gap = previousPoll != null && (elapsed < previousPoll || elapsed - previousPoll > 3_000L)
-                val reconcile = screenWasUnavailable || gap || clockReset
+                val reconcile = screenWasUnavailable || gap || clockReset || permissionRecoveryStart != null
                 screenWasUnavailable = false
                 if (reconcile) invalidateTemporaryAccess()
 
-                val start = eventCursor.queryStart(now, 15_000L)
+                // Include transitions missed while permissions were revoked. A fixed
+                // 15-second window can miss an app that stayed open during recovery.
+                val recoveryStart = permissionRecoveryStart
+                val start = if (recoveryStart != null && recoveryStart <= now)
+                    minOf(eventCursor.queryStart(now, 15_000L), maxOf(now - 6 * 60 * 60 * 1000L, recoveryStart))
+                else eventCursor.queryStart(now, 15_000L)
                 val events = usage.queryEvents(start, now)
                 val event = UsageEvents.Event()
                 val batch = mutableListOf<ForegroundEvent>()
@@ -188,6 +195,7 @@ class UsageGuardService : Service() {
                     batch.add(ForegroundEvent(event.timeStamp, foregroundPackage, event.className.orEmpty()))
                 }
                 val accepted = eventCursor.consume(batch)
+                permissionRecoveryStart = null
                 var action = GuardMachine.Decision.IGNORE
                 for (foreground in accepted) {
                     lastForegroundPackage = foreground.packageName
