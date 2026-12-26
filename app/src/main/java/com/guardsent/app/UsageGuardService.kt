@@ -136,8 +136,14 @@ class UsageGuardService : Service() {
     private val poll = object : Runnable {
         override fun run() {
             if (!running) return
-            val permissionsAvailable = hasUsageAccess(this@UsageGuardService) &&
-                Settings.canDrawOverlays(this@UsageGuardService)
+            // AppOps/Settings can throw while permissions or user profiles change.
+            // Treat an unreadable permission state as unavailable, not as a crash.
+            val permissionsAvailable = try {
+                hasUsageAccess(this@UsageGuardService) &&
+                    Settings.canDrawOverlays(this@UsageGuardService)
+            } catch (_: SecurityException) {
+                false
+            }
             if (!permissionsAvailable) {
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
