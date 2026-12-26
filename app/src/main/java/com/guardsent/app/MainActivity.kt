@@ -115,6 +115,7 @@ class MainActivity : FragmentActivity() {
     private var authenticationPromptActive = false
     private val authenticationAvailable = mutableStateOf(false)
     private val active = mutableStateOf(false)
+    private val notificationsAllowed = mutableStateOf(false)
     private lateinit var updateController: UpdateController
     private lateinit var childRuntime: ChildRuntime
 
@@ -122,6 +123,8 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
         active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
+        notificationsAllowed.value = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (::updateController.isInitialized) updateController.onResume()
         window.decorView.post { requestAuthentication() }
     }
@@ -129,6 +132,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
+        notificationsAllowed.value = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         GuardState.initialize(this)
         childRuntime = ChildRuntime.get(this)
         updateController = UpdateController(this)
@@ -149,7 +154,7 @@ class MainActivity : FragmentActivity() {
                 }
             } else if (authenticated.value) {
                 stateHolder.SaveableStateProvider("guardsent") {
-                    GuardsentApp(active.value, updateController)
+                    GuardsentApp(active.value, updateController, notificationsAllowed.value)
                 }
             } else {
                 val appearance = getSharedPreferences("appearance", Context.MODE_PRIVATE)
@@ -270,10 +275,9 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
+internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean) {
     val context = LocalContext.current
-    var notificationGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    var notificationGranted by remember(notificationsAllowed) { mutableStateOf(notificationsAllowed) }
     val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationGranted = granted
     }
