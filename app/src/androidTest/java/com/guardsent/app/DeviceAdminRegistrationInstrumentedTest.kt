@@ -1,6 +1,7 @@
 package com.guardsent.app
 
 import android.app.admin.DevicePolicyManager
+import android.app.admin.DeviceAdminReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -37,14 +38,14 @@ class DeviceAdminRegistrationInstrumentedTest {
         val receiver = GuardsentDeviceAdminReceiver()
         try {
             preferences.edit().clear().commit()
-            receiver.onEnabled(context, Intent(DevicePolicyManager.ACTION_DEVICE_ADMIN_ENABLED))
+            receiver.onEnabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED))
             assertEquals(true, preferences.getBoolean("previously_enabled", false))
             assertFalse(preferences.getBoolean("disabled_since_activation", true))
 
-            receiver.onDisabled(context, Intent(DevicePolicyManager.ACTION_DEVICE_ADMIN_DISABLED))
+            receiver.onDisabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_DISABLED))
             assertEquals(true, preferences.getBoolean("disabled_since_activation", false))
 
-            receiver.onEnabled(context, Intent(DevicePolicyManager.ACTION_DEVICE_ADMIN_ENABLED))
+            receiver.onEnabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED))
             assertFalse(preferences.getBoolean("disabled_since_activation", true))
         } finally {
             preferences.edit().putBoolean("previously_enabled", previousEnabled)
