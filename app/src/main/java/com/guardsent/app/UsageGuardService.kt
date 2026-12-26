@@ -73,7 +73,6 @@ class UsageGuardService : Service() {
             else -> "normal"
         }
         if (lastHealthNotificationState == state || !running) return
-        lastHealthNotificationState = state
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = Notification.Builder(this, CHANNEL)
@@ -87,7 +86,14 @@ class UsageGuardService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification)
+        try {
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification)
+            lastHealthNotificationState = state
+        } catch (_: SecurityException) {
+            // Notification permission can change independently of monitoring access.
+            // Keep the state uncached so the next health update can retry.
+            lastHealthNotificationState = null
+        }
     }
 
     private fun clearOverlayHealthIfUnblocked() {
