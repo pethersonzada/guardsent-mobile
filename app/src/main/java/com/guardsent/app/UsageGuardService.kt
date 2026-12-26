@@ -144,14 +144,12 @@ class UsageGuardService : Service() {
                 return
             }
             if (permissionHealthDegraded) {
-                permissionHealthDegraded = false
-                // Permission loss can hide foreground transitions. Rebuild the cursor
-                // from a fresh lookback rather than trusting the old boundary.
+                // Do not advertise recovery before the usage query succeeds.
+                // Replaying from the permission gap must survive a failed query.
                 eventCursor.reset()
                 lastPollElapsed = null
                 lastForegroundPackage = null
                 invalidateTemporaryAccess()
-                publishOverlayHealth()
             }
             try {
                 val elapsed = SystemClock.elapsedRealtime()
@@ -194,6 +192,10 @@ class UsageGuardService : Service() {
                 }
                 val accepted = eventCursor.consume(batch)
                 permissionRecoveryStart = null
+                if (permissionHealthDegraded) {
+                    permissionHealthDegraded = false
+                    publishOverlayHealth()
+                }
                 var action = GuardMachine.Decision.IGNORE
                 for (foreground in accepted) {
                     lastForegroundPackage = foreground.packageName
