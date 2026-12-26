@@ -235,7 +235,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
                 if (profiles.save(profile)) ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
             }
         }
-    } finally { pin.fill('\u005c\u0075\u0030\u0030\u0030\u0030') }
+    } finally { pin.fill('\u0000') }
 
     suspend fun start(pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int): ParentSessionActionResult =
         action(pin) {
