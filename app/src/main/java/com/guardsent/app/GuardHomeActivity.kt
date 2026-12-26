@@ -46,6 +46,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -362,6 +366,14 @@ internal fun HiddenAppsScreen(
         roles?.isRoleHeld(RoleManager.ROLE_HOME) == true
     } catch (_: RuntimeException) { false }
     var roleHeld by remember { mutableStateOf(homeRoleHeld()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, roles) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) roleHeld = homeRoleHeld()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val available = try {
         roles?.isRoleAvailable(RoleManager.ROLE_HOME) == true
     } catch (_: RuntimeException) { false }
