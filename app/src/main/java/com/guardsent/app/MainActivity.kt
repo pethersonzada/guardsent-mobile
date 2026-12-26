@@ -15,6 +15,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.PaddingValues
@@ -270,6 +272,11 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 @Composable
 internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val context = LocalContext.current
+    var notificationGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationGranted = granted
+    }
     val updateState by updates.state.collectAsState()
     val selected by GuardState.selected.collectAsState()
     val connected by GuardState.connected.collectAsState()
@@ -592,9 +599,10 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                         PermissionActionRow(
                             title = "Notificações",
                             subtitle = "Mostra o estado do monitoramento na barra do Android",
-                            granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+                            granted = notificationGranted,
                             onClick = {
-                                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                if (!notificationGranted) requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                             }
                         )
