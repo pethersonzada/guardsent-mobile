@@ -51,7 +51,9 @@ jobs:
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionCode=\'20\' versionName=\'0.3.15-beta.1\'"
+          BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "versionCode='20'"
+          printf '%s\n' "$BADGING" | grep -F "versionName='0.3.15-beta.1'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > signing-report.txt
           sha256sum "$APK" > guardsent-test.apk.sha256
           cp "$APK" guardsent-test.apk
