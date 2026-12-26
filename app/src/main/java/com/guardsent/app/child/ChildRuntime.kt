@@ -71,6 +71,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
     private val power = context.getSystemService(PowerManager::class.java)
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
     private val sessions = ChildSessionRepository(ChildSessionPreferences(context))
+    private val profiles = MonitoringProfileStore(context)
     private val biometricKeys = AndroidParentBiometricKeys()
     private val biometricGate = ParentBiometricGate(biometricKeys)
     private val pins = ParentPinRepository(ParentPinPreferences(context),
@@ -218,6 +219,23 @@ internal class ChildRuntime private constructor(private val context: Context) {
             }
         }
     } finally { code.fill('\u0000'); newPin.fill('\u0000') }
+
+    suspend fun readProfiles(): List<MonitoringProfile> = withContext(Dispatchers.IO) {
+        gate.withLock { profiles.read() }
+    }
+
+    /** Changing a saved policy requires the parental PIN and an idle session. */
+    suspend fun saveProfile(pin: CharArray, profile: MonitoringProfile): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                if (controller.read() != ChildSessionResult.Idle ||
+                    !MonitoringProfilePolicy.valid(profile)) return@withLock ParentPinResult.Unavailable
+                val auth = pins.verify(pin, clock())
+                if (auth != ParentPinResult.Accepted) return@withLock auth
+                if (profiles.save(profile)) ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
+            }
+        }
+    } finally { pin.fill('\u005c\u0075\u0030\u0030\u0030\u0030') }
 
     suspend fun start(pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int): ParentSessionActionResult =
         action(pin) {
