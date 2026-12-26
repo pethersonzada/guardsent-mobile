@@ -140,6 +140,11 @@ class UsageGuardService : Service() {
             }
             if (permissionHealthDegraded) {
                 permissionHealthDegraded = false
+                // Permission loss can hide foreground transitions. Rebuild the cursor
+                // from a fresh lookback rather than trusting the old boundary.
+                eventCursor.reset()
+                lastPollElapsed = null
+                lastForegroundPackage = null
                 invalidateTemporaryAccess()
                 publishOverlayHealth()
             }
