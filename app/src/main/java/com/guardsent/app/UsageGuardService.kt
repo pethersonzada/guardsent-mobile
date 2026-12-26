@@ -176,9 +176,7 @@ class UsageGuardService : Service() {
                 // Include transitions missed while permissions were revoked. A fixed
                 // 15-second window can miss an app that stayed open during recovery.
                 val recoveryStart = permissionRecoveryStart
-                val start = if (recoveryStart != null && recoveryStart <= now)
-                    minOf(eventCursor.queryStart(now, 15_000L), maxOf(now - 6 * 60 * 60 * 1000L, recoveryStart))
-                else eventCursor.queryStart(now, 15_000L)
+                val start = recoveryQueryStart(now, eventCursor.queryStart(now, 15_000L), recoveryStart)
                 val events = usage.queryEvents(start, now)
                 val event = UsageEvents.Event()
                 val batch = mutableListOf<ForegroundEvent>()
