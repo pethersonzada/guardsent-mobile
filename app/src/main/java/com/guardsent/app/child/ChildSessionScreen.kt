@@ -174,6 +174,9 @@ internal fun ChildSessionSetupScreen(
     val adminManager = remember(context) { context.getSystemService(DevicePolicyManager::class.java) }
     val adminComponent = remember(context) { ComponentName(context, GuardsentDeviceAdminReceiver::class.java) }
     var adminEnabled by remember { mutableStateOf(adminManager?.isAdminActive(adminComponent) == true) }
+    val adminHistory = remember(context) { context.getSharedPreferences("guardsent_admin_status", android.content.Context.MODE_PRIVATE) }
+    var adminWasDisabled by remember { mutableStateOf(adminHistory.getBoolean("disabled_since_activation", false)) }
+
     val activity = LocalActivity.current
     var deviceOwnerEnabled by remember { mutableStateOf(adminManager?.isDeviceOwnerApp(context.packageName) == true) }
     DisposableEffect(activity, adminManager, adminComponent) {
@@ -181,6 +184,7 @@ internal fun ChildSessionSetupScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 adminEnabled = adminManager?.isAdminActive(adminComponent) == true
+                adminWasDisabled = adminHistory.getBoolean("disabled_since_activation", false)
                 deviceOwnerEnabled = adminManager?.isDeviceOwnerApp(context.packageName) == true
             }
         }
@@ -289,6 +293,10 @@ internal fun ChildSessionSetupScreen(
                             else "Ative voluntariamente o administrador do dispositivo para exigir uma etapa extra antes da desinstalação.",
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        if (adminWasDisabled && !adminEnabled) {
+                            Text("A proteção administrativa foi desativada desde sua última ativação. O responsável deve revisar as configurações.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        }
                         Text("Esta proteção pode ser desativada pelo proprietário do aparelho e não impede a atuação do Google Play Protect.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (!adminEnabled) OutlinedButton(
