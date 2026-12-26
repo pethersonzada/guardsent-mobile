@@ -80,4 +80,23 @@ class ForegroundEventCursorTest {
         assertEquals(listOf(first, second), cursor.consume(listOf(first, second)))
     }
 
+    @Test fun recoveryReplaysFromPermissionLossBeyondNormalLookback() {
+        val now = 1_000_000L
+        assertEquals(900_000L, recoveryQueryStart(now, 985_000L, 900_000L))
+    }
+
+    @Test fun recoveryIsBoundedToSixHours() {
+        val now = 30_000_000L
+        assertEquals(now - 21_600_000L, recoveryQueryStart(now, now - 15_000L, 1L))
+    }
+
+    @Test fun recoveryWithoutGapUsesNormalWindow() {
+        assertEquals(985_000L, recoveryQueryStart(1_000_000L, 985_000L, null))
+        assertEquals(985_000L, recoveryQueryStart(1_000_000L, 985_000L, 1_000_001L))
+    }
+
+    @Test fun recoveryNeverQueriesNegativeTimestamp() {
+        assertEquals(0L, recoveryQueryStart(10_000L, 0L, 0L))
+    }
+
 }
