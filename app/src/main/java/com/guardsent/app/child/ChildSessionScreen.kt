@@ -74,6 +74,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import com.guardsent.app.AdminProtectionHistory
 import com.guardsent.app.GuardsentDeviceAdminReceiver
 import com.guardsent.app.GuardState
 import com.guardsent.app.HiddenAppsStore
@@ -176,12 +177,21 @@ internal fun ChildSessionSetupScreen(
     var adminEnabled by remember { mutableStateOf(adminManager?.isAdminActive(adminComponent) == true) }
     val adminHistory = remember(context) { context.getSharedPreferences("guardsent_admin_status", android.content.Context.MODE_PRIVATE) }
     var adminWasDisabled by remember { mutableStateOf(adminHistory.getBoolean("disabled_since_activation", false)) }
-    LaunchedEffect(adminEnabled) {
-        if (!adminEnabled && adminHistory.getBoolean("previously_enabled", false)) {
-            adminHistory.edit().putBoolean("disabled_since_activation", true).commit()
-            adminWasDisabled = true
+    fun reconcileAdminHistory(active: Boolean) {
+        val current = AdminProtectionHistory(
+            adminHistory.getBoolean("previously_enabled", false),
+            adminHistory.getBoolean("disabled_since_activation", false)
+        )
+        val next = current.reconcile(active)
+        if (next != current) {
+            adminHistory.edit()
+                .putBoolean("previously_enabled", next.previouslyEnabled)
+                .putBoolean("disabled_since_activation", next.disabledSinceActivation)
+                .commit()
         }
+        adminWasDisabled = next.disabledSinceActivation
     }
+    LaunchedEffect(adminEnabled) { reconcileAdminHistory(adminEnabled) }
 
     val activity = LocalActivity.current
     var deviceOwnerEnabled by remember { mutableStateOf(adminManager?.isDeviceOwnerApp(context.packageName) == true) }
@@ -190,10 +200,7 @@ internal fun ChildSessionSetupScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 adminEnabled = adminManager?.isAdminActive(adminComponent) == true
-                if (!adminEnabled && adminHistory.getBoolean("previously_enabled", false)) {
-                    adminHistory.edit().putBoolean("disabled_since_activation", true).commit()
-                }
-                adminWasDisabled = adminHistory.getBoolean("disabled_since_activation", false)
+                reconcileAdminHistory(adminEnabled)
                 deviceOwnerEnabled = adminManager?.isDeviceOwnerApp(context.packageName) == true
             }
         }
@@ -202,10 +209,7 @@ internal fun ChildSessionSetupScreen(
     }
     val requestAdmin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         adminEnabled = adminManager?.isAdminActive(adminComponent) == true
-        if (!adminEnabled && adminHistory.getBoolean("previously_enabled", false)) {
-            adminHistory.edit().putBoolean("disabled_since_activation", true).commit()
-        }
-        adminWasDisabled = adminHistory.getBoolean("disabled_since_activation", false)
+        reconcileAdminHistory(adminEnabled)
         deviceOwnerEnabled = adminManager?.isDeviceOwnerApp(context.packageName) == true
     }
 
