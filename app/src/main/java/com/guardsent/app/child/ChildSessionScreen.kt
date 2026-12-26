@@ -176,6 +176,12 @@ internal fun ChildSessionSetupScreen(
     var adminEnabled by remember { mutableStateOf(adminManager?.isAdminActive(adminComponent) == true) }
     val adminHistory = remember(context) { context.getSharedPreferences("guardsent_admin_status", android.content.Context.MODE_PRIVATE) }
     var adminWasDisabled by remember { mutableStateOf(adminHistory.getBoolean("disabled_since_activation", false)) }
+    LaunchedEffect(adminEnabled) {
+        if (!adminEnabled && adminHistory.getBoolean("previously_enabled", false)) {
+            adminHistory.edit().putBoolean("disabled_since_activation", true).commit()
+            adminWasDisabled = true
+        }
+    }
 
     val activity = LocalActivity.current
     var deviceOwnerEnabled by remember { mutableStateOf(adminManager?.isDeviceOwnerApp(context.packageName) == true) }
