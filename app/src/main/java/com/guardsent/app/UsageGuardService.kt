@@ -233,6 +233,7 @@ class UsageGuardService : Service() {
                 // queryEvents. Do not silently discard the foreground warning.
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
+                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
