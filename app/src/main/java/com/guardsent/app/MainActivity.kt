@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
+import android.Manifest
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.fragment.app.FragmentActivity
@@ -586,6 +588,17 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)))
                         }
                     )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        PermissionActionRow(
+                            title = "Notificações",
+                            subtitle = "Mostra o estado do monitoramento na barra do Android",
+                            granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+                            onClick = {
+                                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                            }
+                        )
+                    }
                 }
                 "aplicativos" -> Column(
                     Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
