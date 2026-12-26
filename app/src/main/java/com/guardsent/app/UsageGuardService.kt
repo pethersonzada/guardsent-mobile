@@ -218,8 +218,13 @@ class UsageGuardService : Service() {
                     }
                 }
             } catch (_: SecurityException) {
-                stopSelf()
-                return
+                // Usage access can be revoked between the permission check and
+                // queryEvents. Do not silently discard the foreground warning.
+                if (!permissionHealthDegraded) {
+                    permissionHealthDegraded = true
+                    invalidateTemporaryAccess()
+                    publishOverlayHealth()
+                }
             }
             handler.postDelayed(this, 750L)
         }
