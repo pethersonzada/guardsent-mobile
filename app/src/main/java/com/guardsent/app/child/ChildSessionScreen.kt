@@ -203,6 +203,15 @@ internal fun ChildSessionSetupScreen(
     val filtered = remember(apps, search) { apps.filter { search.isBlank() || it.label.contains(search.trim(), true) || it.packageName.contains(search.trim(), true) } }
     val minutes = duration.toIntOrNull()
     val validDuration = minutes != null && minutes in 1..ChildSessionEngine.MAX_DURATION_MINUTES
+    var savedProfiles by remember { mutableStateOf<List<MonitoringProfile>>(emptyList()) }
+    var profileName by rememberSaveable { mutableStateOf("") }
+    var minimumAge by rememberSaveable { mutableStateOf("6") }
+    var maximumAge by rememberSaveable { mutableStateOf("12") }
+    var profileToSave by remember { mutableStateOf<MonitoringProfile?>(null) }
+    LaunchedEffect(Unit) {
+        try { savedProfiles = runtime.readProfiles() }
+        catch (_: Exception) { message = "Não foi possível carregar os perfis salvos." }
+    }
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
     BackHandler(enabled = busy) { }
 
@@ -238,6 +247,23 @@ internal fun ChildSessionSetupScreen(
             pinMessage(result)
         }
     )
+    profileToSave?.let { profile ->
+        CredentialDialog(
+            title = "Salvar perfil",
+            description = "Confirme o PIN parental para salvar as regras de ${profile.name}.",
+            confirmLabel = "Salvar",
+            onDismiss = { profileToSave = null },
+            action = { entered ->
+                val result = runtime.saveProfile(entered, profile)
+                if (result == ParentPinResult.Accepted) {
+                    savedProfiles = runtime.readProfiles()
+                    notice = "Perfil ${profile.name} salvo."
+                    profileToSave = null
+                }
+                pinMessage(result)
+            }
+        )
+    }
     if (confirmStart) CredentialDialog(
         title = "Iniciar sessão",
         description = "${minutes ?: 0} min · ${selected.size} aplicativo(s) permitido(s)",
@@ -346,6 +372,68 @@ internal fun ChildSessionSetupScreen(
                                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ativar monitoramento") }
                             }
                         }
+                    }
+                }
+            }
+            if (pinStatus == ParentPinStatus.CONFIGURED) {
+                item {
+                    Text("Perfis salvos", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() })
+                    if (savedProfiles.isEmpty()) {
+                        Text("Nenhum perfil salvo. Configure as regras abaixo para criar um.")
+                    }
+                    savedProfiles.forEach { profile ->
+                        OutlinedButton(
+                            onClick = {
+                                profileName = profile.name
+                                minimumAge = profile.minimumAge.toString()
+                                maximumAge = profile.maximumAge.toString()
+                                allowed = profile.allowedPackages
+                                modeName = profile.timeMode.name
+                                if (profile.durationMinutes != null) {
+                                    duration = profile.durationMinutes.toString()
+                                    customDuration = profile.durationMinutes !in setOf(30, 60, 120)
+                                } else {
+                                    notice = "Perfil sem limite de tempo carregado. Sessões indeterminadas ainda não estão disponíveis; escolha uma duração."
+                                }
+                            },
+                            enabled = canConfigure,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Text("${profile.name} · ${profile.minimumAge}–${profile.maximumAge} anos · " +
+                                (profile.durationMinutes?.let { "${it} min" } ?: "Sem limite"))
+                        }
+                    }
+                    if (canConfigure) {
+                        OutlinedTextField(value = profileName, onValueChange = { profileName = it.take(MonitoringProfilePolicy.MAX_NAME_LENGTH) },
+                            label = { Text("Nome do perfil") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(value = minimumAge, onValueChange = { minimumAge = it.filter(Char::isDigit).take(2) },
+                                label = { Text("Idade mínima") }, modifier = Modifier.weight(1f), singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            OutlinedTextField(value = maximumAge, onValueChange = { maximumAge = it.filter(Char::isDigit).take(2) },
+                                label = { Text("Idade máxima") }, modifier = Modifier.weight(1f), singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        }
+                        Button(
+                            onClick = {
+                                val existing = savedProfiles.firstOrNull { it.name.equals(profileName.trim(), true) }
+                                val draft = MonitoringProfile(
+                                    id = existing?.id ?: newChildSessionId(),
+                                    name = profileName.trim(),
+                                    minimumAge = minimumAge.toIntOrNull() ?: -1,
+                                    maximumAge = maximumAge.toIntOrNull() ?: -1,
+                                    allowedPackages = selected,
+                                    durationMinutes = minutes,
+                                    timeMode = mode
+                                )
+                                if (MonitoringProfilePolicy.canSave(savedProfiles, draft) && selected.isNotEmpty()) {
+                                    profileToSave = draft
+                                } else message = "Verifique o nome, a faixa etária, a duração e os aplicativos permitidos."
+                            },
+                            enabled = validDuration && selected.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text("Salvar perfil com PIN parental") }
                     }
                 }
             }
