@@ -400,10 +400,15 @@ internal fun HiddenAppsScreen(
                                     val intent = if (!roleHeld && available && roles != null) roles.createRequestRoleIntent(RoleManager.ROLE_HOME)
                                         else Intent(Settings.ACTION_HOME_SETTINGS)
                                     requestRole.launch(intent)
-                                } catch (_: ActivityNotFoundException) { roleError = true }
-                                catch (_: IllegalStateException) { roleError = true }
-                                catch (_: SecurityException) { roleError = true }
-                                catch (_: RuntimeException) { roleError = true }
+                                } catch (_: RuntimeException) {
+                                    // Some launchers/ROMs reject the role picker. Let the user
+                                    // choose a home app through Android settings instead.
+                                    try {
+                                        context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                                    } catch (_: RuntimeException) {
+                                        roleError = true
+                                    }
+                                }
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) { Text(if (roleHeld) "Trocar tela inicial" else "Escolher tela inicial") }
