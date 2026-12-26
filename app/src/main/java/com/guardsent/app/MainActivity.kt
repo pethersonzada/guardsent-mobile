@@ -273,7 +273,6 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
     val connected by GuardState.connected.collectAsState()
     val apps = remember { queryLaunchableApps(context) }
     var page by rememberSaveable { mutableStateOf("inicio") }
-    var lastSettingsPage by rememberSaveable { mutableStateOf("configuracoes") }
     var appSearch by rememberSaveable { mutableStateOf("") }
     var pendingApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
@@ -297,15 +296,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
             pendingHidden = hidden
             hiddenError = false
         }
-        if (destination == "configuracoes" && page !in setOf("configuracoes", "aparencia", "seguranca", "atualizacoes", "crianca", "ocultar")) {
-            page = lastSettingsPage
-        } else {
-            page = destination
-            if (destination in setOf("aparencia", "seguranca", "atualizacoes", "crianca") ||
-                (destination == "ocultar" && hiddenReturnTo == "configuracoes")) {
-                lastSettingsPage = destination
-            }
-        }
+        page = destination
     }
     fun saveHidden(): Boolean {
         if (!HiddenAppsStore.save(context, pendingHidden)) {
@@ -432,7 +423,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController) {
                             selected = page == destination || (settingsSubpage && destination == "configuracoes") ||
                                 (hiddenFromCatalog && destination == "aplicativos"),
                             onClick = {
-                                if (destination != "configuracoes" || !settingsSubpage) navigate(destination)
+                                navigate(destination)
                             },
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) },
