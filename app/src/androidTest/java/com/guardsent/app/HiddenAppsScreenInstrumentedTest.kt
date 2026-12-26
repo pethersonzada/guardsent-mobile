@@ -34,7 +34,7 @@ class HiddenAppsScreenInstrumentedTest {
             )
         }
         compose.onNodeWithText(
-            "Há 1 aplicativo(s) selecionado(s), mas nenhum ícone está oculto no launcher atual por esta função."
+            "1 selecionado(s). Ative a Guardsent Home para ocultar os ícones."
         ).assertIsDisplayed()
     }
 }

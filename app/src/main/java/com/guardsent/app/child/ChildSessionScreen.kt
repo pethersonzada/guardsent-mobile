@@ -1,6 +1,8 @@
 package com.guardsent.app.child
 
 import android.Manifest
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -72,6 +74,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import com.guardsent.app.GuardsentDeviceAdminReceiver
 import com.guardsent.app.GuardState
 import com.guardsent.app.HiddenAppsStore
 import com.guardsent.app.HomeAppIcon
@@ -168,6 +171,33 @@ internal fun ChildSessionSetupScreen(
     val biometricEnabled by runtime.biometricEnabled.collectAsState()
     val biometricAvailable = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
     val roleManager = remember(context) { context.getSystemService(RoleManager::class.java) }
+    val adminManager = remember(context) { context.getSystemService(DevicePolicyManager::class.java) }
+    val adminComponent = remember(context) { ComponentName(context, GuardsentDeviceAdminReceiver::class.java) }
+    var adminEnabled by remember { mutableStateOf(adminManager?.isAdminActive(adminComponent) == true) }
+    val adminHistory = remember(context) { context.getSharedPreferences("guardsent_admin_status", android.content.Context.MODE_PRIVATE) }
+    var adminWasDisabled by remember { mutableStateOf(adminHistory.getBoolean("disabled_since_activation", false)) }
+
+    val activity = LocalActivity.current
+    var deviceOwnerEnabled by remember { mutableStateOf(adminManager?.isDeviceOwnerApp(context.packageName) == true) }
+    DisposableEffect(activity, adminManager, adminComponent) {
+        val owner = activity as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                adminEnabled = adminManager?.isAdminActive(adminComponent) == true
+                if (!adminEnabled && adminHistory.getBoolean("previously_enabled", false)) {
+                    adminHistory.edit().putBoolean("disabled_since_activation", true).commit()
+                }
+                adminWasDisabled = adminHistory.getBoolean("disabled_since_activation", false)
+                deviceOwnerEnabled = adminManager?.isDeviceOwnerApp(context.packageName) == true
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
+    val requestAdmin = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        adminEnabled = adminManager?.isAdminActive(adminComponent) == true
+    }
+
     var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
     var notifications by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
     val chooseHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -255,6 +285,41 @@ internal fun ChildSessionSetupScreen(
                 Text("Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                 Text("Defina o tempo e os aplicativos disponíveis. Iniciar exige o PIN; encerrar ou ampliar exige autorização parental.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (deviceOwnerEnabled) "Dispositivo gerenciado: Guardsent reconhecido como Device Owner. O bloqueio de remoção exige uma política administrativa específica."
+                            else if (adminEnabled) "Administrador do dispositivo ativo. Para desinstalar, será necessário desativá-lo nas configurações do Android."
+                            else "Ative voluntariamente o administrador do dispositivo para exigir uma etapa extra antes da desinstalação.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (adminWasDisabled && !adminEnabled) {
+                            Text("A proteção administrativa foi desativada desde sua última ativação. O responsável deve revisar as configurações.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text("Esta proteção pode ser desativada pelo proprietário do aparelho e não impede a atuação do Google Play Protect.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!adminEnabled) OutlinedButton(
+                            onClick = {
+                                try {
+                                    requestAdmin.launch(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                                        putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                            "Opcional: exige desativar o administrador antes de desinstalar o Guardsent.")
+                                    })
+                                } catch (_: Exception) { message = "Não foi possível abrir a ativação do administrador." }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text("Ativar proteção opcional") }
+                        else TextButton(onClick = {
+                            try { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                            catch (_: Exception) { message = "Não foi possível abrir as configurações de segurança." }
+                        }) { Text("Gerenciar nas configurações do Android") }
+                    }
+                }
             }
             if (pinStatus == ParentPinStatus.NONE) {
                 item {
