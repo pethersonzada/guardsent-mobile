@@ -54,4 +54,7 @@ internal object MonitoringProfilePolicy {
      */
     fun sessionDuration(profile: MonitoringProfile): Int? =
         profile.takeIf(::valid)?.durationMinutes
+
+    /** An unlimited template must not inherit a previously selected duration. */
+    fun durationInput(profile: MonitoringProfile): String = profile.durationMinutes?.toString().orEmpty()
 }

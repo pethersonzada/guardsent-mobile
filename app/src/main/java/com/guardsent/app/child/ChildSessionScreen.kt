@@ -470,10 +470,11 @@ internal fun ChildSessionSetupScreen(
                                 maximumAge = profile.maximumAge.toString()
                                 allowed = profile.allowedPackages
                                 modeName = profile.timeMode.name
+                                duration = MonitoringProfilePolicy.durationInput(profile)
                                 if (profile.durationMinutes != null) {
-                                    duration = profile.durationMinutes.toString()
                                     customDuration = profile.durationMinutes !in setOf(30, 60, 120)
                                 } else {
+                                    customDuration = true
                                     notice = "Perfil sem limite de tempo carregado. Sessões indeterminadas ainda não estão disponíveis; escolha uma duração."
                                 }
                             },

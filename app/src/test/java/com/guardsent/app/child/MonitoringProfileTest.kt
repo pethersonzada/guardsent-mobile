@@ -19,6 +19,8 @@ class MonitoringProfileTest {
         val unlimited = profile(duration = null)
         assertTrue(MonitoringProfilePolicy.valid(unlimited))
         assertNull(MonitoringProfilePolicy.sessionDuration(unlimited))
+        assertEquals("", MonitoringProfilePolicy.durationInput(unlimited))
+        assertEquals("45", MonitoringProfilePolicy.durationInput(profile()))
     }
 
     @Test fun rejectsInvalidAgeRangesAndEmptyNames() {
