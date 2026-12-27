@@ -25,3 +25,15 @@ CI não substitui homologação física. Não registrar conteúdo pessoal. Não 
 - Android device tests #118: falha de infraestrutura antes dos testes; Maven Central respondeu HTTP 429 ao resolver dependências Gradle (por exemplo kotlin-reflect e protobuf-java-util). Não classificar como regressão funcional.
 - O script `scripts/run-device-tests.sh` repete no máximo três vezes somente falhas com HTTP 429; outras falhas permanecem imediatas. Verificar o próximo workflow, sem assumir sucesso antecipado.
 - Resumo de perfis no Início: carregamento deslocado para Dispatchers.IO; confirmar no aparelho ausência de travamento e atualização após editar perfis.
+
+## Configuração de bloqueios e escopo do filtro adulto
+
+- [ ] Em Início e Ajustes, abrir **Configurar bloqueios**; voltar e alternar abas sem perder o destino.
+- [ ] Selecionar aplicativo na tela **Bloquear**, salvar e reabrir a configuração. A engrenagem individual controla o tempo de reautenticação existente.
+- [ ] Conferir estado ativo/inativo e permissões na tela de bloqueios, inclusive com monitoramento parado.
+- [ ] Abrir sessões infantis pela nova tela, confirmar PIN, lista permitida e duração sem perder dados.
+- [ ] Confirmar que **Filtrar conteúdo adulto** é apresentado como indisponível, sem chave funcional, sem prometer proteção de rede inexistente.
+
+**Decisão de produto:** a área centraliza mecanismos já implementados. Filtro de conteúdo adulto (#23) permanece pendente e não é habilitado por esta interface. Implementação futura exige mecanismo de rede explícito (por exemplo VPN local ou DNS compatível), consentimento separado, testes em Wi-Fi/dados móveis, exceções, recuperação, privacidade, limites de DNS criptografado e compatibilidade com outras VPNs. Não adicionar coleta de URLs, histórico de navegação ou conteúdo pessoal para simular filtragem.
+
+**Auditoria:** Android CI #353 e Android device tests #123 passaram no commit 979cd950. Os commits seguintes requerem nova validação.
