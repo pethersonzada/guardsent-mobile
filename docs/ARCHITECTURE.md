@@ -2,6 +2,8 @@
 
 Documento sobre o código desta branch; recursos ainda podem depender de validação física e não estar nas releases públicas.
 
+O projeto usa `minSdk 34` (Android 14) e `targetSdk 36` (Android 16). A instalação em Android 13 ou anterior não é suportada por esta configuração.
+
 ## Componentes
 
 - `MainActivity.kt`: interface Jetpack Compose/Material 3, autenticação para gerenciar a Guardsent, seleção de aplicativos, ajustes e atualizações.

@@ -29,6 +29,8 @@ Baixe somente o APK assinado da [página oficial de releases](https://github.com
 
 Para monitorar apps, conceda manualmente acesso ao uso e permissão para exibir sobre outros aplicativos. Em certos aparelhos, o Android restringe execução em segundo plano. O serviço pode ser interrompido, e o prompt automático pode falhar em alguns modelos.
 
+Esta branch exige Android 14 ou superior (`minSdk 34`) e tem como alvo Android 16 (`targetSdk 36`). Esses requisitos de compilação não indicam homologação em todos os aparelhos ou versões.
+
 ## Como funciona
 
 A Guardsent observa eventos de primeiro plano por `UsageStatsManager` e exibe `TYPE_APPLICATION_OVERLAY` quando detecta um app selecionado. `UnlockActivity` delega a autenticação do dispositivo ao Android e só libera a sessão correspondente. A biometria e a credencial do dispositivo não são recebidas pelo aplicativo. O modo criança usa um PIN parental independente: a entrada é processada localmente e o aplicativo guarda um verificador protegido, não o PIN em texto claro no armazenamento persistente. Não usa conta, backend, anúncios ou telemetria; a rede é usada para atualizações.

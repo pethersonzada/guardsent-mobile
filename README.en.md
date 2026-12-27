@@ -22,6 +22,8 @@ The app does not receive fingerprint data or the device credential. The parental
 
 Download signed APKs only from [official releases](https://github.com/pethersonzada/guardsent-mobile/releases). Installing an update requires confirmation in Android. To monitor apps, the user must grant usage access and overlay permission. Device manufacturers may restrict background execution.
 
+This branch requires Android 14 or later (`minSdk 34`) and targets Android 16 (`targetSdk 36`). These build settings do not imply that every device or Android version has been tested.
+
 Development requires JDK 17 and Android SDK 36:
 
 ```sh
