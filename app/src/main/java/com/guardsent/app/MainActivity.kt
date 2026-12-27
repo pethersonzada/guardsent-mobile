@@ -280,6 +280,17 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         notificationGranted = monitoringNotificationsAvailable(context)
     }
     var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
+    var permissionSettingsError by rememberSaveable { mutableStateOf(false) }
+    fun openPermissionSettings(intent: Intent) {
+        permissionSettingsError = false
+        try {
+            context.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            permissionSettingsError = true
+        } catch (_: SecurityException) {
+            permissionSettingsError = true
+        }
+    }
     val updateState by updates.state.collectAsState()
     val selected by GuardState.selected.collectAsState()
     val relockMinutes by GuardState.relockMinutes.collectAsState()
@@ -636,18 +647,22 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         }
                     }
                     Text("Permissões", style = MaterialTheme.typography.titleLarge)
+                    if (permissionSettingsError) {
+                        Text("Não foi possível abrir a configuração. Revise as permissões nos Ajustes do Android.",
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                     PermissionActionRow(
                         title = "Dados de uso",
                         subtitle = "Detecta aplicativos abertos",
                         granted = usageGranted,
-                        onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                        onClick = { openPermissionSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                     )
                     PermissionActionRow(
                         title = "Sobreposição",
                         subtitle = "Mostra a tela de bloqueio",
                         granted = overlayGranted,
                         onClick = {
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)))
+                            openPermissionSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)))
                         }
                     )
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
