@@ -504,7 +504,7 @@ internal fun ChildSessionSetupScreen(
                         }
                         TextButton(
                             onClick = { profileToDelete = profile },
-                            enabled = canConfigure,
+                            enabled = !busy,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) { Text("Excluir ${profile.name}") }
                     }
