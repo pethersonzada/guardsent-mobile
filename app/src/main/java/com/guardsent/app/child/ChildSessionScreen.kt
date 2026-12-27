@@ -230,6 +230,7 @@ internal fun ChildSessionSetupScreen(
     var message by remember { mutableStateOf("") }
     var changePin by remember { mutableStateOf(false) }
     var showAdvancedProtection by rememberSaveable { mutableStateOf(false) }
+    var showParentCredentials by rememberSaveable { mutableStateOf(false) }
     var createRecovery by remember { mutableStateOf(false) }
     var revokeRecovery by remember { mutableStateOf(false) }
     var recoverPin by remember { mutableStateOf(false) }
@@ -460,8 +461,13 @@ internal fun ChildSessionSetupScreen(
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { changePin = true }) { Text("Alterar") }
+                        TextButton(onClick = { showParentCredentials = !showParentCredentials }) {
+                            Text(if (showParentCredentials) "Ocultar" else "Gerenciar")
+                        }
                     }
+                }
+                if (showParentCredentials) item {
+                    TextButton(onClick = { changePin = true }) { Text("Alterar PIN") }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Biometria parental", style = MaterialTheme.typography.titleMedium)
