@@ -623,6 +623,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             "Perfis, aplicativos permitidos e limite de tempo",
                             onClick = { navigate("crianca") })
                     }
+                    Text("Visibilidade de aplicativos", modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar na Guardsent Home",
+                            "Ocultação visual restrita ao launcher da Guardsent; outros launchers podem exibir os aplicativos.",
+                            onClick = { navigate("ocultar") })
+                    }
                     Text("Condições para proteger", modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium)
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
