@@ -525,14 +525,14 @@ internal fun ChildSessionSetupScreen(
                         ) {
                             Text("Editar perfil")
                         }
-                        TextButton(
+                        Button(
                             onClick = {
                                 if (MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
                                     message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
                                 else profileToStart = profile
                             },
-                            enabled = canConfigure && profile.allowedPackages.isNotEmpty(),
-                            modifier = Modifier.heightIn(min = 48.dp)
+                            enabled = canConfigure && !busy && profile.allowedPackages.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) { Text("Iniciar ${profile.name}") }
                         TextButton(
                             onClick = { profileToDelete = profile },
