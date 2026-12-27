@@ -81,6 +81,7 @@ import com.guardsent.app.HiddenAppsStore
 import com.guardsent.app.HomeAppIcon
 import com.guardsent.app.UsageGuardService
 import com.guardsent.app.queryHideableApps
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -249,6 +250,8 @@ internal fun ChildSessionSetupScreen(
     val minutes = duration.toIntOrNull()
     val validDuration = minutes != null && minutes in 1..ChildSessionEngine.MAX_DURATION_MINUTES
     var savedProfiles by remember { mutableStateOf<List<MonitoringProfile>>(emptyList()) }
+    var loadingProfiles by remember { mutableStateOf(true) }
+    var profileLoadFailed by remember { mutableStateOf(false) }
     var unavailableProfileApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
     )) { mutableStateOf(emptySet<String>()) }
@@ -258,10 +261,21 @@ internal fun ChildSessionSetupScreen(
     var maximumAge by rememberSaveable { mutableStateOf("12") }
     var profileToSave by remember { mutableStateOf<MonitoringProfile?>(null) }
     var profileToDelete by remember { mutableStateOf<MonitoringProfile?>(null) }
-    LaunchedEffect(Unit) {
-        try { savedProfiles = runtime.readProfiles() }
-        catch (_: Exception) { message = "Não foi possível carregar os perfis salvos." }
+    suspend fun reloadProfiles() {
+        loadingProfiles = true
+        try {
+            savedProfiles = runtime.readProfiles()
+            profileLoadFailed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            savedProfiles = emptyList()
+            profileLoadFailed = true
+        } finally {
+            loadingProfiles = false
+        }
     }
+    LaunchedEffect(Unit) { reloadProfiles() }
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
     BackHandler(enabled = busy) { }
 
@@ -306,7 +320,7 @@ internal fun ChildSessionSetupScreen(
             action = { entered ->
                 val result = runtime.saveProfile(entered, profile)
                 if (result == ParentPinResult.Accepted) {
-                    savedProfiles = runtime.readProfiles()
+                    reloadProfiles()
                     editingProfileId = profile.id
                     notice = "Perfil ${profile.name} salvo."
                     profileToSave = null
@@ -324,7 +338,7 @@ internal fun ChildSessionSetupScreen(
             action = { entered ->
                 val result = runtime.deleteProfile(entered, profile.id)
                 if (result == ParentPinResult.Accepted) {
-                    savedProfiles = runtime.readProfiles()
+                    reloadProfiles()
                     if (editingProfileId == profile.id) {
                         editingProfileId = null
                         profileName = ""
@@ -486,7 +500,12 @@ internal fun ChildSessionSetupScreen(
                 item {
                     Text("Perfis salvos", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() })
-                    if (savedProfiles.isEmpty()) {
+                    if (loadingProfiles) {
+                        Text("Carregando perfis salvos…")
+                    } else if (profileLoadFailed) {
+                        Text("Não foi possível carregar os perfis salvos. Os dados existentes foram preservados.")
+                        TextButton(onClick = { scope.launch { reloadProfiles() } }) { Text("Tentar novamente") }
+                    } else if (savedProfiles.isEmpty()) {
                         Text("Nenhum perfil salvo. Configure as regras abaixo para criar um.")
                     }
                     savedProfiles.forEach { profile ->
@@ -562,7 +581,8 @@ internal fun ChildSessionSetupScreen(
                                     profileToSave = draft
                                 } else message = "Verifique o nome, nomes duplicados, a faixa etária, a duração e os aplicativos permitidos."
                             },
-                            enabled = validDuration && selected.isNotEmpty() && unavailableProfileApps.isEmpty(),
+                            enabled = validDuration && selected.isNotEmpty() && unavailableProfileApps.isEmpty() &&
+                                !loadingProfiles && !profileLoadFailed,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
                     }
