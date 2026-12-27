@@ -239,9 +239,13 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
                     }
                 }
             })
-        prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Trocar tela inicial")
-            .setAllowedAuthenticators(authenticators).build())
+        try {
+            prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Trocar tela inicial")
+                .setAllowedAuthenticators(authenticators).build())
+        } catch (_: IllegalStateException) {
+            android.widget.Toast.makeText(this, "Tente novamente quando a tela estiver ativa.", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun refresh(resetSearch: Boolean) {
