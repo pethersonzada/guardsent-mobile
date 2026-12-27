@@ -344,7 +344,14 @@ class UsageGuardService : Service() {
             }
             return START_NOT_STICKY
         }
-        if (!hasUsageAccess(this) || !Settings.canDrawOverlays(this)) {
+        val permitted = try {
+            hasUsageAccess(this) && Settings.canDrawOverlays(this)
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+        if (!permitted) {
             stopSelf()
             return START_NOT_STICKY
         }
