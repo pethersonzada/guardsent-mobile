@@ -37,3 +37,15 @@ CI não substitui homologação física. Não registrar conteúdo pessoal. Não 
 **Decisão de produto:** a área centraliza mecanismos já implementados. Filtro de conteúdo adulto (#23) permanece pendente e não é habilitado por esta interface. Implementação futura exige mecanismo de rede explícito (por exemplo VPN local ou DNS compatível), consentimento separado, testes em Wi-Fi/dados móveis, exceções, recuperação, privacidade, limites de DNS criptografado e compatibilidade com outras VPNs. Não adicionar coleta de URLs, histórico de navegação ou conteúdo pessoal para simular filtragem.
 
 **Auditoria:** Android CI #353 e Android device tests #123 passaram no commit 979cd950. Os commits seguintes requerem nova validação.
+
+## Central de bloqueios: ativação e transparência
+
+- [ ] Iniciar monitoramento pela central com aplicativos selecionados e permissões concedidas; conferir indicador verde no Início e bloqueio real do aplicativo.
+- [ ] Parar monitoramento pela central e confirmar indicador vermelho no Início; reativar sem perder a seleção.
+- [ ] Sem aplicativos selecionados, o botão deve encaminhar à seleção; sem permissões, encaminhar à Segurança.
+- [ ] Configurar reautenticação individual pela engrenagem na lista; testar retorno imediato e intervalos existentes.
+- [ ] Distinguir acesso de uso/sobreposição de notificações. Revogar cada permissão separadamente e verificar os estados.
+- [ ] A ocultação deve informar claramente que vale somente na Guardsent Home; verificar outro launcher e recuperação.
+- [ ] A seção de conteúdo adulto deve continuar indisponível até existir implementação e testes reais de filtragem de rede.
+
+**Escopo:** nenhum bloqueio de sites, DNS ou VPN foi ativado neste ciclo. A central só controla mecanismos existentes. Não ampliar permissões nem coletar dados de navegação.
