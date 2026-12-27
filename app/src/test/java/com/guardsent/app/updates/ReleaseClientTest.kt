@@ -6,6 +6,7 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -49,7 +50,7 @@ class ReleaseClientTest {
         val job = launch(Dispatchers.IO) { client().download(candidate("apk".toByteArray())) { _, _ -> } }
         assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         withTimeout(2_000) { job.cancelAndJoin() }
-        assertFalse(File(cache, "${ReleaseClient.UPDATE_DIRECTORY}/0.2.0.apk.part").exists())
+        assertNoPartialFiles()
     }
 
     @Test fun cancellationInterruptsSlowBodyAndDeletesPartialFile(): Unit = runBlocking {
@@ -61,7 +62,37 @@ class ReleaseClientTest {
         }
         withTimeout(5_000) { received.await() }
         withTimeout(2_000) { job.cancelAndJoin() }
-        assertFalse(File(cache, "${ReleaseClient.UPDATE_DIRECTORY}/0.2.0.apk.part").exists())
+        assertNoPartialFiles()
+    }
+
+    @Test fun cleanupFromAnotherControllerPreservesAnActivePartialFile(): Unit = runBlocking {
+        val body = "a".repeat(32_768)
+        server.enqueue(MockResponse().setBody(body).throttleBody(1, 1, TimeUnit.SECONDS))
+        val received = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.IO) {
+            client().download(candidate(body.toByteArray())) { _, _ -> received.complete(Unit) }
+        }
+        withTimeout(5_000) { received.await() }
+        val directory = File(cache, ReleaseClient.UPDATE_DIRECTORY)
+        val partial = directory.listFiles().orEmpty().single { it.name.endsWith(".part") }
+        client().cleanupTemporaryFiles()
+        assertTrue(partial.exists())
+        withTimeout(2_000) { job.cancelAndJoin() }
+        assertNoPartialFiles()
+    }
+
+    @Test fun anotherControllerWaitsForCancelledDownloadToFinish(): Unit = runBlocking {
+        val bytes = "complete apk".toByteArray()
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        server.enqueue(MockResponse().setBody(bytes.toString(Charsets.UTF_8)))
+        val first = launch(Dispatchers.IO) { client().download(candidate(bytes)) { _, _ -> } }
+        assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        val second = async(Dispatchers.IO) { client().download(candidate(bytes)) { _, _ -> } }
+        assertNull(server.takeRequest(300, TimeUnit.MILLISECONDS))
+        withTimeout(2_000) { first.cancelAndJoin() }
+        val result = withTimeout(5_000) { second.await() }
+        assertEquals(bytes.toList(), result.readBytes().toList())
+        assertNoPartialFiles()
     }
 
     @Test
@@ -116,7 +147,7 @@ class ReleaseClientTest {
         assertThrows(Exception::class.java) {
             runBlocking { client().download(release) { _, _ -> } }
         }
-        assertFalse(File(cache, "${ReleaseClient.UPDATE_DIRECTORY}/0.2.0.apk.part").exists())
+        assertNoPartialFiles()
 
         server.enqueue(MockResponse().setBody(bytes.toString(Charsets.UTF_8)))
         val file = client().download(release) { _, _ -> }
@@ -150,7 +181,7 @@ class ReleaseClientTest {
         assertThrows(java.io.IOException::class.java) {
             runBlocking { client().download(release) { _, _ -> } }
         }
-        assertFalse(File(cache, "${ReleaseClient.UPDATE_DIRECTORY}/0.2.0.apk.part").exists())
+        assertNoPartialFiles()
         assertEquals(1, server.requestCount)
     }
 
@@ -312,6 +343,11 @@ class ReleaseClientTest {
         .put("apkFile", "guardsent-v0.2.0.apk")
         .put("checksumFile", "guardsent-v0.2.0.apk.sha256")
         .toString()
+
+    private fun assertNoPartialFiles() {
+        val files = File(cache, ReleaseClient.UPDATE_DIRECTORY).listFiles().orEmpty()
+        assertTrue(files.none { it.name.endsWith(".part") })
+    }
 
     private fun candidate(apk: ByteArray) = ReleaseInfo(
         versionCode = 2,
