@@ -2,6 +2,18 @@ package com.guardsent.app.child
 
 import java.util.UUID
 
+/** Caller serializes access to the session, credentials and profile store. */
+internal fun mutateProfileWhenAuthorized(
+    session: ChildSessionResult,
+    authenticate: () -> ParentPinResult,
+    mutate: () -> Boolean
+): ParentPinResult {
+    if (session != ChildSessionResult.Idle) return ParentPinResult.Unavailable
+    val result = authenticate()
+    if (result != ParentPinResult.Accepted) return result
+    return if (mutate()) ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
+}
+
 /**
  * Saved policy template, independent of the currently running child session.
  * Credentials are never stored in profiles. A parent must authenticate before

@@ -44,4 +44,28 @@ class MonitoringProfileTest {
         assertFalse(MonitoringProfilePolicy.valid(profile(duration = 0)))
         assertFalse(MonitoringProfilePolicy.valid(profile(duration = 1441)))
     }
+
+    @Test fun profileMutationRequiresIdleSessionAndSuccessfulAuthentication() {
+        var authentications = 0
+        var writes = 0
+        val blocked = mutateProfileWhenAuthorized(ChildSessionResult.Corrupt,
+            { authentications++; ParentPinResult.Accepted }, { writes++; true })
+        assertEquals(ParentPinResult.Unavailable, blocked)
+        assertEquals(0, authentications)
+        assertEquals(0, writes)
+
+        val rejected = mutateProfileWhenAuthorized(ChildSessionResult.Idle,
+            { authentications++; ParentPinResult.InvalidFormat }, { writes++; true })
+        assertEquals(ParentPinResult.InvalidFormat, rejected)
+        assertEquals(0, writes)
+
+        val failed = mutateProfileWhenAuthorized(ChildSessionResult.Idle,
+            { ParentPinResult.Accepted }, { writes++; false })
+        assertEquals(ParentPinResult.PersistenceFailed, failed)
+        assertEquals(1, writes)
+        val success = mutateProfileWhenAuthorized(ChildSessionResult.Idle,
+            { ParentPinResult.Accepted }, { writes++; true })
+        assertEquals(ParentPinResult.Accepted, success)
+        assertEquals(2, writes)
+    }
 }

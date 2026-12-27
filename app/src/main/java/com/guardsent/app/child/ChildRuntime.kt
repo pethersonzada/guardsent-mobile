@@ -228,11 +228,10 @@ internal class ChildRuntime private constructor(private val context: Context) {
     suspend fun saveProfile(pin: CharArray, profile: MonitoringProfile): ParentPinResult = try {
         withContext(Dispatchers.IO) {
             gate.withLock {
-                if (controller.read() != ChildSessionResult.Idle ||
-                    !MonitoringProfilePolicy.valid(profile)) return@withLock ParentPinResult.Unavailable
-                val auth = pins.verify(pin, clock())
-                if (auth != ParentPinResult.Accepted) return@withLock auth
-                if (profiles.save(profile)) ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
+                if (!MonitoringProfilePolicy.valid(profile)) return@withLock ParentPinResult.Unavailable
+                mutateProfileWhenAuthorized(controller.read(), { pins.verify(pin, clock()) }) {
+                    profiles.save(profile)
+                }
             }
         }
     } finally { pin.fill('\u0000') }
@@ -241,12 +240,10 @@ internal class ChildRuntime private constructor(private val context: Context) {
     suspend fun deleteProfile(pin: CharArray, id: String): ParentPinResult = try {
         withContext(Dispatchers.IO) {
             gate.withLock {
-                if (controller.read() != ChildSessionResult.Idle || id.isBlank()) {
-                    return@withLock ParentPinResult.Unavailable
+                if (id.isBlank()) return@withLock ParentPinResult.Unavailable
+                mutateProfileWhenAuthorized(controller.read(), { pins.verify(pin, clock()) }) {
+                    profiles.delete(id)
                 }
-                val auth = pins.verify(pin, clock())
-                if (auth != ParentPinResult.Accepted) return@withLock auth
-                if (profiles.delete(id)) ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
             }
         }
     } finally { pin.fill('\u0000') }
