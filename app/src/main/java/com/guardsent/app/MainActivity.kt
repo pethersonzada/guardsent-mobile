@@ -833,6 +833,18 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(16.dp))
+                            androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                                SettingsEntry(Icons.Outlined.Timer, "Modo criança e perfis",
+                                    "Gerenciar sessões e perfis salvos", onClick = { navigate("crianca") })
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
+                                    "Na tela inicial da Guardsent", onClick = { navigate("ocultar") })
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                SettingsEntry(Icons.Outlined.Shield, "Permissões",
+                                    if (ready && notificationGranted) "Concedidas" else "Revisar permissões",
+                                    onClick = { navigate("seguranca") })
+                            }
                             Spacer(Modifier.height(24.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
