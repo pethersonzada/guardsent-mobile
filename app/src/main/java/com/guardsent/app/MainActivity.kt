@@ -320,7 +320,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     ChildRuntime.get(context.applicationContext).readProfiles()
                 }
                 if (profiles.isEmpty()) "Nenhum perfil salvo"
-                else profiles.joinToString(", ") { it.name }
+                else if (profiles.size <= 3) profiles.joinToString(", ") { it.name }
+                else profiles.take(3).joinToString(", ") { it.name } + " e mais ${profiles.size - 3}"
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
