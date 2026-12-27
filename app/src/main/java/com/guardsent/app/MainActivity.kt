@@ -914,7 +914,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (app.packageName in selected && app.packageName in pendingApps) {
+                                if (app.packageName in selected && app.packageName in pendingApps && pendingApps == selected) {
                                     IconButton(onClick = { configuredApp = app }) {
                                         Icon(Icons.Outlined.Settings, contentDescription = "Configurar proteção de ${app.label}")
                                     }
