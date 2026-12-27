@@ -150,6 +150,8 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         setContent {
             val childState by childRuntime.state.collectAsState()
             val monitoring by GuardState.connected.collectAsState()
@@ -283,7 +285,7 @@ internal fun GuardHomeScreen(
     var search by remember { mutableStateOf("") }
     var launchError by remember { mutableStateOf(false) }
     val visible = remember(apps, hidden, search) { filterHomeApps(apps, hidden, search) }
-    Scaffold { padding ->
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = androidx.compose.ui.graphics.Color.White) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
