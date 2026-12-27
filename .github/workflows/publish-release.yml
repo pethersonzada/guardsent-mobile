@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   publish:
-    if: inputs.confirmation == 'PUBLICAR' && github.ref == 'refs/heads/main' && inputs.channel == 'experimental'
+    if: inputs.confirmation == 'PUBLICAR' && github.ref == 'refs/heads/estabilizacao-beta-4' && inputs.channel == 'experimental' && inputs.version_name == '0.3.15-beta.4' && inputs.version_code == '23'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -51,9 +51,11 @@ jobs:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
           INPUT_VERSION_CODE: ${{ inputs.version_code }}
         run: |
-          test "$GITHUB_REF" = 'refs/heads/main'
+          test "$GITHUB_REF" = 'refs/heads/estabilizacao-beta-4'
           test "$PUBLICATION_CONFIRMATION" = 'PUBLICAR'
           test "$RELEASE_CHANNEL" = experimental
+          test "$INPUT_VERSION_NAME" = '0.3.15-beta.4'
+          test "$INPUT_VERSION_CODE" = '23'
           case "$RELEASE_CHANNEL" in
             stable)
               if [[ -n "$INPUT_VERSION_NAME" || -n "$INPUT_VERSION_CODE" ]]; then
