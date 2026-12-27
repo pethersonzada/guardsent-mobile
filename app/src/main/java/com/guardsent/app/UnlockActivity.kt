@@ -174,7 +174,9 @@ class UnlockActivity : FragmentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || screenReadyNotified || completed || isFinishing) return
+        if (!hasFocus || completed || isFinishing) return
+        WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
+        if (screenReadyNotified) return
         val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
         if (GuardState.machine.blockedPackage() != target ||
             GuardState.machine.blockedSession() != expectedBlockSession
