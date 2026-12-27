@@ -18,3 +18,10 @@ CI não substitui homologação física. Não registrar conteúdo pessoal. Não 
 - [ ] Girar a tela durante autenticação e repetir com credencial do Android.
 - [ ] Conferir recentes antes e depois de autenticar; FLAG_SECURE protege janelas próprias, não garante ocultação de snapshots de terceiros.
 - [ ] Verificar barras de sistema na sobreposição e na atividade de autenticação separadamente.
+
+## Auditoria de CI de 27/12/2026
+
+- Android CI #348: sucesso no commit 7eedb592.
+- Android device tests #118: falha de infraestrutura antes dos testes; Maven Central respondeu HTTP 429 ao resolver dependências Gradle (por exemplo kotlin-reflect e protobuf-java-util). Não classificar como regressão funcional.
+- O script `scripts/run-device-tests.sh` repete no máximo três vezes somente falhas com HTTP 429; outras falhas permanecem imediatas. Verificar o próximo workflow, sem assumir sucesso antecipado.
+- Resumo de perfis no Início: carregamento deslocado para Dispatchers.IO; confirmar no aparelho ausência de travamento e atualização após editar perfis.
