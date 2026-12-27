@@ -60,10 +60,7 @@ internal object MonitoringProfilePolicy {
         allowedPackages.toSet(), durationMinutes, timeMode
     )
 
-    /**
-     * Current child-session engine only supports bounded sessions. Returning
-     * null for unlimited profiles prevents silently starting an arbitrary timer.
-     */
+    /** Null represents an explicitly unlimited profile, never an invented timer. */
     fun sessionDuration(profile: MonitoringProfile): Int? =
         profile.takeIf(::valid)?.durationMinutes
 
@@ -72,4 +69,7 @@ internal object MonitoringProfilePolicy {
 
     fun unavailablePackages(profile: MonitoringProfile, available: Set<String>): Set<String> =
         profile.allowedPackages - available
+
+    fun matchesStored(profile: MonitoringProfile, stored: List<MonitoringProfile>): Boolean =
+        valid(profile) && stored.firstOrNull { it.id == profile.id } == profile
 }

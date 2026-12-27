@@ -281,7 +281,8 @@ internal fun GuardHomeScreen(
                         Text("Modo criança", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         Text(
                             if (childState is ChildSessionResult.Running) {
-                                if (childState.session.expired) "Tempo encerrado" else "Tempo restante: " + childTimeText(childState.session.remainingMillis)
+                                if (childState.session.unlimited) "Sessão sem limite de tempo"
+                                else if (childState.session.expired) "Tempo encerrado" else "Tempo restante: " + childTimeText(childState.session.remainingMillis)
                             } else "Sessão indisponível. Peça ajuda ao responsável.",
                             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer
                         )

@@ -104,4 +104,52 @@ class ChildSessionRepositoryTest {
         assertFalse(decoded.counting)
         assertEquals(null, decoded.anchor.bootCount)
     }
+
+    @Test fun unlimitedSessionSurvivesRestartWithoutExpiringOrWarning() {
+        val session = ChildSessionEngine.start("unlimited", ChildTimeMode.ACTIVE_USE, setOf("app.a"), null,
+            ChildClock(1000, 5000, 1), true)
+        val restored = ChildSessionCodec.decode(ChildSessionCodec.encode(session))
+        assertTrue(restored.unlimited)
+        assertFalse(restored.expired)
+        val tick = ChildSessionEngine.tick(restored, ChildClock(2, 1, 2), false, true)
+        assertEquals(restored, tick.session)
+        assertEquals(null, tick.warningMinutes)
+        assertFalse(tick.justExpired)
+        assertEquals(null, ChildSessionEngine.extend(restored, 5, ChildClock(2, 1, 2), true))
+        val storage = MemoryStorage()
+        val repo = ChildSessionRepository(storage) { "persisted" }
+        val started = repo.start(ChildTimeMode.CONTINUOUS, setOf("app.a"), null, now, true).session()
+        val recovered = ChildSessionRepository(storage).checkpoint(later(240), true).session()
+        assertEquals(started, recovered)
+        assertTrue(recovered.unlimited)
+    }
+
+    @Test fun olderRecordsRemainBoundedAndMissingUnlimitedFlagFailsClosed() {
+        val timed = ChildSessionEngine.start("timed", ChildTimeMode.CONTINUOUS, setOf("app.a"), 5,
+            ChildClock(10, 100, 1), true)
+        val oldTimed = org.json.JSONObject(ChildSessionCodec.encode(timed)).apply { remove("unlimited") }
+        assertEquals(timed, ChildSessionCodec.decode(oldTimed.toString()))
+        val unlimited = ChildSessionEngine.start("unlimited", ChildTimeMode.CONTINUOUS, setOf("app.a"), null,
+            ChildClock(10, 100, 1), true)
+        val oldReaderRecord = org.json.JSONObject(ChildSessionCodec.encode(unlimited)).apply { remove("unlimited") }
+        assertTrue(ChildSessionCodec.decode(oldReaderRecord.toString()).expired)
+    }
+
+    @Test fun malformedUnlimitedRecordsAreRejected() {
+        val unlimited = ChildSessionEngine.start("unlimited", ChildTimeMode.CONTINUOUS, setOf("app.a"), null,
+            ChildClock(10, 100, 1), true)
+        val bad = org.json.JSONObject(ChildSessionCodec.encode(unlimited)).put("unlimited", "true")
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { ChildSessionCodec.decode(bad.toString()) }
+        val inconsistent = org.json.JSONObject(ChildSessionCodec.encode(unlimited)).put("remaining", 123)
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { ChildSessionCodec.decode(inconsistent.toString()) }
+    }
+
+    @Test fun failedAllowedAppWriteKeepsOriginalSession() {
+        val storage = MemoryStorage()
+        val repo = ChildSessionRepository(storage)
+        val original = repo.start(ChildTimeMode.CONTINUOUS, setOf("app.a"), null, now, true).session()
+        storage.failWrites = true
+        assertEquals(ChildSessionResult.PersistenceFailed, repo.updateAllowed(original.ticket, setOf("app.b"), later(2), true))
+        assertEquals(original, repo.read().session())
+    }
 }

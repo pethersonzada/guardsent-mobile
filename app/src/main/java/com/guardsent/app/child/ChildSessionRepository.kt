@@ -37,6 +37,7 @@ internal object ChildSessionCodec {
         .put("elapsed", session.anchor.elapsedMillis).put("wall", session.anchor.wallMillis)
         .put("boot", session.anchor.bootCount ?: JSONObject.NULL)
         .put("wallFloor", session.wallFloorMillis).put("counting", session.counting)
+        .put("unlimited", session.unlimited)
         .put("warnings", JSONArray(session.deliveredWarnings.sorted()))
         .toString()
 
@@ -65,9 +66,15 @@ internal object ChildSessionCodec {
         require(wallFloor >= anchor.wallMillis)
         require(warnings.all { it in ChildSessionEngine.warningMinutes })
         val counting = json.getBoolean("counting")
+        val unlimited = if (json.has("unlimited")) {
+            val value = json.get("unlimited")
+            require(value is Boolean)
+            value
+        } else false
         require(remaining > 0L || !counting)
+        require(!unlimited || (remaining == 0L && !counting && warnings.isEmpty()))
         return ChildSession(id, revision, ChildTimeMode.valueOf(json.getString("mode")), allowed, remaining,
-            anchor, wallFloor, counting, warnings)
+            anchor, wallFloor, counting, warnings, unlimited)
     }
 }
 
@@ -101,7 +108,7 @@ internal class ChildSessionRepository(
         } catch (_: Exception) { ChildSessionResult.Corrupt }
 
     @Synchronized fun start(
-        mode: ChildTimeMode, allowed: Set<String>, minutes: Int,
+        mode: ChildTimeMode, allowed: Set<String>, minutes: Int?,
         now: ChildClock, interactiveUnlocked: Boolean
     ): ChildSessionResult {
         val current = read()
@@ -131,6 +138,21 @@ internal class ChildSessionRepository(
         val tick = ChildSessionEngine.tick(current.session, now, interactiveUnlocked, observedSessionId != current.session.id)
         val next = ChildSessionEngine.extend(tick.session, minutes, now, interactiveUnlocked) ?: return ChildSessionResult.InvalidRequest
         return persist(next)
+    }
+
+    @Synchronized fun updateAllowed(
+        ticket: ChildSessionTicket, allowed: Set<String>, now: ChildClock, interactiveUnlocked: Boolean
+    ): ChildSessionResult {
+        val current = read()
+        if (current !is ChildSessionResult.Running) return if (current == ChildSessionResult.Idle) ChildSessionResult.Conflict else current
+        if (!ChildSessionEngine.matches(current.session, ticket)) return ChildSessionResult.Conflict
+        if (allowed.isEmpty() || !ChildSessionEngine.validPackages(allowed) || current.session.revision == Long.MAX_VALUE)
+            return ChildSessionResult.InvalidRequest
+        val tick = ChildSessionEngine.tick(current.session, now, interactiveUnlocked, observedSessionId != current.session.id)
+        val next = tick.session.copy(allowedPackages = allowed.toSet(), revision = tick.session.revision + 1)
+        val persisted = persist(next)
+        return if (persisted is ChildSessionResult.Running)
+            persisted.copy(warningMinutes = tick.warningMinutes, justExpired = tick.justExpired) else persisted
     }
 
     @Synchronized fun end(ticket: ChildSessionTicket): ChildSessionResult {

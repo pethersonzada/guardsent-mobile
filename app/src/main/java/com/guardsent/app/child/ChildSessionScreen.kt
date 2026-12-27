@@ -79,11 +79,14 @@ import com.guardsent.app.GuardsentDeviceAdminReceiver
 import com.guardsent.app.GuardState
 import com.guardsent.app.HiddenAppsStore
 import com.guardsent.app.HomeAppIcon
+import com.guardsent.app.LaunchableApp
 import com.guardsent.app.UsageGuardService
 import com.guardsent.app.queryHideableApps
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 internal fun childTimeText(millis: Long): String {
@@ -236,6 +239,7 @@ internal fun ChildSessionSetupScreen(
     val mode = ChildTimeMode.valueOf(modeName)
     var duration by rememberSaveable { mutableStateOf("120") }
     var customDuration by rememberSaveable { mutableStateOf(false) }
+    var unlimitedDuration by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     var allowed by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
@@ -248,7 +252,7 @@ internal fun ChildSessionSetupScreen(
     val selected = allowed.intersect(availablePackages)
     val filtered = remember(apps, search) { apps.filter { search.isBlank() || it.label.contains(search.trim(), true) || it.packageName.contains(search.trim(), true) } }
     val minutes = duration.toIntOrNull()
-    val validDuration = minutes != null && minutes in 1..ChildSessionEngine.MAX_DURATION_MINUTES
+    val validDuration = unlimitedDuration || minutes != null && minutes in 1..ChildSessionEngine.MAX_DURATION_MINUTES
     var savedProfiles by remember { mutableStateOf<List<MonitoringProfile>>(emptyList()) }
     var loadingProfiles by remember { mutableStateOf(true) }
     var profileLoadFailed by remember { mutableStateOf(false) }
@@ -261,6 +265,7 @@ internal fun ChildSessionSetupScreen(
     var maximumAge by rememberSaveable { mutableStateOf("12") }
     var profileToSave by remember { mutableStateOf<MonitoringProfile?>(null) }
     var profileToDelete by remember { mutableStateOf<MonitoringProfile?>(null) }
+    var profileToStart by remember { mutableStateOf<MonitoringProfile?>(null) }
     suspend fun reloadProfiles() {
         loadingProfiles = true
         try {
@@ -350,13 +355,27 @@ internal fun ChildSessionSetupScreen(
             }
         )
     }
+    profileToStart?.let { profile ->
+        CredentialDialog(
+            title = "Iniciar ${profile.name}",
+            description = "${profile.durationMinutes?.let { "$it min" } ?: "Sem limite de tempo"} · ${profile.allowedPackages.size} aplicativo(s) permitido(s)",
+            confirmLabel = "Iniciar",
+            onDismiss = { profileToStart = null },
+            action = { entered ->
+                val result = runtime.startProfile(entered, profile)
+                if (result == ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest))
+                    "O perfil mudou ou há aplicativos e permissões indisponíveis. Revise as regras."
+                else actionMessage(result)
+            }
+        )
+    }
     if (confirmStart) CredentialDialog(
         title = "Iniciar sessão",
-        description = "${minutes ?: 0} min · ${selected.size} aplicativo(s) permitido(s)",
+        description = "${if (unlimitedDuration) "Sem limite de tempo" else "${minutes ?: 0} min"} · ${selected.size} aplicativo(s) permitido(s)",
         confirmLabel = "Iniciar",
         onDismiss = { confirmStart = false },
         action = { entered ->
-            val result = runtime.start(entered, mode, selected, minutes ?: 0)
+            val result = runtime.start(entered, mode, selected, if (unlimitedDuration) null else minutes ?: 0)
             actionMessage(result)
         }
     )
@@ -519,11 +538,11 @@ internal fun ChildSessionSetupScreen(
                                 unavailableProfileApps = MonitoringProfilePolicy.unavailablePackages(profile, availablePackages)
                                 modeName = profile.timeMode.name
                                 duration = MonitoringProfilePolicy.durationInput(profile)
+                                unlimitedDuration = profile.durationMinutes == null
                                 if (profile.durationMinutes != null) {
                                     customDuration = profile.durationMinutes !in setOf(30, 60, 120)
                                 } else {
-                                    customDuration = true
-                                    notice = "Perfil sem limite de tempo carregado. Sessões indeterminadas ainda não estão disponíveis; escolha uma duração."
+                                    customDuration = false
                                 }
                             },
                             enabled = canConfigure,
@@ -532,6 +551,15 @@ internal fun ChildSessionSetupScreen(
                             Text("${profile.name} · ${profile.minimumAge}–${profile.maximumAge} anos · " +
                                 (profile.durationMinutes?.let { "${it} min" } ?: "Sem limite"))
                         }
+                        TextButton(
+                            onClick = {
+                                if (MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
+                                    message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
+                                else profileToStart = profile
+                            },
+                            enabled = canConfigure && profile.allowedPackages.isNotEmpty(),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Iniciar ${profile.name}") }
                         TextButton(
                             onClick = { profileToDelete = profile },
                             enabled = !busy,
@@ -574,7 +602,7 @@ internal fun ChildSessionSetupScreen(
                                     minimumAge = minimumAge.toIntOrNull() ?: -1,
                                     maximumAge = maximumAge.toIntOrNull() ?: -1,
                                     allowedPackages = selected,
-                                    durationMinutes = minutes,
+                                    durationMinutes = if (unlimitedDuration) null else minutes,
                                     timeMode = mode
                                 )
                                 if (MonitoringProfilePolicy.canSave(savedProfiles, draft) && selected.isNotEmpty()) {
@@ -593,18 +621,22 @@ internal fun ChildSessionSetupScreen(
                     Text("Duração", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("30" to "30 min", "60" to "1 h", "120" to "2 h").forEach { (value, label) ->
-                            FilterChip(selected = !customDuration && duration == value,
-                                onClick = { duration = value; customDuration = false }, label = { Text(label) })
+                            FilterChip(selected = !unlimitedDuration && !customDuration && duration == value,
+                                onClick = { duration = value; customDuration = false; unlimitedDuration = false }, label = { Text(label) })
                         }
-                        FilterChip(selected = customDuration, onClick = { customDuration = true }, label = { Text("Personalizado") })
+                        FilterChip(selected = customDuration && !unlimitedDuration,
+                            onClick = { customDuration = true; unlimitedDuration = false }, label = { Text("Personalizado") })
+                        FilterChip(selected = unlimitedDuration,
+                            onClick = { unlimitedDuration = true; customDuration = false }, label = { Text("Sem limite") })
                     }
-                    if (customDuration) OutlinedTextField(
+                    if (unlimitedDuration) Text("A sessão continuará até o responsável encerrá-la com autenticação.")
+                    if (customDuration && !unlimitedDuration) OutlinedTextField(
                         value = duration, onValueChange = { duration = it.filter(Char::isDigit).take(4) },
                         label = { Text("Minutos (1 a 1440)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = !validDuration, singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                 }
-                item {
+                if (!unlimitedDuration) item {
                     Text("Tipo de contagem", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     ChildTimeMode.entries.forEach { option ->
                         Row(
@@ -883,31 +915,103 @@ internal fun ChildSessionActiveScreen(
     var recoverPin by remember { mutableStateOf(false) }
     var recoveryNotice by remember { mutableStateOf("") }
     var pulse by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(observed is ChildSessionResult.Running) {
-        while (true) { delay(1_000L); pulse++ }
+    val needsClock = (observed as? ChildSessionResult.Running)?.session?.let { !it.expired && !it.unlimited } == true
+    LaunchedEffect(needsClock) {
+        if (needsClock) while (true) { delay(1_000L); pulse++ }
     }
     val projected = remember(observed, pulse) { runtime.projected() }
     val session = (projected as? ChildSessionResult.Running)?.session
     var action by remember { mutableStateOf("") }
     var extension by remember { mutableStateOf(15) }
+    var editingApps by remember { mutableStateOf(false) }
+    var editTicket by remember { mutableStateOf<ChildSessionTicket?>(null) }
+    var pendingAllowed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var editApps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
+    var editLoading by remember { mutableStateOf(false) }
+    var editFailed by remember { mutableStateOf(false) }
+    var editSearch by remember { mutableStateOf("") }
+    LaunchedEffect(editingApps) {
+        if (editingApps) {
+            editLoading = true
+            try {
+                editApps = withContext(Dispatchers.IO) {
+                    val hidden = HiddenAppsStore.effectiveHidden(context)
+                    queryHideableApps(context).filterNot { it.packageName in hidden }
+                }
+                editFailed = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                editApps = emptyList()
+                editFailed = true
+            } finally { editLoading = false }
+        }
+    }
     val monitored = connected && UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
     BackHandler { onHome() }
     if (recoverPin) RecoverParentPinDialog(runtime, onDismiss = { recoverPin = false },
         onRecovered = { recoverPin = false; recoveryNotice = "PIN atualizado. Use o novo PIN para gerenciar a sessão." })
+    if (editingApps && session != null) {
+        val available = editApps.mapTo(mutableSetOf()) { it.packageName }
+        val unavailable = pendingAllowed - available
+        val shown = editApps.filter { editSearch.isBlank() || it.label.contains(editSearch.trim(), true) || it.packageName.contains(editSearch.trim(), true) }
+        AlertDialog(
+            onDismissRequest = { editingApps = false },
+            title = { Text("Aplicativos permitidos") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Escolha os aplicativos permitidos nesta sessão. A alteração exige o PIN parental.")
+                    OutlinedTextField(value = editSearch, onValueChange = { editSearch = it },
+                        label = { Text("Pesquisar aplicativos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (editLoading) Text("Carregando aplicativos…")
+                    else if (editFailed) Text("Não foi possível carregar os aplicativos. Feche e tente novamente.")
+                    else {
+                        if (unavailable.isNotEmpty()) {
+                            Text("${unavailable.size} aplicativo(s) da sessão estão ocultos ou indisponíveis.")
+                            TextButton(onClick = { pendingAllowed = pendingAllowed.intersect(available) }) {
+                                Text("Remover indisponíveis da seleção")
+                            }
+                        }
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                            items(shown, key = { it.packageName }) { app ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                    value = app.packageName in pendingAllowed,
+                                    role = Role.Checkbox,
+                                    onValueChange = { checked ->
+                                        pendingAllowed = if (checked) pendingAllowed + app.packageName else pendingAllowed - app.packageName
+                                    }
+                                ), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = app.packageName in pendingAllowed, onCheckedChange = null)
+                                    HomeAppIcon(app.packageName, 32)
+                                    Text(app.label, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { editingApps = false; action = "apps" },
+                    enabled = !editLoading && !editFailed && pendingAllowed.isNotEmpty() && unavailable.isEmpty() &&
+                        pendingAllowed != session.allowedPackages && editTicket != null) { Text("Continuar") }
+            },
+            dismissButton = { TextButton(onClick = { editingApps = false }) { Text("Cancelar") } }
+        )
+    }
     if (action.isNotBlank() && session != null) {
         // Keep the ticket tied to the session revision when the request was opened.
-        val ticket = remember(action) { session.ticket }
+        val ticket = remember(action) { if (action == "apps") editTicket ?: session.ticket else session.ticket }
         CredentialDialog(
-            title = if (action == "end") "Encerrar sessão" else "Adicionar $extension minutos",
-            description = if (action == "end") "Confirme a autorização parental para encerrar a sessão e restaurar o controle habitual." else "Confirme a autorização parental para ampliar o tempo.",
-            confirmLabel = if (action == "end") "Encerrar" else "Adicionar",
+            title = when (action) { "end" -> "Encerrar sessão"; "apps" -> "Alterar aplicativos"; else -> "Adicionar $extension minutos" },
+            description = when (action) { "end" -> "Confirme a autorização parental para encerrar a sessão e restaurar o controle habitual."; "apps" -> "Confirme o PIN para permitir ${pendingAllowed.size} aplicativo(s)."; else -> "Confirme a autorização parental para ampliar o tempo." },
+            confirmLabel = when (action) { "end" -> "Encerrar"; "apps" -> "Salvar"; else -> "Adicionar" },
             onDismiss = { action = "" },
             action = { entered ->
-                val result = if (action == "end") runtime.end(ticket, entered) else runtime.extend(ticket, extension, entered)
+                val result = when (action) { "end" -> runtime.end(ticket, entered); "apps" -> runtime.updateAllowed(ticket, entered, pendingAllowed); else -> runtime.extend(ticket, extension, entered) }
                 if (result == ParentSessionActionResult.Session(ChildSessionResult.Idle)) onEnd()
                 actionMessage(result)
             },
-            biometricAction = if (biometricEnabled && activity != null) {
+            biometricAction = if (action != "apps" && biometricEnabled && activity != null) {
                 suspend {
                     val requested = if (action == "end") ParentBiometricAction.End(ticket)
                         else ParentBiometricAction.Extend(ticket, extension)
@@ -937,9 +1041,11 @@ internal fun ChildSessionActiveScreen(
             } else {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (session.expired) "Tempo encerrado" else "Tempo restante", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(childTimeText(session.remainingMillis), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(modeLabel(session.mode), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+                        Text(if (session.unlimited) "Sessão sem limite" else if (session.expired) "Tempo encerrado" else "Tempo restante", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        if (!session.unlimited) {
+                            Text(childTimeText(session.remainingMillis), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(modeLabel(session.mode), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+                        } else Text("Encerre com o PIN parental ou biometria autorizada.", color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
                 if (!monitored || !isGuardsentHome(context)) {
@@ -953,11 +1059,22 @@ internal fun ChildSessionActiveScreen(
                     }
                 }
                 Text("Ações do responsável", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                Text("Adicionar tempo", style = MaterialTheme.typography.bodyMedium)
-                listOf(listOf(5, 15), listOf(30, 60)).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { amount ->
-                            OutlinedButton(onClick = { extension = amount; action = "extend" }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("+ $amount min") }
+                if (session.expired) Text("O tempo terminou. Os aplicativos continuam restritos até adicionar tempo ou encerrar a sessão.")
+                OutlinedButton(onClick = {
+                    pendingAllowed = session.allowedPackages.toSet()
+                    editTicket = session.ticket
+                    editSearch = ""
+                    editLoading = true
+                    editFailed = false
+                    editingApps = true
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Alterar aplicativos permitidos") }
+                if (!session.unlimited) {
+                    Text("Adicionar tempo", style = MaterialTheme.typography.bodyMedium)
+                    listOf(listOf(5, 15), listOf(30, 60)).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { amount ->
+                                OutlinedButton(onClick = { extension = amount; action = "extend" }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("+ $amount min") }
+                            }
                         }
                     }
                 }

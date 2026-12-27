@@ -22,6 +22,14 @@ class MonitoringProfileTest {
         assertEquals(setOf("app.visible", "app.missing"), saved.allowedPackages)
     }
 
+    @Test fun quickStartRejectsChangedRemovedOrInvalidProfiles() {
+        val saved = profile()
+        assertTrue(MonitoringProfilePolicy.matchesStored(saved, listOf(saved)))
+        assertFalse(MonitoringProfilePolicy.matchesStored(saved, emptyList()))
+        assertFalse(MonitoringProfilePolicy.matchesStored(saved, listOf(saved.copy(durationMinutes = 60))))
+        assertFalse(MonitoringProfilePolicy.matchesStored(saved.copy(name = ""), listOf(saved.copy(name = ""))))
+    }
+
     @Test fun acceptsUnlimitedTemplateButDoesNotInventTimer() {
         val unlimited = profile(duration = null)
         assertTrue(MonitoringProfilePolicy.valid(unlimited))

@@ -4,16 +4,19 @@ Implementação das issues #28, #29 e #30. O modo criança está integrado à Gu
 
 ## Perfis de monitoramento
 
-Perfis são modelos locais com nome, faixa etária, lista permitida, modo de contagem e duração. Salvar ou excluir exige PIN parental e sessão inativa. Carregar um perfil preenche a configuração, mas não inicia uma sessão nem autentica uma ação. Modelos sem limite de tempo podem ser armazenados; ao carregá-los, é necessário escolher uma duração, pois a sessão atual aceita apenas períodos limitados. Os perfis não fazem filtragem automática por idade. Dados de perfis ilegíveis não são sobrescritos durante uma tentativa de salvamento ou exclusão.
+Perfis são modelos locais com nome, faixa etária, lista permitida, modo de contagem e duração. Salvar ou excluir exige PIN parental e sessão inativa. Carregar um perfil preenche a configuração, mas não inicia uma sessão nem autentica uma ação. Um perfil pode definir uma sessão sem limite de tempo, encerrada apenas por ação parental autenticada. Os perfis não fazem filtragem automática por idade. Dados de perfis ilegíveis não são sobrescritos durante uma tentativa de salvamento ou exclusão.
 
 Carregar um perfil seleciona seu identificador para edição; renomeá-lo mantém o mesmo perfil. A opção de criar outro perfil reutiliza a seleção atual e exige um nome ainda não utilizado. Caso aplicativos salvos estejam ocultos ou indisponíveis, a tela exige que o responsável reconheça o aviso antes de salvar ou iniciar; a seleção efetiva contém somente os aplicativos disponíveis. O perfil armazenado só muda após a confirmação autenticada.
+
+Também é possível iniciar diretamente um perfil salvo com PIN parental. Antes de iniciar, o controlador confere se o perfil continua igual ao selecionado e revalida a disponibilidade dos apps, a Guardsent Home e as permissões após a autenticação. Perfis alterados, removidos ou com apps indisponíveis são rejeitados; revise as regras antes de tentar novamente.
 
 ## Sessão
 
 - Estado independente da seleção habitual de aplicativos, com ID único, revisão, modo de contagem, lista permitida e prazo restante.
-- Modos contínuo e uso efetivo; duração entre 1 minuto e 24 horas; extensões de 5, 15, 30 e 60 minutos, limitadas a 24 horas restantes.
+- Modos contínuo e uso efetivo para sessões de 1 minuto a 24 horas; extensões de 5, 15, 30 e 60 minutos, limitadas a 24 horas restantes. A sessão sem limite não exibe contagem nem extensão de tempo e exige autenticação para encerrar.
 - Avisos aos 15, 5 e 1 minutos. Ao atravessar vários limiares de uma vez, emitir apenas o mais urgente; os demais não são repetidos.
 - A expiração preserva o estado de tempo encerrado. Somente uma ação parental autenticada poderá encerrá-lo ou estendê-lo.
+- Durante a sessão, o responsável pode editar os aplicativos permitidos com PIN parental. A alteração revalida a sessão e os aplicativos, preserva o relógio e invalida confirmações antigas. Uma sessão expirada continua restringindo os aplicativos até receber tempo ou ser encerrada.
 - Relógio monotônico durante o mesmo boot. No reinício, recuperar pelo relógio de parede quando consistente. Se houver regressão suspeita do relógio entre boots, expirar de forma conservadora em vez de conceder tempo indevido. Sem fonte temporal externa confiável, não há garantia contra manipulação arbitrária do relógio.
 - No modo de uso efetivo, registrar transições de tela interativa e desbloqueada. Após intervalo não observado (processo recriado ou reboot), cobrar o intervalo de forma conservadora; isso pode reduzir o tempo em caso de reinicialização ou suspensão.
 - Persistência local em um único registro versionado. Falha de gravação ou dados corrompidos retornam erro explícito; não devem ser tratados como sessão encerrada.
