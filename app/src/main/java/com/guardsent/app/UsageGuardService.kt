@@ -340,7 +340,14 @@ class UsageGuardService : Service() {
                 authVisibleSession = -1L
                 awaitingAuthWindow = false
                 handler.removeCallbacks(authWindowTimeout)
-                if (hasUsageAccess(this) && Settings.canDrawOverlays(this)) showOverlay()
+                val canRestoreOverlay = try {
+                    hasUsageAccess(this) && Settings.canDrawOverlays(this)
+                } catch (_: SecurityException) {
+                    false
+                } catch (_: IllegalStateException) {
+                    false
+                }
+                if (canRestoreOverlay) showOverlay()
             }
             return START_NOT_STICKY
         }
