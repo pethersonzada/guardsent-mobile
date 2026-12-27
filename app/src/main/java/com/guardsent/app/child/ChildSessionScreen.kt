@@ -286,7 +286,6 @@ internal fun ChildSessionSetupScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            savedProfiles = emptyList()
             profileLoadFailed = true
         } finally {
             loadingProfiles = false
