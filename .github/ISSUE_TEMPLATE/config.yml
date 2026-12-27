@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Relatar uma vulnerabilidade
+    url: https://github.com/pethersonzada/guardsent-mobile/security/policy
+    about: Consulte a política para relatar problemas de segurança sem divulgar detalhes sensíveis.
