@@ -53,9 +53,17 @@ object GuardState {
     @Synchronized fun replaceSelected(packages: Set<String>): Boolean {
         val next = filterSelectablePackages(packages)
         val prefs = preferences ?: return false
-        if (!prefs.edit().putStringSet("protected_packages", next).commit()) return false
+        val editor = prefs.edit().putStringSet("protected_packages", next)
+        val staleRules = relockMutable.value.keys - next
+        staleRules.forEach { editor.remove(RelockRulesStore.PREFIX + it) }
+        if (!editor.commit()) return false
         selectedMutable.value = next
         machine.updateProtected(next)
+        if (staleRules.isNotEmpty()) {
+            val retained = relockMutable.value.filterKeys { it in next }
+            relockMutable.value = retained
+            machine.updateRelockMinutes(retained)
+        }
         return true
     }
 
