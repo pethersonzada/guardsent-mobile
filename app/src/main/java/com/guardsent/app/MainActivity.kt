@@ -596,6 +596,25 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 else -> "Inativa. Inicie o monitoramento no Início."
                             }, onClick = { navigate("seguranca") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        Button(
+                            onClick = {
+                                when {
+                                    !ready -> navigate("seguranca")
+                                    connected -> context.stopService(Intent(context, UsageGuardService::class.java))
+                                    selected.isEmpty() -> navigate("aplicativos")
+                                    else -> ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 48.dp)
+                        ) {
+                            Text(when {
+                                !ready -> "Configurar permissões"
+                                connected -> "Parar monitoramento"
+                                selected.isEmpty() -> "Escolher aplicativos"
+                                else -> "Ativar monitoramento"
+                            })
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Timer, "Sessões infantis",
                             "Perfis, aplicativos permitidos e limite de tempo",
                             onClick = { navigate("crianca") })
