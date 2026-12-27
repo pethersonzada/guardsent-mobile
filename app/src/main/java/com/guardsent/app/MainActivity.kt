@@ -401,7 +401,12 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     val colors = remember(dark, activePalette) { guardsentColors(dark, activePalette.accent) }
     ApplySystemBarContrast(dark)
     var dismissedUpdate by remember { mutableStateOf<Int?>(null) }
-    var dismissedPermissions by rememberSaveable { mutableStateOf(false) }
+    val onboarding = remember(context) { context.getSharedPreferences("onboarding", Context.MODE_PRIVATE) }
+    var dismissedPermissions by rememberSaveable { mutableStateOf(onboarding.getBoolean("permissions_reviewed", false)) }
+    fun dismissPermissionIntro() {
+        dismissedPermissions = true
+        onboarding.edit().putBoolean("permissions_reviewed", true).apply()
+    }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
     MaterialTheme(colorScheme = colors) {
         configuredApp?.let { app ->
@@ -486,19 +491,19 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                 }
             )
         }
-        if ((!enabled || !notificationGranted) && !dismissedPermissions && newRelease == null && page == "inicio") {
+        if ((!ready || !notificationGranted) && !dismissedPermissions && newRelease == null && page == "inicio") {
             androidx.compose.material3.AlertDialog(
-                onDismissRequest = { dismissedPermissions = true },
+                onDismissRequest = { dismissPermissionIntro() },
                 title = { Text("Ativar proteção") },
                 text = { Text("Configure o acesso de uso, a sobreposição e os avisos de monitoramento. Você pode revisar cada permissão antes de concedê-la.") },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
-                        dismissedPermissions = true
+                        dismissPermissionIntro()
                         navigate("seguranca")
                     }) { Text("Configurar") }
                 },
                 dismissButton = {
-                    androidx.compose.material3.TextButton(onClick = { dismissedPermissions = true }) { Text("Depois") }
+                    androidx.compose.material3.TextButton(onClick = { dismissPermissionIntro() }) { Text("Depois") }
                 }
             )
         }
