@@ -1,6 +1,10 @@
 # Modo criança: sessões, credencial e integração
 
-Implementação das issues #28, #29 e #30. O modo criança está integrado à Guardsent Home opcional e ao monitoramento. A Guardsent não administra o dispositivo nem substitui o bloqueio de tela nativo do Android.
+Implementação das issues #28, #29 e #30. O modo criança está integrado à Guardsent Home opcional e ao monitoramento. Há uma proteção administrativa opcional contra desinstalação, ativada pelo responsável no Android. Ela não transforma o aplicativo em Device Owner nem substitui o bloqueio de tela nativo. Consulte [proteção contra desinstalação](protecao-contra-desinstalacao.md).
+
+## Perfis de monitoramento
+
+Perfis são modelos locais com nome, faixa etária, lista permitida, modo de contagem e duração. Salvar exige PIN parental e sessão inativa. Carregar um perfil preenche a configuração, mas não inicia uma sessão nem autentica uma ação. Modelos sem limite de tempo podem ser armazenados; ao carregá-los, é necessário escolher uma duração, pois a sessão atual aceita apenas períodos limitados. Os perfis não fazem filtragem automática por idade. Dados de perfis ilegíveis não são sobrescritos durante uma tentativa de salvamento ou exclusão.
 
 ## Sessão
 
