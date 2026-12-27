@@ -1087,7 +1087,9 @@ internal fun ChildSessionActiveScreen(
                 if (!monitored || !isGuardsentHome(context)) {
                     Text("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.",
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    if (!connected && UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)) {
+                    if (!connected && try {
+                        UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
+                    } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }) {
                         OutlinedButton(onClick = {
                             try { ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java)) }
                             catch (_: Exception) { }
