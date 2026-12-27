@@ -279,6 +279,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationGranted = monitoringNotificationsAvailable(context)
     }
+    var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
     val updateState by updates.state.collectAsState()
     val selected by GuardState.selected.collectAsState()
     val relockMinutes by GuardState.relockMinutes.collectAsState()
@@ -634,12 +635,26 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             subtitle = "Permite avisos sobre o estado do monitoramento",
                             granted = notificationGranted,
                             onClick = {
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                                    requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                                notificationSettingsError = false
+                                try {
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                        requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                                    }
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    notificationSettingsError = true
+                                } catch (_: SecurityException) {
+                                    notificationSettingsError = true
+                                }
                             }
                         )
+                        if (notificationSettingsError) {
+                            Text("Não foi possível abrir as notificações. Abra Ajustes do Android, Aplicativos, Guardsent e Notificações.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
                 "aplicativos" -> Column(
