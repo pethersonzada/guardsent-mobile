@@ -1,0 +1,45 @@
+package com.guardsent.app.child
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MonitoringProfileTest {
+    private fun profile(name: String = "Eduarda", duration: Int? = 45) =
+        MonitoringProfile("profile-1", name, 6, 12, setOf("com.example.education"),
+            duration, ChildTimeMode.CONTINUOUS)
+
+    @Test fun acceptsNamedProfileWithCustomAgeRangeAndApps() {
+        assertTrue(MonitoringProfilePolicy.valid(profile()))
+    }
+
+    @Test fun acceptsUnlimitedTemplateButDoesNotInventTimer() {
+        val unlimited = profile(duration = null)
+        assertTrue(MonitoringProfilePolicy.valid(unlimited))
+        assertNull(MonitoringProfilePolicy.sessionDuration(unlimited))
+    }
+
+    @Test fun rejectsInvalidAgeRangesAndEmptyNames() {
+        assertFalse(MonitoringProfilePolicy.valid(profile().copy(minimumAge = 13, maximumAge = 6)))
+        assertFalse(MonitoringProfilePolicy.valid(profile(name = " ")))
+        assertFalse(MonitoringProfilePolicy.valid(profile().copy(maximumAge = 18)))
+    }
+
+    @Test fun rejectsDuplicateNamesEvenWithDifferentIds() {
+        assertFalse(MonitoringProfilePolicy.canSave(
+            listOf(profile()), profile("eduarda").copy(id = "profile-2")
+        ))
+    }
+
+    @Test fun preservesSavedPoliciesAcrossSerialization() {
+        val original = listOf(profile(), profile("Miguel", 120).copy(id = "profile-2"))
+        assertEquals(original, MonitoringProfileCodec.decode(MonitoringProfileCodec.encode(original)))
+    }
+
+    @Test fun rejectsUnsupportedDuration() {
+        assertFalse(MonitoringProfilePolicy.valid(profile(duration = 0)))
+        assertFalse(MonitoringProfilePolicy.valid(profile(duration = 1441)))
+    }
+}
