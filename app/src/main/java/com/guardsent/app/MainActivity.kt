@@ -524,7 +524,12 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             selected = page == destination || (settingsSubpage && destination == "configuracoes") ||
                                 (hiddenFromCatalog && destination == "aplicativos"),
                             onClick = {
-                                navigate(if (destination == "configuracoes" && !settingsSubpage) lastSettingsPage else destination)
+                                if (destination == "configuracoes" && !settingsSubpage) {
+                                    navigate(lastSettingsPage)
+                                    if (pendingDestination == null) settingsReturnTo = "configuracoes"
+                                } else if (!(destination == "configuracoes" && settingsSubpage)) {
+                                    navigate(destination)
+                                }
                             },
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) },
