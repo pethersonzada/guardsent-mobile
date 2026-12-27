@@ -630,7 +630,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         style = MaterialTheme.typography.titleMedium)
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar na Guardsent Home",
-                            "Ocultação visual restrita ao launcher da Guardsent; outros launchers podem exibir os aplicativos.",
+                            "Ocultação visual apenas na Guardsent Home. Alterar a tela inicial nas configurações do Android pode revelar os ícones; o bloqueio exige monitoramento ativo.",
                             onClick = { navigate("ocultar") })
                     }
                     Text("Condições para proteger", modifier = Modifier.semantics { heading() },
