@@ -245,6 +245,8 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
                 .setAllowedAuthenticators(authenticators).build())
         } catch (_: IllegalStateException) {
             android.widget.Toast.makeText(this, "Tente novamente quando a tela estiver ativa.", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (_: IllegalArgumentException) {
+            android.widget.Toast.makeText(this, "Autenticação indisponível. Verifique a segurança do dispositivo.", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
