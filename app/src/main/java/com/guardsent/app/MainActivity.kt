@@ -409,19 +409,20 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             var failed by remember(app.packageName) { mutableStateOf(false) }
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { configuredApp = null },
-                title = { Text("Proteção de ${app.label}") },
+                title = { Text("Bloquear novamente: ${app.label}") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Peça nova autenticação se o aplicativo continuar aberto. Ao sair dele, a proteção volta normalmente.")
+                        Text("Ao sair do aplicativo, ele volta a ser protegido.")
                         listOf(0 to "Até sair do aplicativo", 1 to "Após 1 minuto", 5 to "Após 5 minutos", 15 to "Após 15 minutos").forEach { (value, label) ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
                                 selected = draft == value, onClick = { draft = value; failed = false }, role = Role.RadioButton
                             ), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 RadioButton(selected = draft == value, onClick = null)
+                                Spacer(Modifier.width(8.dp))
                                 Text(label)
                             }
                         }
-                        Text("Esta opção é salva separadamente da lista de aplicativos.", style = MaterialTheme.typography.bodySmall)
+                        Text("Salvar aplica esta regra imediatamente.", style = MaterialTheme.typography.bodySmall)
                         if (failed) Text("Não foi possível salvar esta opção.", color = MaterialTheme.colorScheme.error)
                     }
                 },
