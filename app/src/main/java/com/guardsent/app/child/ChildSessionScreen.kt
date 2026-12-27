@@ -546,7 +546,7 @@ internal fun ChildSessionSetupScreen(
                         ) { Text("Iniciar sessão") }
                         TextButton(
                             onClick = { profileToDelete = profile },
-                            enabled = !busy,
+                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) { Text("Excluir perfil", color = MaterialTheme.colorScheme.error) }
                         }
