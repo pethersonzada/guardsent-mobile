@@ -284,7 +284,12 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     val selected by GuardState.selected.collectAsState()
     val relockMinutes by GuardState.relockMinutes.collectAsState()
     val connected by GuardState.connected.collectAsState()
-    val apps = remember { queryLaunchableApps(context) }
+    var apps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
+    LaunchedEffect(context) {
+        apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            queryLaunchableApps(context.applicationContext)
+        }
+    }
     var page by rememberSaveable { mutableStateOf("inicio") }
     var homeProfileSummary by remember { mutableStateOf("Carregando perfis…") }
     LaunchedEffect(page) {
