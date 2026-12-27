@@ -386,53 +386,8 @@ internal fun ChildSessionSetupScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text("Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text("Defina o tempo e os aplicativos disponíveis. Iniciar exige o PIN; encerrar ou ampliar exige autorização parental.",
+                Text("Escolha um perfil ou configure uma sessão.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            }
-            item {
-                TextButton(onClick = { showAdvancedProtection = !showAdvancedProtection },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(if (showAdvancedProtection) "Ocultar proteção administrativa" else "Proteção administrativa · ${if (adminEnabled) "ativa" else "opcional"}")
-                }
-                if (adminWasDisabled && !adminEnabled && !showAdvancedProtection) {
-                    Text("Proteção administrativa desativada. Revise as configurações.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            if (showAdvancedProtection) item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (deviceOwnerEnabled) "Dispositivo gerenciado: Guardsent reconhecido como Device Owner. O bloqueio de remoção exige uma política administrativa específica."
-                            else if (adminEnabled) "Administrador do dispositivo ativo. Para desinstalar, será necessário desativá-lo nas configurações do Android."
-                            else "Ative voluntariamente o administrador do dispositivo para exigir uma etapa extra antes da desinstalação.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        if (adminWasDisabled && !adminEnabled) {
-                            Text("A proteção administrativa foi desativada desde sua última ativação. O responsável deve revisar as configurações.",
-                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Text("Esta proteção pode ser desativada pelo proprietário do aparelho e não impede a atuação do Google Play Protect.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!adminEnabled) OutlinedButton(
-                            onClick = {
-                                try {
-                                    requestAdmin.launch(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                                        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-                                        putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                            "Opcional: exige desativar o administrador antes de desinstalar o Guardsent.")
-                                    })
-                                } catch (_: Exception) { message = "Não foi possível abrir a ativação do administrador." }
-                            },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("Ativar proteção opcional") }
-                        else TextButton(onClick = {
-                            try { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-                            catch (_: Exception) { message = "Não foi possível abrir as configurações de segurança." }
-                        }) { Text("Gerenciar nas configurações do Android") }
-                    }
-                }
             }
             if (pinStatus == ParentPinStatus.NONE) {
                 item {
@@ -696,6 +651,51 @@ internal fun ChildSessionSetupScreen(
                     HorizontalDivider()
                 }
                 item {
+                TextButton(onClick = { showAdvancedProtection = !showAdvancedProtection },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(if (showAdvancedProtection) "Ocultar proteção administrativa" else "Proteção administrativa · ${if (adminEnabled) "ativa" else "opcional"}")
+                }
+                if (adminWasDisabled && !adminEnabled && !showAdvancedProtection) {
+                    Text("Proteção administrativa desativada. Revise as configurações.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (showAdvancedProtection) item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (deviceOwnerEnabled) "Dispositivo gerenciado: Guardsent reconhecido como Device Owner. O bloqueio de remoção exige uma política administrativa específica."
+                            else if (adminEnabled) "Administrador do dispositivo ativo. Para desinstalar, será necessário desativá-lo nas configurações do Android."
+                            else "Ative voluntariamente o administrador do dispositivo para exigir uma etapa extra antes da desinstalação.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (adminWasDisabled && !adminEnabled) {
+                            Text("A proteção administrativa foi desativada desde sua última ativação. O responsável deve revisar as configurações.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text("Esta proteção pode ser desativada pelo proprietário do aparelho e não impede a atuação do Google Play Protect.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!adminEnabled) OutlinedButton(
+                            onClick = {
+                                try {
+                                    requestAdmin.launch(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                                        putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                            "Opcional: exige desativar o administrador antes de desinstalar o Guardsent.")
+                                    })
+                                } catch (_: Exception) { message = "Não foi possível abrir a ativação do administrador." }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text("Ativar proteção opcional") }
+                        else TextButton(onClick = {
+                            try { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                            catch (_: Exception) { message = "Não foi possível abrir as configurações de segurança." }
+                        }) { Text("Gerenciar nas configurações do Android") }
+                    }
+                }
+            }
+            item {
                     Text("A restrição usa a Guardsent Home e o monitoramento. As configurações e rotas de recuperação do Android continuam acessíveis; não é um bloqueio administrativo do dispositivo.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
