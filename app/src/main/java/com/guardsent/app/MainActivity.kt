@@ -575,6 +575,43 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     onInstall = { updates.install(context as Activity) },
                     modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                 )
+                "bloqueios" -> Column(
+                    Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text("Configurar bloqueios", modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium)
+                    Text("Defina quais aplicativos exigem autenticação e quando a proteção deve voltar a bloquear.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        SettingsEntry(Icons.Outlined.Apps, "Aplicativos protegidos",
+                            if (selected.isEmpty()) "Nenhum selecionado" else "${selected.size} selecionado(s). Toque na engrenagem de cada aplicativo para ajustar o bloqueio.",
+                            onClick = { navigate("aplicativos") })
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        SettingsEntry(Icons.Outlined.Shield, "Estado da proteção",
+                            when {
+                                !ready -> "Permissões essenciais pendentes"
+                                protectionActive -> "Ativa"
+                                else -> "Inativa. Inicie o monitoramento no Início."
+                            }, onClick = { navigate("seguranca") })
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        SettingsEntry(Icons.Outlined.Timer, "Sessões infantis",
+                            "Perfis, aplicativos permitidos e limite de tempo",
+                            onClick = { navigate("crianca") })
+                    }
+                    Text("Proteção de conteúdo", modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Filtrar conteúdo adulto", style = MaterialTheme.typography.titleMedium)
+                            Text("Ainda indisponível. Bloquear aplicativos não filtra sites ou conteúdo dentro deles. A filtragem de rede exigirá consentimento e configuração próprios.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Estado: não ativado", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
                 "configuracoes" -> Column(
                     Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 16.dp),
