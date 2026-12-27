@@ -285,6 +285,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             permissionSettingsError = true
         } catch (_: SecurityException) {
             permissionSettingsError = true
+        } catch (_: IllegalArgumentException) {
+            permissionSettingsError = true
         }
     }
     val updateState by updates.state.collectAsState()
