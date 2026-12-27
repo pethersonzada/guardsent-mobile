@@ -314,6 +314,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         }
     }
     var page by rememberSaveable { mutableStateOf("inicio") }
+    val pageStateHolder = rememberSaveableStateHolder()
     var homeProfileSummary by remember { mutableStateOf("Carregando perfis…") }
     LaunchedEffect(page) {
         if (page == "inicio") {
@@ -558,6 +559,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                 )
             }
         ) { padding ->
+            pageStateHolder.SaveableStateProvider(page) {
             when (page) {
                 "atualizacoes" -> UpdateSettingsScreen(
                     state = updateState,
@@ -971,6 +973,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         }
                     }
                 }
+            }
             }
         }
     }
