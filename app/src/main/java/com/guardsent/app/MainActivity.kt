@@ -286,6 +286,20 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     val connected by GuardState.connected.collectAsState()
     val apps = remember { queryLaunchableApps(context) }
     var page by rememberSaveable { mutableStateOf("inicio") }
+    var homeProfileSummary by remember { mutableStateOf("Carregando perfis…") }
+    LaunchedEffect(page) {
+        if (page == "inicio") {
+            homeProfileSummary = try {
+                val profiles = ChildRuntime.get(context).readProfiles()
+                if (profiles.isEmpty()) "Nenhum perfil salvo"
+                else profiles.joinToString(", ") { it.name }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                "Perfis indisponíveis. Abra o modo criança para revisar."
+            }
+        }
+    }
     var appSearch by rememberSaveable { mutableStateOf("") }
     var pendingApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
@@ -836,7 +850,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             Spacer(Modifier.height(16.dp))
                             androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                                 SettingsEntry(Icons.Outlined.Timer, "Modo criança e perfis",
-                                    "Gerenciar sessões e perfis salvos", onClick = { navigate("crianca") })
+                                    homeProfileSummary, onClick = { navigate("crianca") })
                                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                                 SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
                                     "Na tela inicial da Guardsent", onClick = { navigate("ocultar") })
