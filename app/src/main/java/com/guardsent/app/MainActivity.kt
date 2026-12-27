@@ -88,6 +88,7 @@ import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.BrightnessAuto
@@ -853,7 +854,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             ) {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(28.dp))
+                                        Icon(if (protectionActive) Icons.Outlined.Shield else Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(28.dp), tint = if (protectionActive) Color(0xFF16803C) else Color(0xFFDC2626))
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 when {
