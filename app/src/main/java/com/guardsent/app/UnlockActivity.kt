@@ -143,9 +143,10 @@ class UnlockActivity : FragmentActivity() {
                 gravity = Gravity.CENTER
             })
             addAction(action("Voltar ao início", false) {
-                    GuardState.machine.returnHome()
-                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                    finish()
+                    if (GuardState.machine.returnHomeIfBlocked(target, expectedBlockSession)) {
+                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                    }
+                    finishAndRemoveTask()
                 })
             return
         }
