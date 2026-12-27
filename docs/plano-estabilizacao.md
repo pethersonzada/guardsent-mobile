@@ -61,3 +61,21 @@ PR #71 em desenvolvimento. 53 commits confirmados antes deste documento. Android
 | #39 | Central de bloqueios e navegação restaurável em Ajustes | Parcial; testar voltar, alternância de abas e mudanças pendentes |
 
 **Próximo portão:** CI no SHA final; depois homologação física, principalmente #38, #54, #58, #60, #68 e #69. Não usar esta lista como comprovação de dez bugs resolvidos.
+
+## Novo ciclo: onze issues com mudanças de código
+
+| Issue | Alteração nova | Validação pendente |
+| --- | --- | --- |
+| #64 | 6a6fc6a6a: trata argumento inválido nas configurações de permissões | Aparelho físico |
+| #38 | 6094ce12b: trata estado inválido nas configurações de notificações | Reproduzir crash original |
+| #63 | 818c1a64e e 13e2e1d26: miniaturas de 96 para 64 pixels, incluindo bounds | Medir memória e latência |
+| #54 | 0064d0dcb: preserva lista em memória após erro de leitura | Testar armazenamento inválido |
+| #58 | 9b80c8ef4: bloqueia início de perfil com leitura falha ou pendente | Testar PIN e retomada |
+| #60 | 4082650b8: bloqueia edição de reautenticação com seleção não salva | Testar intervalos |
+| #21 | d393b54b5: impede salvar seleção se catálogo falhar | Testar falha e retry |
+| #14 | 8ceee23a2: remove nomes técnicos de pacotes da lista visual | Testar acessibilidade |
+| #22 | 0977fd863: distingue serviço conectado sem apps protegidos | Conferir estados reais |
+| #68 | 5c1c0b876: trata argumento inválido do prompt biométrico | Testar cancelamento e troca externa |
+| #40 | 70dc4b678: informa limite de ocultação e monitoramento | Testar outros launchers |
+
+Todas as onze issues tiveram alterações novas neste ciclo. Correções parciais não equivalem a conclusão integral. Nenhuma issue foi fechada. Testes CI e físicos são necessários no SHA final.
