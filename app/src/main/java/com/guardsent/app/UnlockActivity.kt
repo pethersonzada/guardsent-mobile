@@ -143,9 +143,10 @@ class UnlockActivity : FragmentActivity() {
                 gravity = Gravity.CENTER
             })
             addAction(action("Voltar ao início", false) {
-                    GuardState.machine.returnHome()
-                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                    finish()
+                    if (GuardState.machine.returnHomeIfBlocked(target, expectedBlockSession)) {
+                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+                    }
+                    finishAndRemoveTask()
                 })
             return
         }
@@ -163,13 +164,10 @@ class UnlockActivity : FragmentActivity() {
         addAction(action("Voltar ao início", false) {
                 // Explicitly invalidate the current lock session before navigating home.
                 // onDestroy's cancellation event must not resurrect this overlay.
-                if (GuardState.machine.blockedPackage() == target &&
-                    GuardState.machine.blockedSession() == expectedBlockSession
-                ) {
-                    GuardState.machine.returnHome()
+                if (GuardState.machine.returnHomeIfBlocked(target, expectedBlockSession)) {
+                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                 }
-                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                finish()
+                finishAndRemoveTask()
             })
         // Wait until this Activity owns the screen before presenting Android biometrics.
     }
@@ -234,25 +232,10 @@ class UnlockActivity : FragmentActivity() {
                             putExtra(EXTRA_PACKAGE, target)
                             putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
                         })
-                        // UnlockActivity belongs to Guardsent's task. Merely finishing it
-                        // can reveal MainActivity instead of the protected application.
-                        // Bring the authenticated app back to the foreground explicitly.
-                        val resumeTarget = packageManager.getLaunchIntentForPackage(target)
-                        if (resumeTarget != null) {
-                            try {
-                                resumeTarget.addFlags(
-                                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                                        Intent.FLAG_ACTIVITY_NO_ANIMATION
-                                )
-                                startActivity(resumeTarget)
-                                @Suppress("DEPRECATION")
-                                overridePendingTransition(0, 0)
-                            } catch (_: android.content.ActivityNotFoundException) {
-                                // Authentication remains valid; the user can reopen the app.
-                            } catch (_: SecurityException) {
-                                // Do not navigate to a different application on failure.
-                            }
-                        }
+                        // Return to the existing task rather than launching the target's
+                        // main Activity again. This preserves shares and deep links.
+                        finishAndRemoveTask()
+                        return
                     }
                     finish()
                 }

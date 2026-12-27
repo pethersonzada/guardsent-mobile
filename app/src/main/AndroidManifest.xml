@@ -37,7 +37,9 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
-        <activity android:name=".UnlockActivity" android:exported="false" android:theme="@style/Theme.Guardsent.Unlock" />
+        <activity android:name=".UnlockActivity" android:exported="false"
+            android:taskAffinity="${applicationId}.unlock" android:excludeFromRecents="true"
+            android:theme="@style/Theme.Guardsent.Unlock" />
         <activity android:name=".LockActivityDiagnostic" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

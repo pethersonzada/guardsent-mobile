@@ -279,13 +279,61 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationGranted = monitoringNotificationsAvailable(context)
     }
+    var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
+    var permissionSettingsError by rememberSaveable { mutableStateOf(false) }
+    fun openPermissionSettings(intent: Intent) {
+        permissionSettingsError = false
+        try {
+            context.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            permissionSettingsError = true
+        } catch (_: SecurityException) {
+            permissionSettingsError = true
+        }
+    }
     val updateState by updates.state.collectAsState()
     val selected by GuardState.selected.collectAsState()
     val relockMinutes by GuardState.relockMinutes.collectAsState()
     val connected by GuardState.connected.collectAsState()
-    val apps = remember { queryLaunchableApps(context) }
+    var apps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
+    var catalogLoading by remember { mutableStateOf(true) }
+    var catalogFailed by remember { mutableStateOf(false) }
+    var catalogRetry by remember { mutableStateOf(0) }
+    LaunchedEffect(context, catalogRetry) {
+        catalogLoading = true
+        catalogFailed = false
+        try {
+            apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                queryLaunchableApps(context.applicationContext)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            catalogFailed = true
+        } finally {
+            catalogLoading = false
+        }
+    }
     var page by rememberSaveable { mutableStateOf("inicio") }
+    var homeProfileSummary by remember { mutableStateOf("Carregando perfis…") }
+    LaunchedEffect(page) {
+        if (page == "inicio") {
+            homeProfileSummary = try {
+                val profiles = ChildRuntime.get(context).readProfiles()
+                if (profiles.isEmpty()) "Nenhum perfil salvo"
+                else profiles.joinToString(", ") { it.name }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                "Perfis indisponíveis. Abra o modo criança para revisar."
+            }
+        }
+    }
     var appSearch by rememberSaveable { mutableStateOf("") }
+    val filteredApps = remember(apps, appSearch) {
+        val term = appSearch.trim()
+        apps.filter { term.isEmpty() || it.label.contains(term, ignoreCase = true) || it.packageName.contains(term, ignoreCase = true) }
+    }
     var pendingApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
     )) { mutableStateOf(selected) }
@@ -297,6 +345,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     )) { mutableStateOf(hidden) }
     var hiddenError by rememberSaveable { mutableStateOf(false) }
     var hiddenReturnTo by rememberSaveable { mutableStateOf("configuracoes") }
+    var settingsReturnTo by rememberSaveable { mutableStateOf("configuracoes") }
     var pendingDestination by rememberSaveable { mutableStateOf<String?>(null) }
     fun openPage(destination: String) {
         if (destination == "aplicativos" && page != destination) {
@@ -304,10 +353,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             selectionError = false
         }
         if (destination == "ocultar" && page != destination) {
-            hiddenReturnTo = if (page == "aplicativos") "aplicativos" else "configuracoes"
+            hiddenReturnTo = if (page in setOf("inicio", "aplicativos")) page else "configuracoes"
             hidden = HiddenAppsStore.read(context)
             pendingHidden = hidden
             hiddenError = false
+        }
+        if (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes") &&
+            page in setOf("inicio", "configuracoes")) {
+            settingsReturnTo = page
         }
         page = destination
     }
@@ -333,7 +386,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     BackHandler(enabled = settingsSubpage || hiddenFromCatalog || page == "aplicativos") {
         navigate(when {
             page == "ocultar" -> hiddenReturnTo
-            settingsSubpage -> "configuracoes"
+            settingsSubpage -> settingsReturnTo
             else -> "inicio"
         })
     }
@@ -350,7 +403,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     val colors = remember(dark, activePalette) { guardsentColors(dark, activePalette.accent) }
     ApplySystemBarContrast(dark)
     var dismissedUpdate by remember { mutableStateOf<Int?>(null) }
-    var dismissedPermissions by remember { mutableStateOf(false) }
+    var dismissedPermissions by rememberSaveable { mutableStateOf(false) }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
     MaterialTheme(colorScheme = colors) {
         configuredApp?.let { app ->
@@ -434,18 +487,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                 }
             )
         }
-        if (!enabled && !dismissedPermissions && newRelease == null) {
+        if ((!enabled || !notificationGranted) && !dismissedPermissions && newRelease == null && page == "inicio") {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { dismissedPermissions = true },
                 title = { Text("Ativar proteção") },
-                text = { Text("A Guardsent precisa de duas permissões do Android para identificar e bloquear os aplicativos escolhidos.") },
+                text = { Text("Configure o acesso de uso, a sobreposição e os avisos de monitoramento. Você pode revisar cada permissão antes de concedê-la.") },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         dismissedPermissions = true
-                        context.startActivity(
-                            if (!usageGranted) Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                            else Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))
-                        )
+                        navigate("seguranca")
                     }) { Text("Configurar") }
                 },
                 dismissButton = {
@@ -481,7 +531,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     },
                     navigationIcon = {
                         if (settingsSubpage || hiddenFromCatalog) {
-                            IconButton(onClick = { navigate(if (page == "ocultar") hiddenReturnTo else "configuracoes") }) {
+                            IconButton(onClick = { navigate(if (page == "ocultar") hiddenReturnTo else settingsReturnTo) }) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Voltar")
                             }
                         }
@@ -614,18 +664,33 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         }
                     }
                     Text("Permissões", style = MaterialTheme.typography.titleLarge)
+                    val grantedCount = listOf(usageGranted, overlayGranted, notificationGranted).count { it }
+                    Text("$grantedCount de 3 permissões concedidas",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!ready) {
+                        Text("Conceda acesso de uso e sobreposição para ativar o bloqueio.",
+                            style = MaterialTheme.typography.bodySmall)
+                    } else if (!notificationGranted) {
+                        Text("O bloqueio está disponível. Autorize notificações para receber avisos.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (permissionSettingsError) {
+                        Text("Não foi possível abrir a configuração. Revise as permissões nos Ajustes do Android.",
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                     PermissionActionRow(
                         title = "Dados de uso",
                         subtitle = "Detecta aplicativos abertos",
                         granted = usageGranted,
-                        onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                        onClick = { openPermissionSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                     )
                     PermissionActionRow(
                         title = "Sobreposição",
                         subtitle = "Mostra a tela de bloqueio",
                         granted = overlayGranted,
                         onClick = {
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)))
+                            openPermissionSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)))
                         }
                     )
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -634,12 +699,26 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             subtitle = "Permite avisos sobre o estado do monitoramento",
                             granted = notificationGranted,
                             onClick = {
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                                    requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                                notificationSettingsError = false
+                                try {
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                        requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                                    }
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    notificationSettingsError = true
+                                } catch (_: SecurityException) {
+                                    notificationSettingsError = true
+                                }
                             }
                         )
+                        if (notificationSettingsError) {
+                            Text("Não foi possível abrir as notificações. Abra Ajustes do Android, Aplicativos, Guardsent e Notificações.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
                 "aplicativos" -> Column(
@@ -686,8 +765,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         singleLine = true
                     )
                     Spacer(Modifier.height(8.dp))
+                    if (catalogLoading) Text("Carregando aplicativos…", style = MaterialTheme.typography.bodyMedium)
+                    if (catalogFailed) {
+                        Text("Não foi possível carregar os aplicativos.", color = MaterialTheme.colorScheme.error)
+                        androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
+                    }
                     LazyColumn(Modifier.weight(1f)) {
-                        items(apps.filter { appSearch.isBlank() || it.label.contains(appSearch, ignoreCase = true) || it.packageName.contains(appSearch, ignoreCase = true) }, key = { it.packageName }) { app ->
+                        items(filteredApps, key = { it.packageName }) { app ->
                             androidx.compose.material3.Surface(
                                 onClick = { pendingApps = if (app.packageName in pendingApps) pendingApps - app.packageName else pendingApps + app.packageName },
                                 modifier = Modifier.fillMaxWidth(),
@@ -818,6 +902,18 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(16.dp))
+                            androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                                SettingsEntry(Icons.Outlined.Timer, "Modo criança e perfis",
+                                    homeProfileSummary, onClick = { navigate("crianca") })
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
+                                    "Na tela inicial da Guardsent", onClick = { navigate("ocultar") })
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                SettingsEntry(Icons.Outlined.Shield, "Permissões",
+                                    if (ready && notificationGranted) "Concedidas" else "Revisar permissões",
+                                    onClick = { navigate("seguranca") })
+                            }
                             Spacer(Modifier.height(24.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -857,7 +953,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        if (selected.size > visibleApps.size) {
+                        if (!catalogLoading && !catalogFailed && selected.size > visibleApps.size) {
                             item {
                                 Text("Aplicativos selecionados fora do catálogo: ${selected.size - visibleApps.size}.",
                                     modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
