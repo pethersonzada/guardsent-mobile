@@ -949,7 +949,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                            enabled = pendingApps != selected
+                            enabled = pendingApps != selected && !catalogLoading && !catalogFailed
                         ) { Text("Salvar alterações") }
                     }
                 }
