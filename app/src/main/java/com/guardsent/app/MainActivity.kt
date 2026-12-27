@@ -317,6 +317,10 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         }
     }
     var appSearch by rememberSaveable { mutableStateOf("") }
+    val filteredApps = remember(apps, appSearch) {
+        val term = appSearch.trim()
+        apps.filter { term.isEmpty() || it.label.contains(term, ignoreCase = true) || it.packageName.contains(term, ignoreCase = true) }
+    }
     var pendingApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
     )) { mutableStateOf(selected) }
@@ -738,7 +742,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     )
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(Modifier.weight(1f)) {
-                        items(apps.filter { appSearch.isBlank() || it.label.contains(appSearch, ignoreCase = true) || it.packageName.contains(appSearch, ignoreCase = true) }, key = { it.packageName }) { app ->
+                        items(filteredApps, key = { it.packageName }) { app ->
                             androidx.compose.material3.Surface(
                                 onClick = { pendingApps = if (app.packageName in pendingApps) pendingApps - app.packageName else pendingApps + app.packageName },
                                 modifier = Modifier.fillMaxWidth(),
