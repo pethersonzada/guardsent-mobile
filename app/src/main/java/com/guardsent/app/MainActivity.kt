@@ -123,8 +123,7 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
         active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
-        notificationsAllowed.value = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        notificationsAllowed.value = monitoringNotificationsAvailable(this)
         if (::updateController.isInitialized) updateController.onResume()
         window.decorView.post { requestAuthentication() }
     }
@@ -132,8 +131,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
-        notificationsAllowed.value = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        notificationsAllowed.value = monitoringNotificationsAvailable(this)
         GuardState.initialize(this)
         childRuntime = ChildRuntime.get(this)
         updateController = UpdateController(this)
@@ -278,11 +276,12 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean) {
     val context = LocalContext.current
     var notificationGranted by remember(notificationsAllowed) { mutableStateOf(notificationsAllowed) }
-    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        notificationGranted = granted
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationGranted = monitoringNotificationsAvailable(context)
     }
     val updateState by updates.state.collectAsState()
     val selected by GuardState.selected.collectAsState()
+    val relockMinutes by GuardState.relockMinutes.collectAsState()
     val connected by GuardState.connected.collectAsState()
     val apps = remember { queryLaunchableApps(context) }
     var page by rememberSaveable { mutableStateOf("inicio") }
@@ -291,6 +290,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         save = { it.toList() }, restore = { it.toSet() }
     )) { mutableStateOf(selected) }
     var selectionError by rememberSaveable { mutableStateOf(false) }
+    var configuredApp by remember { mutableStateOf<LaunchableApp?>(null) }
     var hidden by remember { mutableStateOf(HiddenAppsStore.read(context)) }
     var pendingHidden by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
@@ -353,6 +353,35 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     var dismissedPermissions by remember { mutableStateOf(false) }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
     MaterialTheme(colorScheme = colors) {
+        configuredApp?.let { app ->
+            var draft by remember(app.packageName) { mutableStateOf(relockMinutes[app.packageName] ?: 0) }
+            var failed by remember(app.packageName) { mutableStateOf(false) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { configuredApp = null },
+                title = { Text("Proteção de ${app.label}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Peça nova autenticação se o aplicativo continuar aberto. Ao sair dele, a proteção volta normalmente.")
+                        listOf(0 to "Até sair do aplicativo", 1 to "Após 1 minuto", 5 to "Após 5 minutos", 15 to "Após 15 minutos").forEach { (value, label) ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                selected = draft == value, onClick = { draft = value; failed = false }, role = Role.RadioButton
+                            ), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                RadioButton(selected = draft == value, onClick = null)
+                                Text(label)
+                            }
+                        }
+                        Text("Esta opção é salva separadamente da lista de aplicativos.", style = MaterialTheme.typography.bodySmall)
+                        if (failed) Text("Não foi possível salvar esta opção.", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        if (GuardState.setRelockMinutes(app.packageName, draft)) configuredApp = null else failed = true
+                    }) { Text("Salvar") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { configuredApp = null }) { Text("Cancelar") } }
+            )
+        }
         if (pendingDestination != null) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { pendingDestination = null },
@@ -602,10 +631,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         PermissionActionRow(
                             title = "Notificações",
-                            subtitle = "Mostra o estado do monitoramento na barra do Android",
+                            subtitle = "Permite avisos sobre o estado do monitoramento",
                             granted = notificationGranted,
                             onClick = {
-                                if (!notificationGranted) requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                                    requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                             }
@@ -688,6 +718,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+                                if (app.packageName in selected && app.packageName in pendingApps) {
+                                    IconButton(onClick = { configuredApp = app }) {
+                                        Icon(Icons.Outlined.Settings, contentDescription = "Configurar proteção de ${app.label}")
+                                    }
                                 }
                                 Checkbox(
                                     checked = app.packageName in pendingApps,
@@ -1046,6 +1081,7 @@ private fun UpdateSettingsScreen(
     val context = LocalContext.current
     val updateAvailable = state.available?.versionCode?.let { it > state.installedVersionCode } == true
     var preferencesExpanded by rememberSaveable { mutableStateOf(false) }
+    val busy = state.checking || state.downloading || state.preparingInstall
     Column(modifier) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1063,7 +1099,7 @@ private fun UpdateSettingsScreen(
                 state.checking -> "Verificando atualizações"
                 state.downloading -> "Baixando atualização"
                 state.preparingInstall -> "Preparando instalação"
-                state.error != null -> "Não foi possível verificar a atualização"
+                state.error != null -> "Não foi possível concluir a atualização"
                 updateAvailable -> "Atualização disponível"
                 state.lastCheckedAt > 0L -> "Seu Guardsent está atualizado"
                 else -> "Verifique se há atualizações"
@@ -1071,24 +1107,38 @@ private fun UpdateSettingsScreen(
             Text("Versão instalada: ${state.installedVersionName}",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.error != null) {
+                Text("Falha: ${state.error}", color = MaterialTheme.colorScheme.error)
+            }
             Button(onClick = {
                 when {
                     state.checking || state.downloading || state.preparingInstall -> Unit
-                    state.error != null && state.errorStage == "check" -> onCheck()
+                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> onCheck()
                     updateAvailable && state.downloadedFile != null -> onInstall()
                     updateAvailable -> onDownload()
                     else -> onCheck()
                 }
-            }, enabled = !state.checking && !state.downloading && !state.preparingInstall,
+            }, enabled = !busy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 Text(when {
                     state.checking -> "Verificando…"
                     state.preparingInstall -> "Validando…"
                     state.downloading -> "Baixando…"
+                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> "Tentar novamente"
                     updateAvailable && state.downloadedFile != null -> "Instalar atualização"
                     updateAvailable -> "Baixar e instalar"
                     else -> "Verificar atualizações"
                 })
+            }
+            if (state.downloading) {
+                if (state.totalBytes > 0L) {
+                    LinearProgressIndicator(progress = { (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    Text("${formatBytes(state.downloadedBytes)} / ${formatBytes(state.totalBytes)}")
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text("${formatBytes(state.downloadedBytes)} baixados")
+                }
+                androidx.compose.material3.TextButton(onClick = onCancelDownload) { Text("Cancelar download") }
             }
             Spacer(Modifier.height(24.dp))
             androidx.compose.material3.TextButton(
@@ -1177,33 +1227,15 @@ private fun UpdateSettingsScreen(
             }
         }
             }
-        state.available?.let { release ->
+        state.available?.takeIf { updateAvailable }?.let { release ->
             HorizontalDivider()
             Text("Versão disponível: ${release.versionName} (${UpdateChannel.fromTag(release.tagName)?.label})")
             Text("Novidades", style = MaterialTheme.typography.titleMedium)
             Text(release.changelog.ifBlank { "Sem changelog publicado." })
-            if (state.downloading) {
-                if (state.totalBytes > 0L) {
-                    LinearProgressIndicator(
-                        progress = { (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        "${formatBytes(state.downloadedBytes)} / ${formatBytes(state.totalBytes)}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text("${formatBytes(state.downloadedBytes)} baixados", style = MaterialTheme.typography.bodySmall)
-                }
-            }
+
         }
         }
-        if (state.downloading) {
-            Button(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancelar download")
-            }
-        }
+
 
     }
 }

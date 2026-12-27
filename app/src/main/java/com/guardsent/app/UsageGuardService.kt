@@ -41,7 +41,7 @@ import com.guardsent.app.child.ChildRuntime
  */
 class UsageGuardService : Service() {
     companion object {
-        private const val CHANNEL = "guardsent_monitor"
+        internal const val CHANNEL = "guardsent_monitor"
         private const val NOTIFICATION_ID = 20
         const val ACTION_AUTH_SCREEN_VISIBLE = "com.guardsent.app.AUTH_SCREEN_VISIBLE"
         const val ACTION_AUTHENTICATED = "com.guardsent.app.AUTHENTICATED"
@@ -195,9 +195,13 @@ class UsageGuardService : Service() {
                 val events = usage.queryEvents(start, now)
                 val event = UsageEvents.Event()
                 val batch = mutableListOf<ForegroundEvent>()
+                val transitions = mutableListOf<ActivityTransition>()
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
-                    if (event.eventType != UsageEvents.Event.ACTIVITY_RESUMED) continue
+                    val resumed = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
+                    val departed = event.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
+                        event.eventType == UsageEvents.Event.ACTIVITY_STOPPED
+                    if (!resumed && !departed) continue
                     val foregroundPackage = event.packageName ?: continue
                     // The authentication Activity shares our package and must not
                     // masquerade as a departure from the currently protected app.
@@ -205,7 +209,11 @@ class UsageGuardService : Service() {
                         event.className != MainActivity::class.java.name &&
                         event.className != GuardHomeActivity::class.java.name
                     ) continue
-                    batch.add(ForegroundEvent(event.timeStamp, foregroundPackage, event.className.orEmpty()))
+                    transitions.add(ActivityTransition(event.timeStamp, foregroundPackage,
+                        event.className.orEmpty(), resumed))
+                    if (resumed) {
+                        batch.add(ForegroundEvent(event.timeStamp, foregroundPackage, event.className.orEmpty()))
+                    }
                 }
                 val accepted = eventCursor.consume(batch)
                 permissionRecoveryStart = null
@@ -214,14 +222,23 @@ class UsageGuardService : Service() {
                     publishOverlayHealth()
                 }
                 var action = GuardMachine.Decision.IGNORE
-                for (foreground in accepted) {
-                    lastForegroundPackage = foreground.packageName
-                    val decision = GuardState.machine.onForeground(foreground.packageName)
-                    if (decision != GuardMachine.Decision.IGNORE) action = decision
+                if (reconcile) {
+                    // Historical resumes can belong to apps that have already left.
+                    // Reconcile only the final active activity, never replay old blocks.
+                    lastForegroundPackage = lastActiveActivity(transitions)?.packageName
+                    action = GuardState.machine.onForeground(lastForegroundPackage)
+                } else {
+                    for (foreground in accepted) {
+                        lastForegroundPackage = foreground.packageName
+                        val decision = GuardState.machine.onForeground(foreground.packageName)
+                        if (decision != GuardMachine.Decision.IGNORE) action = decision
+                    }
+                    if (parentalPolicyChanged && accepted.isEmpty()) {
+                        action = GuardState.machine.onForeground(lastForegroundPackage)
+                    }
                 }
-                if ((reconcile || parentalPolicyChanged) && accepted.isEmpty()) {
-                    val decision = GuardState.machine.onForeground(lastForegroundPackage)
-                    if (decision != GuardMachine.Decision.IGNORE) action = decision
+                if (GuardState.machine.relockIfDue() == GuardMachine.Decision.SHOW) {
+                    action = GuardMachine.Decision.SHOW
                 }
                 // Process all state transitions, but update the window only for
                 // the final state. Never flash a historical app's overlay.

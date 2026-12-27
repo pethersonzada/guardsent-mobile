@@ -1,6 +1,8 @@
 # Arquitetura da Guardsent
 
-Atualizado em 24/12/2026. Documento sobre a implementação atual, não sobre funcionalidades planejadas.
+Documento sobre o código desta branch; recursos ainda podem depender de validação física e não estar nas releases públicas.
+
+O projeto usa `minSdk 34` (Android 14) e `targetSdk 36` (Android 16). A instalação em Android 13 ou anterior não é suportada por esta configuração.
 
 ## Componentes
 
@@ -9,6 +11,9 @@ Atualizado em 24/12/2026. Documento sobre a implementação atual, não sobre fu
 - `UsageGuardService.kt`: serviço em primeiro plano iniciado pelo usuário; observa eventos de uso via `UsageStatsManager` e apresenta janela `TYPE_APPLICATION_OVERLAY`.
 - `UnlockActivity.kt`: tela imersiva com `BiometricPrompt` nativo, biometria forte ou credencial do dispositivo. Só libera o pacote se a sessão bloqueada ainda corresponder.
 - `updates/`: consulta GitHub Releases, verificação de metadados, download, validação do APK e encaminhamento ao instalador do Android.
+- `child/`: sessões temporárias, perfis locais, credencial parental e controle de ações autenticadas.
+- `GuardHomeActivity.kt`: launcher opcional, com filtragem própria de apps. Não altera launchers de terceiros.
+- `GuardsentDeviceAdminReceiver.kt`: administrador opcional ativado pelo diálogo do Android, sem provisionamento Device Owner.
 
 ## Fluxo de proteção
 
@@ -26,7 +31,7 @@ Atualizado em 24/12/2026. Documento sobre a implementação atual, não sobre fu
 - O Android pode interromper o serviço e limitar abertura de Activities em segundo plano.
 - Não há ocultação universal de apps, filtragem de conteúdo adulto ou bloqueio confiável de desinstalação nesta implementação.
 - Não há servidor, conta ou telemetria de uso; atualizações exigem rede.
-- Não capturamos conteúdo de telas nem armazenamos impressões digitais ou PIN: a verificação é delegada ao Android.
+- Não capturamos conteúdo de telas nem recebemos impressões digitais ou a credencial do dispositivo. O PIN parental é inserido no app, verificado localmente e representado por um verificador protegido; não é persistido em texto claro.
 
 ## Testes e revisão
 

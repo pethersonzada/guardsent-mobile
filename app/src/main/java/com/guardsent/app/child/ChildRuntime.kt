@@ -71,6 +71,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
     private val power = context.getSystemService(PowerManager::class.java)
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
     private val sessions = ChildSessionRepository(ChildSessionPreferences(context))
+    private val profiles = MonitoringProfileStore(context)
     private val biometricKeys = AndroidParentBiometricKeys()
     private val biometricGate = ParentBiometricGate(biometricKeys)
     private val pins = ParentPinRepository(ParentPinPreferences(context),
@@ -108,7 +109,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
         ContextCompat.registerReceiver(context, screenEvents, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch { checkpoint() }
         scope.launch {
-            state.map { it is ChildSessionResult.Running && !it.session.expired || it == ChildSessionResult.PersistenceFailed }
+            state.map { it is ChildSessionResult.Running && !it.session.expired && !it.session.unlimited || it == ChildSessionResult.PersistenceFailed }
                 .distinctUntilChanged().collectLatest { shouldTick ->
                     if (shouldTick) while (isActive) {
                         delay(2_000L)
@@ -123,7 +124,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
 
     fun projected(): ChildSessionResult {
         val value = state.value
-        if (value !is ChildSessionResult.Running || value.session.expired) return value
+        if (value !is ChildSessionResult.Running || value.session.expired || value.session.unlimited) return value
         val tick = ChildSessionEngine.tick(value.session, clock(), interactiveUnlocked(), recoveryPending)
         return value.copy(session = tick.session)
     }
@@ -136,7 +137,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
         gate.withLock {
             val saved = state.value
             if (saved == ChildSessionResult.Idle || saved == ChildSessionResult.Corrupt ||
-                (saved is ChildSessionResult.Running && saved.session.expired)) return@withLock
+                (saved is ChildSessionResult.Running && (saved.session.expired || saved.session.unlimited))) return@withLock
             val result = controller.checkpoint()
             mutableState.value = result
             if (result is ChildSessionResult.Running || result == ChildSessionResult.Idle) recoveryPending = false
@@ -219,15 +220,62 @@ internal class ChildRuntime private constructor(private val context: Context) {
         }
     } finally { code.fill('\u0000'); newPin.fill('\u0000') }
 
-    suspend fun start(pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int): ParentSessionActionResult =
-        action(pin) {
-            val visible = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } - HiddenAppsStore.effectiveHidden(context)
-            val valid = allowed.intersect(visible)
-            if (!isGuardsentHome(context) || !GuardState.connected.value || !UsageGuardService.hasUsageAccess(context) ||
-                !Settings.canDrawOverlays(context) || valid.isEmpty() || valid != allowed
-            ) ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
-            else controller.start(pin, mode, valid, minutes)
+    suspend fun readProfiles(): List<MonitoringProfile> = withContext(Dispatchers.IO) {
+        gate.withLock { profiles.read() }
+    }
+
+    /** Changing a saved policy requires the parental PIN and an idle session. */
+    suspend fun saveProfile(pin: CharArray, profile: MonitoringProfile): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                if (!MonitoringProfilePolicy.valid(profile)) return@withLock ParentPinResult.Unavailable
+                mutateProfileWhenAuthorized(controller.read(), { pins.verify(pin, clock()) }) {
+                    profiles.save(profile)
+                }
+            }
         }
+    } finally { pin.fill('\u0000') }
+
+    /** Deleting a template never changes an active child session. */
+    suspend fun deleteProfile(pin: CharArray, id: String): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                if (id.isBlank()) return@withLock ParentPinResult.Unavailable
+                mutateProfileWhenAuthorized(controller.read(), { pins.verify(pin, clock()) }) {
+                    profiles.delete(id)
+                }
+            }
+        }
+    } finally { pin.fill('\u0000') }
+
+    suspend fun start(pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int?): ParentSessionActionResult =
+        action(pin) { startValidated(pin, mode, allowed, minutes) }
+
+    /** A saved profile must still match the approved snapshot when the PIN is submitted. */
+    suspend fun startProfile(pin: CharArray, profile: MonitoringProfile): ParentSessionActionResult = action(pin) {
+        if (!profileMatchesStored(profile)) ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
+        else startValidated(pin, profile.timeMode, profile.allowedPackages, profile.durationMinutes) {
+            profileMatchesStored(profile)
+        }
+    }
+
+    private fun profileMatchesStored(profile: MonitoringProfile): Boolean = try {
+        MonitoringProfilePolicy.matchesStored(profile, profiles.read())
+    } catch (_: Exception) { false }
+
+    private fun startValidated(
+        pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int?,
+        extraCheck: () -> Boolean = { true }
+    ): ParentSessionActionResult {
+        val selection = allowed.toSet()
+        fun eligible(): Boolean = try {
+            val visible = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } - HiddenAppsStore.effectiveHidden(context)
+            isGuardsentHome(context) && GuardState.connected.value && UsageGuardService.hasUsageAccess(context) &&
+                Settings.canDrawOverlays(context) && selection.isNotEmpty() && selection.all { it in visible } && extraCheck()
+        } catch (_: Exception) { false }
+        if (!eligible()) return ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
+        return controller.start(pin, mode, selection, minutes, ::eligible)
+    }
 
     suspend fun extend(ticket: ChildSessionTicket, minutes: Int, pin: CharArray): ParentSessionActionResult =
         action(pin) { controller.extend(ticket, minutes, pin) }
@@ -235,12 +283,29 @@ internal class ChildRuntime private constructor(private val context: Context) {
     suspend fun end(ticket: ChildSessionTicket, pin: CharArray): ParentSessionActionResult =
         action(pin) { controller.end(ticket, pin) }
 
+    suspend fun updateAllowed(ticket: ChildSessionTicket, pin: CharArray, allowed: Set<String>): ParentSessionActionResult =
+        action(pin) {
+            val selection = allowed.toSet()
+            fun eligible(): Boolean = try {
+                val visible = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } - HiddenAppsStore.effectiveHidden(context)
+                selection.isNotEmpty() && selection.all { it in visible }
+            } catch (_: Exception) { false }
+            if (!eligible()) ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
+            else controller.updateAllowed(ticket, pin, selection, ::eligible)
+        }
+
     private fun publishAction(result: ParentSessionActionResult): ParentSessionActionResult {
         // Only publish a new session state after durable mutation.
         val outcome = (result as? ParentSessionActionResult.Session)?.result
         when (outcome) {
-            is ChildSessionResult.Running, ChildSessionResult.Idle -> {
+            is ChildSessionResult.Running -> {
                 mutableState.value = requireNotNull(outcome)
+                recoveryPending = false
+                if (outcome.justExpired) notifyTime("Tempo encerrado")
+                else outcome.warningMinutes?.let { notifyTime(if (it == 1) "Falta 1 minuto" else "Faltam $it minutos") }
+            }
+            ChildSessionResult.Idle -> {
+                mutableState.value = outcome
                 recoveryPending = false
             }
             ChildSessionResult.PersistenceFailed -> {

@@ -23,9 +23,10 @@ internal data class ChildSession(
     val anchor: ChildClock,
     val wallFloorMillis: Long,
     val counting: Boolean,
-    val deliveredWarnings: Set<Int> = emptySet()
+    val deliveredWarnings: Set<Int> = emptySet(),
+    val unlimited: Boolean = false
 ) {
-    val expired: Boolean get() = remainingMillis == 0L
+    val expired: Boolean get() = !unlimited && remainingMillis == 0L
     val ticket: ChildSessionTicket get() = ChildSessionTicket(id, revision)
 }
 
@@ -48,17 +49,19 @@ internal object ChildSessionEngine {
         id: String,
         mode: ChildTimeMode,
         allowedPackages: Set<String>,
-        durationMinutes: Int,
+        durationMinutes: Int?,
         now: ChildClock,
         interactiveUnlocked: Boolean
     ): ChildSession {
         require(id.isNotBlank() && id.length <= 64)
-        require(durationMinutes in 1..MAX_DURATION_MINUTES)
+        require(durationMinutes == null || durationMinutes in 1..MAX_DURATION_MINUTES)
         require(validPackages(allowedPackages))
         return ChildSession(
             id = id, revision = 0, mode = mode, allowedPackages = allowedPackages.toSet(),
-            remainingMillis = durationMinutes * MINUTE_MILLIS, anchor = now,
-            wallFloorMillis = now.wallMillis, counting = mode == ChildTimeMode.CONTINUOUS || interactiveUnlocked
+            remainingMillis = (durationMinutes ?: 0) * MINUTE_MILLIS, anchor = now,
+            wallFloorMillis = now.wallMillis,
+            counting = durationMinutes != null && (mode == ChildTimeMode.CONTINUOUS || interactiveUnlocked),
+            unlimited = durationMinutes == null
         )
     }
 
@@ -73,6 +76,7 @@ internal object ChildSessionEngine {
         interactiveUnlocked: Boolean,
         uncertainInterval: Boolean = false
     ): ChildSessionTick {
+        if (session.unlimited) return ChildSessionTick(session, null, false)
         val sameBoot = session.anchor.bootCount != null && session.anchor.bootCount == now.bootCount
         val monotonicValid = sameBoot && now.elapsedMillis >= session.anchor.elapsedMillis
         val clockInvalid = if (sameBoot) !monotonicValid else now.wallMillis < session.wallFloorMillis
@@ -108,7 +112,7 @@ internal object ChildSessionEngine {
     }
 
     fun extend(session: ChildSession, minutes: Int, now: ChildClock, interactiveUnlocked: Boolean): ChildSession? {
-        if (minutes !in extensionMinutes || session.revision == Long.MAX_VALUE) return null
+        if (session.unlimited || minutes !in extensionMinutes || session.revision == Long.MAX_VALUE) return null
         val extra = minutes * MINUTE_MILLIS
         if (session.remainingMillis > MAX_DURATION_MILLIS - extra) return null
         val remaining = session.remainingMillis + extra

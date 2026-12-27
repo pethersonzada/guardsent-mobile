@@ -22,10 +22,11 @@ internal class ParentSessionController(
     fun checkpoint(): ChildSessionResult = sessions.checkpoint(clock(), interactiveUnlocked())
 
     @Synchronized fun start(
-        pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int
+        pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int?,
+        stillAllowed: () -> Boolean = { true }
     ): ParentSessionActionResult {
         try {
-            if (minutes !in 1..ChildSessionEngine.MAX_DURATION_MINUTES || !ChildSessionEngine.validPackages(allowed)) {
+            if ((minutes != null && minutes !in 1..ChildSessionEngine.MAX_DURATION_MINUTES) || !ChildSessionEngine.validPackages(allowed)) {
                 return ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
             }
             val state = sessions.read()
@@ -35,6 +36,7 @@ internal class ParentSessionController(
             val selection = allowed.toSet()
             val auth = pins.verify(pin, clock())
             if (auth != ParentPinResult.Accepted) return ParentSessionActionResult.Authentication(auth)
+            if (!stillAllowed()) return ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
             return ParentSessionActionResult.Session(sessions.start(mode, selection, minutes, clock(), interactiveUnlocked()))
         } finally { pin.fill('\u0000') }
     }
@@ -59,6 +61,22 @@ internal class ParentSessionController(
             val auth = pins.verify(pin, clock())
             if (auth != ParentPinResult.Accepted) return ParentSessionActionResult.Authentication(auth)
             return ParentSessionActionResult.Session(sessions.end(ticket))
+        } finally { pin.fill('\u0000') }
+    }
+
+    @Synchronized fun updateAllowed(
+        ticket: ChildSessionTicket, pin: CharArray, allowed: Set<String>, stillAllowed: () -> Boolean = { true }
+    ): ParentSessionActionResult {
+        try {
+            if (allowed.isEmpty() || !ChildSessionEngine.validPackages(allowed))
+                return ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
+            val before = validateTicket(ticket)
+            if (before != null) return ParentSessionActionResult.Session(before)
+            val selection = allowed.toSet()
+            val auth = pins.verify(pin, clock())
+            if (auth != ParentPinResult.Accepted) return ParentSessionActionResult.Authentication(auth)
+            if (!stillAllowed()) return ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
+            return ParentSessionActionResult.Session(sessions.updateAllowed(ticket, selection, clock(), interactiveUnlocked()))
         } finally { pin.fill('\u0000') }
     }
 

@@ -39,6 +39,76 @@ class ParentSessionControllerTest {
         assertEquals(120 * minute, controller.read().session().remainingMillis)
     }
 
+    @Test fun unlimitedSessionRequiresAuthenticationToStartAndEnd() {
+        val controller = controller()
+        assertTrue(controller.start("111111".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), null)
+            is ParentSessionActionResult.Authentication)
+        assertEquals(ChildSessionResult.Idle, controller.read())
+        val started = controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), null)
+        val session = (started as ParentSessionActionResult.Session).result.session()
+        assertTrue(session.unlimited)
+        assertTrue(controller.end(session.ticket, "111111".toCharArray()) is ParentSessionActionResult.Authentication)
+        assertTrue(controller.read().session().unlimited)
+        assertEquals(ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest),
+            controller.extend(session.ticket, 5, "123456".toCharArray()))
+        assertEquals(ParentSessionActionResult.Session(ChildSessionResult.Idle),
+            controller.end(session.ticket, "123456".toCharArray()))
+    }
+
+    @Test fun startRechecksEligibilityAfterAuthenticationBeforePersisting() {
+        val controller = controller()
+        var checks = 0
+        val rejected = controller.start("111111".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), 30) {
+            checks++; true
+        }
+        assertTrue(rejected is ParentSessionActionResult.Authentication)
+        assertEquals(0, checks)
+        val stale = controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), 30) {
+            checks++; false
+        }
+        assertEquals(ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest), stale)
+        assertEquals(1, checks)
+        assertEquals(ChildSessionResult.Idle, controller.read())
+    }
+
+    @Test fun changingAllowedAppsRequiresPinAndInvalidatesOldTicket() {
+        val controller = controller()
+        controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), 5)
+        val ticket = controller.read().session().ticket
+        assertTrue(controller.updateAllowed(ticket, "111111".toCharArray(), setOf("app.b"))
+            is ParentSessionActionResult.Authentication)
+        assertEquals(setOf("app.a"), controller.read().session().allowedPackages)
+        now = now.copy(elapsedMillis = now.elapsedMillis + 2 * minute, wallMillis = now.wallMillis + 2 * minute)
+        val changed = controller.updateAllowed(ticket, "123456".toCharArray(), setOf("app.b"))
+        val updated = (changed as ParentSessionActionResult.Session).result.session()
+        assertEquals(setOf("app.b"), updated.allowedPackages)
+        assertEquals(3 * minute, updated.remainingMillis)
+        assertEquals(ticket.revision + 1, updated.revision)
+        assertEquals(ParentSessionActionResult.Session(ChildSessionResult.Conflict),
+            controller.updateAllowed(ticket, "123456".toCharArray(), setOf("app.c")))
+    }
+
+    @Test fun changingAppsAfterExpiryDoesNotRestoreAccess() {
+        val controller = controller()
+        controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), 1)
+        val ticket = controller.read().session().ticket
+        now = now.copy(elapsedMillis = now.elapsedMillis + 2 * minute, wallMillis = now.wallMillis + 2 * minute)
+        val changed = controller.updateAllowed(ticket, "123456".toCharArray(), setOf("app.b"))
+        val updated = (changed as ParentSessionActionResult.Session).result.session()
+        assertTrue(updated.expired)
+        assertEquals(setOf("app.a", "app.b"), childRestrictedPackages(ChildSessionResult.Running(updated), setOf("app.a", "app.b")))
+    }
+
+    @Test fun changingAppsRechecksEligibilityAfterPin() {
+        val controller = controller()
+        controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), null)
+        val ticket = controller.read().session().ticket
+        val result = controller.updateAllowed(ticket, "123456".toCharArray(), setOf("app.b")) { false }
+        assertEquals(ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest), result)
+        assertEquals(setOf("app.a"), controller.read().session().allowedPackages)
+        assertTrue(controller.read().session().unlimited)
+    }
+
     @Test fun expiryDoesNotEndSessionAndOnlyParentCanExtendOrEnd() {
         val controller = controller()
         controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, emptySet(), 5)

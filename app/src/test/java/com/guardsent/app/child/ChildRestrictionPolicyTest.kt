@@ -23,6 +23,14 @@ class ChildRestrictionPolicyTest {
         assertTrue(childSessionNeedsManagement(state()))
     }
 
+    @Test fun unlimitedSessionStillEnforcesAllowedApps() {
+        val unlimited = ChildSessionResult.Running(
+            ChildSessionEngine.start("unlimited", ChildTimeMode.CONTINUOUS, setOf("app.allowed"), null, clock, true)
+        )
+        assertEquals(setOf("app.other"), childRestrictedPackages(unlimited, eligible))
+        assertTrue(childSessionNeedsManagement(unlimited))
+    }
+
     @Test fun expiryRestrictsPreviouslyAllowedAppsUntilAuthenticatedEnd() {
         assertEquals(eligible, childRestrictedPackages(state(0), eligible))
         assertTrue(childSessionNeedsManagement(state(0)))

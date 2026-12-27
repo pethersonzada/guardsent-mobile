@@ -1,12 +1,14 @@
 # Guardsent
 
+[English](README.en.md)
+
 **Proteção de aplicativos Android com autenticação nativa, código aberto e foco em privacidade.**
 
 A Guardsent permite escolher aplicativos que exigirão biometria forte ou credencial do dispositivo antes de continuar. Desenvolvida em Kotlin e Jetpack Compose, com interface em português brasileiro.
 
-> **Estado do projeto:** versão pública mais recente confirmada: [v0.3.11](https://github.com/pethersonzada/guardsent-mobile/releases/tag/v0.3.11). Desenvolvimento ativo. A proteção é experimental e está sujeita às restrições do Android; não substitui os controles de segurança do sistema nem garante proteção contra furto.
+> **Estado do projeto:** [v0.3.14](https://github.com/pethersonzada/guardsent-mobile/releases/tag/v0.3.14) é a última release estável publicada; [v0.3.15-beta.1](https://github.com/pethersonzada/guardsent-mobile/releases/tag/v0.3.15-beta.1) é experimental. O código desta branch pode conter alterações ainda não publicadas. A proteção depende das restrições do Android e não garante proteção contra furto.
 
-## O que funciona hoje
+## Recursos nesta branch
 
 - Seleção de apps protegidos e monitoramento iniciado pelo usuário.
 - Bloqueio com sobreposição e autenticação via BiometricPrompt nativo (biometria forte ou PIN/senha/padrão do dispositivo).
@@ -14,10 +16,12 @@ A Guardsent permite escolher aplicativos que exigirão biometria forte ou creden
 - Tema claro, escuro ou conforme o sistema; interface Compose/Material 3.
 - Atualizações via GitHub Releases, com download, verificação de integridade e assinatura, e confirmação do instalador Android.
 - Diagnóstico de tela imersiva e testes automatizados da máquina de estados.
+- Modo criança com sessão temporária, apps permitidos e PIN parental próprio, sujeito às limitações do monitoramento e da Guardsent Home opcional.
+- Perfis locais para pré-configurar regras e administrador Android opcional, cuja ativação é confirmada pelo responsável. A remoção continua possível após desativar o administrador.
 
-**Em desenvolvimento:** refinamento de UX, botão Salvar para seleção, Início com lista compacta, melhor compatibilidade com sensores biométricos e atualização contextual.
+As alterações de perfis e proteção administrativa desta branch aguardam validação em dispositivos físicos e publicação. As releases podem ter recursos e comportamentos diferentes.
 
-**Em estudo, ainda indisponível:** ocultação de apps do launcher, modo criança, filtro de conteúdo adulto e anti-desinstalação. Android não permite ocultar outros aplicativos universalmente sem recursos especiais.
+**Limitações:** a ocultação implementada se aplica à Guardsent Home, quando escolhida como launcher; não oculta apps universalmente em launchers de terceiros. Filtragem de conteúdo adulto e Device Owner estão em estudo.
 
 ## Instalar e atualizar
 
@@ -25,9 +29,11 @@ Baixe somente o APK assinado da [página oficial de releases](https://github.com
 
 Para monitorar apps, conceda manualmente acesso ao uso e permissão para exibir sobre outros aplicativos. Em certos aparelhos, o Android restringe execução em segundo plano. O serviço pode ser interrompido, e o prompt automático pode falhar em alguns modelos.
 
+Esta branch exige Android 14 ou superior (`minSdk 34`) e tem como alvo Android 16 (`targetSdk 36`). Esses requisitos de compilação não indicam homologação em todos os aparelhos ou versões.
+
 ## Como funciona
 
-A Guardsent observa eventos de primeiro plano por `UsageStatsManager` e exibe `TYPE_APPLICATION_OVERLAY` quando detecta um app selecionado. `UnlockActivity` delega a autenticação ao Android e só libera a sessão de bloqueio correspondente. Não armazena biometria nem PIN. Não usa conta, backend, anúncios ou telemetria; a rede é usada para atualizações.
+A Guardsent observa eventos de primeiro plano por `UsageStatsManager` e exibe `TYPE_APPLICATION_OVERLAY` quando detecta um app selecionado. `UnlockActivity` delega a autenticação do dispositivo ao Android e só libera a sessão correspondente. A biometria e a credencial do dispositivo não são recebidas pelo aplicativo. O modo criança usa um PIN parental independente: a entrada é processada localmente e o aplicativo guarda um verificador protegido, não o PIN em texto claro no armazenamento persistente. Não usa conta, backend, anúncios ou telemetria; a rede é usada para atualizações.
 
 Detalhes: [Arquitetura](docs/ARCHITECTURE.md) e [plano de testes Android 16](docs/ANDROID_16_TEST_PLAN.md).
 
@@ -47,6 +53,9 @@ CI executa verificações automatizadas. A release assinada usa [workflow manual
 - [Como contribuir](CONTRIBUTING.md)
 - [Política de segurança](SECURITY.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
+- [Compatibilidade e validação](docs/COMPATIBILIDADE.md)
+- [Modo criança](docs/CHILD_SESSION.md)
+- [Proteção contra desinstalação](docs/protecao-contra-desinstalacao.md)
 - [Análise de concorrentes e lacunas](docs/COMPETITIVE_ANALYSIS.md)
 - [Checklist de UX](docs/UX_ROADMAP_CHECKLIST.md)
 - [Issues e roadmap](https://github.com/pethersonzada/guardsent-mobile/issues)
