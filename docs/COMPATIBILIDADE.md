@@ -2,12 +2,10 @@
 
 Esta matriz descreve a configuração desta branch e as evidências disponíveis, não uma garantia de funcionamento. Os testes físicos devem registrar modelo, versão Android, versão do Guardsent e resultado sem dados pessoais.
 
-| Android | API | Situação nesta branch |
-| --- | --- | --- |
-| 10 a 13 | 29 a 33 | Instalação não suportada pelo `minSdk 34`. |
-| 14 | 34 | Compatível com a configuração de build; validação física da candidata pendente. |
-| 15 | 35 | Compatível com a configuração de build; validação física da candidata pendente. |
-| 16 | 36 | Versão alvo do build; validação física da candidata pendente. |
+- Android 10 a 13, APIs 29 a 33: instalação não suportada pelo `minSdk 34`.
+- Android 14, API 34: compatível com a configuração de build; validação física da candidata pendente.
+- Android 15, API 35: compatível com a configuração de build; validação física da candidata pendente.
+- Android 16, API 36: versão alvo do build; validação física da candidata pendente.
 
 A versão experimental 0.3.15-beta.1 foi testada no Motorola e gerou relatos de falhas, incluindo [permissões e bloqueio](https://github.com/pethersonzada/guardsent-mobile/issues/36) e [Guardsent Home](https://github.com/pethersonzada/guardsent-mobile/issues/37). Esses relatos não demonstram que a candidata posterior esteja corrigida em aparelho físico.
 
