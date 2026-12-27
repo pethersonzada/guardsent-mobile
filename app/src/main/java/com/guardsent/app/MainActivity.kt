@@ -312,6 +312,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     )) { mutableStateOf(hidden) }
     var hiddenError by rememberSaveable { mutableStateOf(false) }
     var hiddenReturnTo by rememberSaveable { mutableStateOf("configuracoes") }
+    var settingsReturnTo by rememberSaveable { mutableStateOf("configuracoes") }
     var pendingDestination by rememberSaveable { mutableStateOf<String?>(null) }
     fun openPage(destination: String) {
         if (destination == "aplicativos" && page != destination) {
@@ -319,10 +320,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             selectionError = false
         }
         if (destination == "ocultar" && page != destination) {
-            hiddenReturnTo = if (page == "aplicativos") "aplicativos" else "configuracoes"
+            hiddenReturnTo = if (page in setOf("inicio", "aplicativos")) page else "configuracoes"
             hidden = HiddenAppsStore.read(context)
             pendingHidden = hidden
             hiddenError = false
+        }
+        if (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes") &&
+            page in setOf("inicio", "configuracoes")) {
+            settingsReturnTo = page
         }
         page = destination
     }
@@ -348,7 +353,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     BackHandler(enabled = settingsSubpage || hiddenFromCatalog || page == "aplicativos") {
         navigate(when {
             page == "ocultar" -> hiddenReturnTo
-            settingsSubpage -> "configuracoes"
+            settingsSubpage -> settingsReturnTo
             else -> "inicio"
         })
     }
@@ -496,7 +501,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     },
                     navigationIcon = {
                         if (settingsSubpage || hiddenFromCatalog) {
-                            IconButton(onClick = { navigate(if (page == "ocultar") hiddenReturnTo else "configuracoes") }) {
+                            IconButton(onClick = { navigate(if (page == "ocultar") hiddenReturnTo else settingsReturnTo) }) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Voltar")
                             }
                         }
