@@ -281,7 +281,7 @@ internal fun ChildSessionSetupScreen(
     suspend fun reloadProfiles() {
         loadingProfiles = true
         try {
-            savedProfiles = runtime.readProfiles()
+            savedProfiles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runtime.readProfiles() }
             profileLoadFailed = false
         } catch (cancelled: CancellationException) {
             throw cancelled
