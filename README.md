@@ -53,6 +53,7 @@ CI executa verificações automatizadas. A release assinada usa [workflow manual
 - [Como contribuir](CONTRIBUTING.md)
 - [Política de segurança](SECURITY.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
+- [Compatibilidade e validação](docs/COMPATIBILIDADE.md)
 - [Modo criança](docs/CHILD_SESSION.md)
 - [Proteção contra desinstalação](docs/protecao-contra-desinstalacao.md)
 - [Análise de concorrentes e lacunas](docs/COMPETITIVE_ANALYSIS.md)
