@@ -599,6 +599,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             when {
                                 !ready -> "Permissões essenciais pendentes"
                                 protectionActive -> "Ativa"
+                                connected && selected.isEmpty() -> "Monitoramento ligado, mas nenhum aplicativo protegido"
                                 else -> "Inativa. Inicie o monitoramento no Início."
                             }, onClick = { navigate("seguranca") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
