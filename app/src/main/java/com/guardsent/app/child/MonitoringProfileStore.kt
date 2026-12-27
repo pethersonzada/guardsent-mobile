@@ -12,6 +12,7 @@ internal class MonitoringProfileStore(context: Context) {
 
     @Synchronized fun read(): List<MonitoringProfile> {
         val encoded = preferences.getString("profiles_v1", null) ?: return emptyList()
+        require(encoded.isNotBlank()) { "Arquivo de perfis vazio ou inválido" }
         return MonitoringProfileCodec.decode(encoded)
     }
 
