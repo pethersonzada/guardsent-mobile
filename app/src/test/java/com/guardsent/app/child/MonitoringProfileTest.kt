@@ -15,6 +15,13 @@ class MonitoringProfileTest {
         assertTrue(MonitoringProfilePolicy.valid(profile()))
     }
 
+    @Test fun identifiesAppsMissingFromTheAvailableSelection() {
+        val saved = profile().copy(allowedPackages = setOf("app.visible", "app.missing"))
+        assertEquals(setOf("app.missing"), MonitoringProfilePolicy.unavailablePackages(saved, setOf("app.visible")))
+        assertEquals(emptySet<String>(), MonitoringProfilePolicy.unavailablePackages(saved, saved.allowedPackages))
+        assertEquals(setOf("app.visible", "app.missing"), saved.allowedPackages)
+    }
+
     @Test fun acceptsUnlimitedTemplateButDoesNotInventTimer() {
         val unlimited = profile(duration = null)
         assertTrue(MonitoringProfilePolicy.valid(unlimited))
@@ -33,6 +40,14 @@ class MonitoringProfileTest {
         assertFalse(MonitoringProfilePolicy.canSave(
             listOf(profile()), profile("eduarda").copy(id = "profile-2")
         ))
+    }
+
+    @Test fun renameKeepsIdentityAndCannotOverwriteAnotherProfile() {
+        val first = profile()
+        val second = profile("Pedro").copy(id = "profile-2")
+        assertTrue(MonitoringProfilePolicy.canSave(listOf(first, second), first.copy(name = "Ana")))
+        assertFalse(MonitoringProfilePolicy.canSave(listOf(first, second), first.copy(name = "PEDRO")))
+        assertFalse(MonitoringProfilePolicy.canSave(listOf(first), first.copy(id = "profile-new")))
     }
 
     @Test fun preservesSavedPoliciesAcrossSerialization() {

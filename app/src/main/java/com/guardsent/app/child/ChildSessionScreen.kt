@@ -249,7 +249,11 @@ internal fun ChildSessionSetupScreen(
     val minutes = duration.toIntOrNull()
     val validDuration = minutes != null && minutes in 1..ChildSessionEngine.MAX_DURATION_MINUTES
     var savedProfiles by remember { mutableStateOf<List<MonitoringProfile>>(emptyList()) }
+    var unavailableProfileApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
+        save = { it.toList() }, restore = { it.toSet() }
+    )) { mutableStateOf(emptySet<String>()) }
     var profileName by rememberSaveable { mutableStateOf("") }
+    var editingProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var minimumAge by rememberSaveable { mutableStateOf("6") }
     var maximumAge by rememberSaveable { mutableStateOf("12") }
     var profileToSave by remember { mutableStateOf<MonitoringProfile?>(null) }
@@ -303,6 +307,7 @@ internal fun ChildSessionSetupScreen(
                 val result = runtime.saveProfile(entered, profile)
                 if (result == ParentPinResult.Accepted) {
                     savedProfiles = runtime.readProfiles()
+                    editingProfileId = profile.id
                     notice = "Perfil ${profile.name} salvo."
                     profileToSave = null
                 }
@@ -320,6 +325,10 @@ internal fun ChildSessionSetupScreen(
                 val result = runtime.deleteProfile(entered, profile.id)
                 if (result == ParentPinResult.Accepted) {
                     savedProfiles = runtime.readProfiles()
+                    if (editingProfileId == profile.id) {
+                        editingProfileId = null
+                        profileName = ""
+                    }
                     notice = "Perfil ${profile.name} excluído."
                     profileToDelete = null
                 }
@@ -484,9 +493,11 @@ internal fun ChildSessionSetupScreen(
                         OutlinedButton(
                             onClick = {
                                 profileName = profile.name
+                                editingProfileId = profile.id
                                 minimumAge = profile.minimumAge.toString()
                                 maximumAge = profile.maximumAge.toString()
                                 allowed = profile.allowedPackages
+                                unavailableProfileApps = MonitoringProfilePolicy.unavailablePackages(profile, availablePackages)
                                 modeName = profile.timeMode.name
                                 duration = MonitoringProfilePolicy.durationInput(profile)
                                 if (profile.durationMinutes != null) {
@@ -508,7 +519,24 @@ internal fun ChildSessionSetupScreen(
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) { Text("Excluir ${profile.name}") }
                     }
+                    if (unavailableProfileApps.isNotEmpty()) {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Text("${unavailableProfileApps.size} aplicativo(s) do perfil estão ocultos ou indisponíveis e não serão permitidos nesta sessão.")
+                                TextButton(onClick = {
+                                    allowed = allowed.intersect(availablePackages)
+                                    unavailableProfileApps = emptySet()
+                                }) { Text("Entendi, usar aplicativos disponíveis") }
+                            }
+                        }
+                    }
                     if (canConfigure) {
+                        if (editingProfileId != null) {
+                            Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { editingProfileId = null; profileName = "" }) {
+                                Text("Criar outro perfil com esta seleção")
+                            }
+                        }
                         OutlinedTextField(value = profileName, onValueChange = { profileName = it.take(MonitoringProfilePolicy.MAX_NAME_LENGTH) },
                             label = { Text("Nome do perfil") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -521,9 +549,8 @@ internal fun ChildSessionSetupScreen(
                         }
                         Button(
                             onClick = {
-                                val existing = savedProfiles.firstOrNull { it.name.equals(profileName.trim(), true) }
                                 val draft = MonitoringProfile(
-                                    id = existing?.id ?: newChildSessionId(),
+                                    id = editingProfileId ?: newChildSessionId(),
                                     name = profileName.trim(),
                                     minimumAge = minimumAge.toIntOrNull() ?: -1,
                                     maximumAge = maximumAge.toIntOrNull() ?: -1,
@@ -533,11 +560,11 @@ internal fun ChildSessionSetupScreen(
                                 )
                                 if (MonitoringProfilePolicy.canSave(savedProfiles, draft) && selected.isNotEmpty()) {
                                     profileToSave = draft
-                                } else message = "Verifique o nome, a faixa etária, a duração e os aplicativos permitidos."
+                                } else message = "Verifique o nome, nomes duplicados, a faixa etária, a duração e os aplicativos permitidos."
                             },
-                            enabled = validDuration && selected.isNotEmpty(),
+                            enabled = validDuration && selected.isNotEmpty() && unavailableProfileApps.isEmpty(),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("Salvar perfil com PIN parental") }
+                        ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
                     }
                 }
             }
@@ -608,7 +635,7 @@ internal fun ChildSessionSetupScreen(
         if (canConfigure) Button(
             onClick = { confirmStart = true },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp),
-            enabled = selected.isNotEmpty() && validDuration && !busy
+            enabled = selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()
         ) { Text("Iniciar sessão") }
     }
 }

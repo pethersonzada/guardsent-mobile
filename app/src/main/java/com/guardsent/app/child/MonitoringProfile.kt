@@ -69,4 +69,7 @@ internal object MonitoringProfilePolicy {
 
     /** An unlimited template must not inherit a previously selected duration. */
     fun durationInput(profile: MonitoringProfile): String = profile.durationMinutes?.toString().orEmpty()
+
+    fun unavailablePackages(profile: MonitoringProfile, available: Set<String>): Set<String> =
+        profile.allowedPackages - available
 }
