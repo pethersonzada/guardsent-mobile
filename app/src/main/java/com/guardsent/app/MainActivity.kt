@@ -897,7 +897,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                         val drawable = context.packageManager.getApplicationIcon(app.packageName)
                                         val bitmap = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
                                         val canvas = android.graphics.Canvas(bitmap)
-                                        drawable.setBounds(0, 0, 96, 96)
+                                        drawable.setBounds(0, 0, 64, 64)
                                         drawable.draw(canvas)
                                         bitmap.asImageBitmap()
                                     } catch (_: Exception) { null }
