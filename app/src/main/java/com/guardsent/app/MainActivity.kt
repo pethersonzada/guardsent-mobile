@@ -363,9 +363,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             page in setOf("inicio", "configuracoes")) {
             settingsReturnTo = if (fromSettingsTab) "configuracoes" else page
         }
-        if (fromSettingsTab && destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes")) settingsReturnTo = "configuracoes"
+        if (fromSettingsTab && destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes", "bloqueios")) settingsReturnTo = "configuracoes"
         page = destination
-        if (destination == "configuracoes" || (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes") && settingsReturnTo == "configuracoes")) {
+        if (destination == "configuracoes" || (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes", "bloqueios") && settingsReturnTo == "configuracoes")) {
             lastSettingsPage = destination
         }
     }
