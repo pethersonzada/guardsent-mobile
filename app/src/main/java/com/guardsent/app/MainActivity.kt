@@ -564,7 +564,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                     ) {
                         SettingsEntry(Icons.Outlined.Shield, "Segurança e permissões",
-                            if (ready) "Permissões concedidas" else "Configuração necessária",
+                            if (ready && notificationGranted) "Permissões concedidas" else if (ready) "Notificações pendentes" else "Configuração necessária",
                             onClick = { navigate("seguranca") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Timer, "Modo criança",
