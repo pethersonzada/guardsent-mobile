@@ -359,7 +359,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             pendingHidden = hidden
             hiddenError = false
         }
-        if (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes") &&
+        if (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes", "bloqueios") &&
             page in setOf("inicio", "configuracoes")) {
             settingsReturnTo = if (fromSettingsTab) "configuracoes" else page
         }
@@ -389,7 +389,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         } else openPage(destination, fromSettingsTab)
     }
     val hiddenFromCatalog = page == "ocultar" && hiddenReturnTo == "aplicativos"
-    val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes", "crianca") ||
+    val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes", "crianca", "bloqueios") ||
         (page == "ocultar" && !hiddenFromCatalog)
     BackHandler(enabled = settingsSubpage || hiddenFromCatalog || page == "aplicativos") {
         navigate(when {
