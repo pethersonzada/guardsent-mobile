@@ -264,7 +264,9 @@ class UnlockActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
-        if (!completed && !isChangingConfigurations) {
+        if (!completed && !isChangingConfigurations && expectedBlockSession >= 0 &&
+            GuardState.machine.blockedSession() == expectedBlockSession &&
+            GuardState.machine.blockedPackage() == intent.getStringExtra(EXTRA_PACKAGE)) {
             startService(Intent(this, UsageGuardService::class.java).apply {
                 action = UsageGuardService.ACTION_AUTH_CANCELLED
                 putExtra(EXTRA_PACKAGE, intent.getStringExtra(EXTRA_PACKAGE))
