@@ -459,18 +459,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                 }
             )
         }
-        if (!enabled && !dismissedPermissions && newRelease == null) {
+        if ((!enabled || !notificationGranted) && !dismissedPermissions && newRelease == null && page == "inicio") {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { dismissedPermissions = true },
                 title = { Text("Ativar proteção") },
-                text = { Text("A Guardsent precisa de duas permissões do Android para identificar e bloquear os aplicativos escolhidos.") },
+                text = { Text("Configure o acesso de uso, a sobreposição e os avisos de monitoramento. Você pode revisar cada permissão antes de concedê-la.") },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         dismissedPermissions = true
-                        context.startActivity(
-                            if (!usageGranted) Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                            else Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))
-                        )
+                        navigate("seguranca")
                     }) { Text("Configurar") }
                 },
                 dismissButton = {
