@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
@@ -344,6 +345,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     var hiddenError by rememberSaveable { mutableStateOf(false) }
     var hiddenReturnTo by rememberSaveable { mutableStateOf("configuracoes") }
     var settingsReturnTo by rememberSaveable { mutableStateOf("configuracoes") }
+    var lastSettingsPage by rememberSaveable { mutableStateOf("configuracoes") }
     var pendingDestination by rememberSaveable { mutableStateOf<String?>(null) }
     fun openPage(destination: String) {
         if (destination == "aplicativos" && page != destination) {
@@ -361,6 +363,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             settingsReturnTo = page
         }
         page = destination
+        if (destination == "configuracoes" || (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes") && settingsReturnTo == "configuracoes")) {
+            lastSettingsPage = destination
+        }
     }
     fun saveHidden(): Boolean {
         if (!HiddenAppsStore.save(context, pendingHidden)) {
@@ -519,7 +524,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             selected = page == destination || (settingsSubpage && destination == "configuracoes") ||
                                 (hiddenFromCatalog && destination == "aplicativos"),
                             onClick = {
-                                navigate(destination)
+                                navigate(if (destination == "configuracoes" && !settingsSubpage) lastSettingsPage else destination)
                             },
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) },
