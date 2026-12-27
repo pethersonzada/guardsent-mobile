@@ -2,6 +2,17 @@ name: Build signed test APK
 
 on:
   workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Versão experimental, por exemplo 0.3.15-beta.2'
+        required: true
+        default: '0.3.15-beta.2'
+        type: string
+      version_code:
+        description: 'Código Android superior ao da versão instalada'
+        required: true
+        default: '21'
+        type: string
   push:
     branches:
       - main
@@ -14,12 +25,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      INPUT_TEST_VERSION_NAME: ${{ inputs.version_name }}
+      INPUT_TEST_VERSION_CODE: ${{ inputs.version_code }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+      - name: Validate test version
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then
+            test_version_name='0.3.15-beta.1'
+            test_version_code='20'
+          else
+            test_version_name="$INPUT_TEST_VERSION_NAME"
+            test_version_code="$INPUT_TEST_VERSION_CODE"
+          fi
+          [[ ${#test_version_name} -le 100 ]]
+          [[ "$test_version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
+          [[ "$test_version_code" =~ ^[1-9][0-9]{0,8}$ ]]
+          printf 'TEST_VERSION_NAME=%s\nTEST_VERSION_CODE=%s\n' "$test_version_name" "$test_version_code" >> "$GITHUB_ENV"
       - name: Require existing release signing credentials
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -47,21 +74,21 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PversionName=0.3.15-beta.1 -PversionCode=20 --stacktrace
+        run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease "-PversionName=$TEST_VERSION_NAME" "-PversionCode=$TEST_VERSION_CODE" --stacktrace
       - name: Verify signed APK
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
-          printf '%s\n' "$BADGING" | grep -F "versionCode='20'"
-          printf '%s\n' "$BADGING" | grep -F "versionName='0.3.15-beta.1'"
+          printf '%s\n' "$BADGING" | grep -F "versionCode='$TEST_VERSION_CODE'"
+          printf '%s\n' "$BADGING" | grep -F "versionName='$TEST_VERSION_NAME'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > signing-report.txt
           sha256sum "$APK" > guardsent-test.apk.sha256
           cp "$APK" guardsent-test.apk
       - name: Upload private test artifact
         uses: actions/upload-artifact@v4
         with:
-          name: guardsent-0.3.15-beta.1-${{ github.sha }}
+          name: guardsent-${{ env.TEST_VERSION_NAME }}-${{ github.sha }}
           path: |
             guardsent-test.apk
             guardsent-test.apk.sha256
