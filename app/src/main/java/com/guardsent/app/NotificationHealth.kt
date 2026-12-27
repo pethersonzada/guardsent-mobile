@@ -26,4 +26,4 @@ internal fun monitoringNotificationsAvailable(context: Context): Boolean = try {
             groupBlocked
         )
     }
-} catch (_: SecurityException) { false }
+} catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }
