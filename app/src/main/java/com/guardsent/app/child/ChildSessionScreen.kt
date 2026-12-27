@@ -530,7 +530,7 @@ internal fun ChildSessionSetupScreen(
                                     customDuration = false
                                 }
                             },
-                            enabled = canConfigure,
+                            enabled = canConfigure && !loadingProfiles && !profileLoadFailed,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
                             Text("Editar perfil")
