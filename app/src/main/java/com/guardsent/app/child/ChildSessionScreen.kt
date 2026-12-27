@@ -977,7 +977,13 @@ internal fun ChildSessionActiveScreen(
             } finally { editLoading = false }
         }
     }
-    val monitored = connected && UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
+    val monitored = connected && try {
+        UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
+    } catch (_: SecurityException) {
+        false
+    } catch (_: IllegalStateException) {
+        false
+    }
     BackHandler { onHome() }
     if (recoverPin) RecoverParentPinDialog(runtime, onDismiss = { recoverPin = false },
         onRecovered = { recoverPin = false; recoveryNotice = "PIN atualizado. Use o novo PIN para gerenciar a sessão." })
