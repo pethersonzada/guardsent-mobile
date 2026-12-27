@@ -50,7 +50,9 @@ class DeviceAdminRegistrationInstrumentedTest {
             }
             assertEquals(true, preferences.getBoolean("disabled_since_activation", false))
 
-            receiver.onEnabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED))
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                receiver.onEnabled(context, Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED))
+            }
             assertFalse(preferences.getBoolean("disabled_since_activation", true))
         } finally {
             preferences.edit().putBoolean("previously_enabled", previousEnabled)
