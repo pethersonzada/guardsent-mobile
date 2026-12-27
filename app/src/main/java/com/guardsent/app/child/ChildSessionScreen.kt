@@ -222,7 +222,6 @@ internal fun ChildSessionSetupScreen(
     val chooseHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         roleHeld = isGuardsentHome(context)
     }
-    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifications = it }
     var pin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     ClearPinsOnStop { pin = ""; confirmation = "" }
@@ -624,7 +623,7 @@ internal fun ChildSessionSetupScreen(
                             }
                         }
                     }
-                    if (!notifications) TextButton(onClick = { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Ativar avisos de tempo") }
+                    if (!notifications) TextButton(onClick = onPermissions) { Text("Ativar avisos de tempo") }
                 }
                 item {
                     Text("Aplicativos permitidos (${selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
