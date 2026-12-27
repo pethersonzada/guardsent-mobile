@@ -89,3 +89,9 @@ Risco residual: revogação de acesso de uso ou sobreposição continua impossib
 ## Ciclo: persistência parental e notificações
 
 Alterações novas: #47 e #52, gravação de perfis protegida contra falha de codificação/persistência (`58a951e3f`); #49, exclusão de perfil com retorno seguro em falha (`a51df29a7`); #54, string vazia de perfis tratada como armazenamento inválido, não lista vazia (`521152c4d`); #38, consulta de disponibilidade de notificações trata serviço indisponível (`22bcf8f3e`); #29, aviso de expiração do modo criança não interrompe sessão por falha do serviço de notificações (`e2cdd0373`). Estas são mitigações de caminhos de falha, não confirmação de critérios completos. Testar corrupção de armazenamento, falha de escrita, perfil editado, notificações desativadas e expiração no aparelho. Nenhuma issue encerrada.
+
+## Ciclo de preparação para homologação
+
+Mitigações novas de código: #52 (edição de perfil bloqueada durante erro de leitura: d146e5e87), #49 (exclusão bloqueada durante erro de leitura: 8ff1bea59), #47 e #54 (formulário de perfis suspenso enquanto armazenamento não foi validado: 801c8c4aa), #36 (consulta de permissões na tela da sessão infantil trata exceções: 786f9fc9e), #58 (reativação do monitoramento não derruba tela por consulta indisponível: 585368868). São mitigações parciais; nenhuma issue deve ser fechada antes da homologação.
+
+Portão de homologação: confirmar Android CI e Android device tests no SHA final; gerar APK experimental assinado com workflow manual e versionCode maior que a versão instalada; verificar SHA-256, pacote e assinatura; instalar por cima sem perder dados; testar proteção, permissões, notificações, seleção, reautenticação, perfis, PIN, sessões infantis, launcher, compartilhamento e atualizador. Testes instrumentados em emulador não substituem telefone físico. Não publicar release estável.
