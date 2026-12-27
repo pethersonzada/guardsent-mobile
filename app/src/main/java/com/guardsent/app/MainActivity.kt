@@ -1046,6 +1046,7 @@ private fun UpdateSettingsScreen(
     val context = LocalContext.current
     val updateAvailable = state.available?.versionCode?.let { it > state.installedVersionCode } == true
     var preferencesExpanded by rememberSaveable { mutableStateOf(false) }
+    val busy = state.checking || state.downloading || state.preparingInstall
     Column(modifier) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1063,7 +1064,7 @@ private fun UpdateSettingsScreen(
                 state.checking -> "Verificando atualizações"
                 state.downloading -> "Baixando atualização"
                 state.preparingInstall -> "Preparando instalação"
-                state.error != null -> "Não foi possível verificar a atualização"
+                state.error != null -> "Não foi possível concluir a atualização"
                 updateAvailable -> "Atualização disponível"
                 state.lastCheckedAt > 0L -> "Seu Guardsent está atualizado"
                 else -> "Verifique se há atualizações"
@@ -1071,24 +1072,38 @@ private fun UpdateSettingsScreen(
             Text("Versão instalada: ${state.installedVersionName}",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.error != null) {
+                Text("Falha: ${state.error}", color = MaterialTheme.colorScheme.error)
+            }
             Button(onClick = {
                 when {
                     state.checking || state.downloading || state.preparingInstall -> Unit
-                    state.error != null && state.errorStage == "check" -> onCheck()
+                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> onCheck()
                     updateAvailable && state.downloadedFile != null -> onInstall()
                     updateAvailable -> onDownload()
                     else -> onCheck()
                 }
-            }, enabled = !state.checking && !state.downloading && !state.preparingInstall,
+            }, enabled = !busy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 Text(when {
                     state.checking -> "Verificando…"
                     state.preparingInstall -> "Validando…"
                     state.downloading -> "Baixando…"
+                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> "Tentar novamente"
                     updateAvailable && state.downloadedFile != null -> "Instalar atualização"
                     updateAvailable -> "Baixar e instalar"
                     else -> "Verificar atualizações"
                 })
+            }
+            if (state.downloading) {
+                if (state.totalBytes > 0L) {
+                    LinearProgressIndicator(progress = { (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    Text("${formatBytes(state.downloadedBytes)} / ${formatBytes(state.totalBytes)}")
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text("${formatBytes(state.downloadedBytes)} baixados")
+                }
+                androidx.compose.material3.TextButton(onClick = onCancelDownload) { Text("Cancelar download") }
             }
             Spacer(Modifier.height(24.dp))
             androidx.compose.material3.TextButton(
@@ -1177,33 +1192,15 @@ private fun UpdateSettingsScreen(
             }
         }
             }
-        state.available?.let { release ->
+        state.available?.takeIf { updateAvailable }?.let { release ->
             HorizontalDivider()
             Text("Versão disponível: ${release.versionName} (${UpdateChannel.fromTag(release.tagName)?.label})")
             Text("Novidades", style = MaterialTheme.typography.titleMedium)
             Text(release.changelog.ifBlank { "Sem changelog publicado." })
-            if (state.downloading) {
-                if (state.totalBytes > 0L) {
-                    LinearProgressIndicator(
-                        progress = { (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        "${formatBytes(state.downloadedBytes)} / ${formatBytes(state.totalBytes)}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text("${formatBytes(state.downloadedBytes)} baixados", style = MaterialTheme.typography.bodySmall)
-                }
-            }
+
         }
         }
-        if (state.downloading) {
-            Button(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancelar download")
-            }
-        }
+
 
     }
 }
