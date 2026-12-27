@@ -1,0 +1,44 @@
+# Plano de estabilização e entregas do Guardsent
+
+Atualizado em 27/12/2026. A base tinha **59 issues abertas** antes da criação dos cinco agrupadores #72–#76. Os agrupadores não são funcionalidades novas e não representam cinco bugs adicionais.
+
+## Critério de conclusão de cada issue
+
+1. Implementação revisada, com limites e recuperação documentados.
+2. Testes automatizados aplicáveis aprovados no commit exato.
+3. Homologação em aparelho físico, incluindo fluxo negativo, interrupção, rotação e retorno.
+4. Evidência registrada na issue, documentação sincronizada e só então fechamento.
+
+## Lotes e dependências
+
+### Lote A: segurança e bloqueio [#72](https://github.com/pethersonzada/guardsent-mobile/issues/72)
+
+**Bloqueador de publicação.** #38 crash de notificações, #62 compartilhamento, #36 bypass após revogação, #31 transições e monitoramento, #6 testes. Complementares: #5 #3 #10 #12 #16 #70.
+
+Entregar logs sanitizados, testes de sessão obsoleta e cancelamento, verificação de permissões e fluxo de compartilhamento. Testar no telefone antes de marcar concluído.
+
+### Lote B: modo criança e histórico [#73](https://github.com/pethersonzada/guardsent-mobile/issues/73)
+
+#67 redesenho, #65 histórico local de eventos observados, #64 permissões, #58 início de perfil, #59 edição autenticada, #57 sessões sem limite, #60 reautenticação, #28 #29 #30 e persistência de perfis #47–#54.
+
+Priorizar início rápido com perfil salvo, regras e PIN, depois histórico. Registrar apenas pacote, horário e resultado observado com limites de retenção; não coletar conteúdo nem alegar acesso comprovado.
+
+### Lote C: central, launcher e navegação [#74](https://github.com/pethersonzada/guardsent-mobile/issues/74)
+
+#39 #40 #68 #69 #37 #33 #22 #21 #19 #14 #9 #2 #34. Central de bloqueios já criada no PR #71; falta homologar estados, navegação e papel de parede. Android permite troca externa de launcher: informar perda de proteção visual, não prometer bloqueio administrativo.
+
+### Lote D: filtro de conteúdo adulto [#75](https://github.com/pethersonzada/guardsent-mobile/issues/75)
+
+#23. **Ainda não implementado.** Estudar VPN local/DNS, privacidade, consentimento, exceções, revogação e compatibilidade; validar Wi-Fi/dados móveis/DoH/outras VPNs. Não ativar uma opção decorativa como se filtrasse sites.
+
+### Lote E: qualidade e evolução [#76](https://github.com/pethersonzada/guardsent-mobile/issues/76)
+
+#63 desempenho, #50 #56 atualizador, #53 publicação, #55 documentação, #20 #17 #32 canais, #45 proteção administrativa e demais estudos #13 #15 #18 #24 #25 #26 #27 #46 #7. Estudos futuros não bloqueiam a beta.
+
+## Regra de escopo
+
+Essência: bloquear apps, gerenciar sessões infantis e acompanhar proteção local. Novos recursos só entram se reforçarem um desses objetivos, tiverem mecanismo funcional verificável e não comprometerem bateria, privacidade ou recuperação.
+
+## Situação
+
+PR #71 em desenvolvimento. 53 commits confirmados antes deste documento. Android CI #360 e device tests #130 aprovados nesse estado. Isso não substitui homologação física. Não fechar issues apenas por commit.
