@@ -229,6 +229,7 @@ internal fun ChildSessionSetupScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var changePin by remember { mutableStateOf(false) }
+    var showAdvancedProtection by rememberSaveable { mutableStateOf(false) }
     var createRecovery by remember { mutableStateOf(false) }
     var revokeRecovery by remember { mutableStateOf(false) }
     var recoverPin by remember { mutableStateOf(false) }
@@ -388,6 +389,16 @@ internal fun ChildSessionSetupScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
             item {
+                TextButton(onClick = { showAdvancedProtection = !showAdvancedProtection },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(if (showAdvancedProtection) "Ocultar proteção administrativa" else "Proteção administrativa · ${if (adminEnabled) "ativa" else "opcional"}")
+                }
+                if (adminWasDisabled && !adminEnabled && !showAdvancedProtection) {
+                    Text("Proteção administrativa desativada. Revise as configurações.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (showAdvancedProtection) item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
