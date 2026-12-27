@@ -563,7 +563,7 @@ internal fun ChildSessionSetupScreen(
                             }
                         }
                     }
-                    if (canConfigure) {
+                    if (canConfigure && !loadingProfiles && !profileLoadFailed) {
                         if (editingProfileId != null) {
                             Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = { editingProfileId = null; profileName = "" }) {
