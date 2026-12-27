@@ -807,6 +807,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                     notificationSettingsError = true
                                 } catch (_: SecurityException) {
                                     notificationSettingsError = true
+                                } catch (_: IllegalArgumentException) {
+                                    notificationSettingsError = true
                                 }
                             }
                         )
