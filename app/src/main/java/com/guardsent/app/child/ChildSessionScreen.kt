@@ -499,6 +499,10 @@ internal fun ChildSessionSetupScreen(
                         Text("Nenhum perfil salvo. Configure as regras abaixo para criar um.")
                     }
                     savedProfiles.forEach { profile ->
+                        Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${profile.minimumAge}–${profile.maximumAge} anos · " + (profile.durationMinutes?.let { "$it min" } ?: "Sem limite"), style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(
                             onClick = {
                                 profileName = profile.name
@@ -519,8 +523,7 @@ internal fun ChildSessionSetupScreen(
                             enabled = canConfigure,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Text("${profile.name} · ${profile.minimumAge}–${profile.maximumAge} anos · " +
-                                (profile.durationMinutes?.let { "${it} min" } ?: "Sem limite"))
+                            Text("Editar perfil")
                         }
                         TextButton(
                             onClick = {
@@ -536,6 +539,8 @@ internal fun ChildSessionSetupScreen(
                             enabled = !busy,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) { Text("Excluir ${profile.name}") }
+                        }
+                        }
                     }
                     if (unavailableProfileApps.isNotEmpty()) {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
