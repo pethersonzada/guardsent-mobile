@@ -42,3 +42,22 @@ Essência: bloquear apps, gerenciar sessões infantis e acompanhar proteção lo
 ## Situação
 
 PR #71 em desenvolvimento. 53 commits confirmados antes deste documento. Android CI #360 e device tests #130 aprovados nesse estado. Isso não substitui homologação física. Não fechar issues apenas por commit.
+
+## Lote de dez issues com mitigação rastreável (27/12/2026)
+
+**Não são dez correções completas feitas neste lote.** São dez issues abertas com mecanismos existentes ou alterações incrementais no PR #71. A lista separa o que foi codificado agora do que já existia. Nenhuma foi homologada fisicamente ou encerrada.
+
+| Issue | Mitigação presente no código | Situação |
+| --- | --- | --- |
+| #38 | Intent de notificações desacoplada do launcher de resultado; tratamento de argumento inválido e rota alternativa para detalhes do app (commits 834fdfeb, e28b44c) | Parcial; crash não reproduzido novamente |
+| #64 | Estado separado das notificações e permissões, caminho de recuperação para detalhes do app | Parcial; fluxo guiado completo requer telefone |
+| #63 | Carregamento de resumo e lista de perfis em Dispatchers.IO (667d1789 e ciclo anterior) | Parcial; sem métricas de bateria e latência |
+| #54 | Erro de leitura distinto de lista vazia; evita renderizar perfis antigos enquanto carrega/falha (a86fe9ed) | Parcial; testar armazenamento corrompido |
+| #47 | Mensagem de falha impede presumir dados perdidos; fluxos de gravação já verificam falhas | Parcial; testar escrita corrompida |
+| #58 | Botão Iniciar sessão diretamente no perfil salvo, com confirmação de credencial | Substancial; validar revalidação no aparelho |
+| #60 | Regras de reautenticação por aplicativo persistidas e exibidas na central | Substancial; testar intervalos e retorno |
+| #68 | Saída voluntária da Guardsent Home exige autenticação; aviso de launcher não padrão | Parcial; troca externa continua permitida pelo Android |
+| #69 | Launcher com janela de papel de parede transparente | Parcial; testar wallpapers estáticos/animados |
+| #39 | Central de bloqueios e navegação restaurável em Ajustes | Parcial; testar voltar, alternância de abas e mudanças pendentes |
+
+**Próximo portão:** CI no SHA final; depois homologação física, principalmente #38, #54, #58, #60, #68 e #69. Não usar esta lista como comprovação de dez bugs resolvidos.
