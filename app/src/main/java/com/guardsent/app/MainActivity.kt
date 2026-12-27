@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
-import android.Manifest
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.fragment.app.FragmentActivity
@@ -15,8 +14,6 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.PaddingValues
@@ -277,7 +274,7 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 @Composable
 internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean) {
     val context = LocalContext.current
-    var notificationGranted by remember(notificationsAllowed) { mutableStateOf(notificationsAllowed) }
+    val notificationGranted = notificationsAllowed
     var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
     var permissionSettingsError by rememberSaveable { mutableStateOf(false) }
     fun openPermissionSettings(intent: Intent) {
