@@ -33,7 +33,7 @@ object GuardState {
         }
         selectedMutable.value = restored
         machine.updateProtected(restored)
-        val limits = RelockRulesStore(prefs).read()
+        val limits = RelockRulesStore(prefs).read().filterKeys { it in restored }
         relockMutable.value = limits
         machine.updateRelockMinutes(limits)
         preferences = prefs
