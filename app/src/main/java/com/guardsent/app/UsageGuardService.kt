@@ -273,6 +273,14 @@ class UsageGuardService : Service() {
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
+            } catch (_: IllegalStateException) {
+                // The usage-event provider can become unavailable during profile changes.
+                if (!permissionHealthDegraded) {
+                    permissionHealthDegraded = true
+                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
+                    invalidateTemporaryAccess()
+                    publishOverlayHealth()
+                }
             }
             handler.postDelayed(this, 750L)
         }
