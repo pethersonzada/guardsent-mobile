@@ -403,7 +403,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     val colors = remember(dark, activePalette) { guardsentColors(dark, activePalette.accent) }
     ApplySystemBarContrast(dark)
     var dismissedUpdate by remember { mutableStateOf<Int?>(null) }
-    var dismissedPermissions by remember { mutableStateOf(false) }
+    var dismissedPermissions by rememberSaveable { mutableStateOf(false) }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
     MaterialTheme(colorScheme = colors) {
         configuredApp?.let { app ->
@@ -664,6 +664,17 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         }
                     }
                     Text("Permissões", style = MaterialTheme.typography.titleLarge)
+                    val grantedCount = listOf(usageGranted, overlayGranted, notificationGranted).count { it }
+                    Text("$grantedCount de 3 permissões concedidas",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!ready) {
+                        Text("Conceda acesso de uso e sobreposição para ativar o bloqueio.",
+                            style = MaterialTheme.typography.bodySmall)
+                    } else if (!notificationGranted) {
+                        Text("O bloqueio está disponível. Autorize notificações para receber avisos.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     if (permissionSettingsError) {
                         Text("Não foi possível abrir a configuração. Revise as permissões nos Ajustes do Android.",
                             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
