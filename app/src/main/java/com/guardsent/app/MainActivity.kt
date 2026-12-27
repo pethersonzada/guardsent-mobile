@@ -908,11 +908,6 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        app.packageName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                                 if (app.packageName in selected && app.packageName in pendingApps && pendingApps == selected) {
                                     IconButton(onClick = { configuredApp = app }) {
