@@ -54,6 +54,15 @@ class MonitoringProfileTest {
         assertEquals(0, authentications)
         assertEquals(0, writes)
 
+        val active = ChildSessionResult.Running(ChildSessionEngine.start(
+            "active", ChildTimeMode.CONTINUOUS, setOf("app.allowed"), 2,
+            ChildClock(10L, 1000L, 1), true
+        ))
+        assertEquals(ParentPinResult.Unavailable, mutateProfileWhenAuthorized(active,
+            { authentications++; ParentPinResult.Accepted }, { writes++; true }))
+        assertEquals(0, authentications)
+        assertEquals(0, writes)
+
         val rejected = mutateProfileWhenAuthorized(ChildSessionResult.Idle,
             { authentications++; ParentPinResult.InvalidFormat }, { writes++; true })
         assertEquals(ParentPinResult.InvalidFormat, rejected)
