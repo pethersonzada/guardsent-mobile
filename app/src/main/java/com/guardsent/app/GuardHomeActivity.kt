@@ -299,7 +299,8 @@ internal fun GuardHomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Aplicativos", modifier = Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium)
+                    color = androidx.compose.ui.graphics.Color.White,
+                    style = MaterialTheme.typography.headlineMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(color = androidx.compose.ui.graphics.Color.Black, blurRadius = 6f)))
                 TextButton(onClick = openGuardsent) { Text(if (childSessionNeedsManagement(childState)) "Gerenciar sessão" else "Guardsent") }
             }
             if (childSessionNeedsManagement(childState)) {
@@ -324,6 +325,9 @@ internal fun GuardHomeScreen(
                 label = { Text("Pesquisar aplicativos") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 singleLine = true,
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             )
             if (launchError) Text("Não foi possível abrir o aplicativo.", color = MaterialTheme.colorScheme.error)
