@@ -813,9 +813,18 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             }
                         )
                         if (notificationSettingsError) {
-                            Text("Não foi possível abrir as notificações. Abra Ajustes do Android, Aplicativos, Guardsent e Notificações.",
+                            Text("Não foi possível abrir as notificações diretamente. Tente os detalhes do aplicativo.",
                                 color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.bodySmall)
+                            Button(onClick = {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:" + context.packageName)))
+                                    notificationSettingsError = false
+                                } catch (_: Exception) {
+                                    notificationSettingsError = true
+                                }
+                            }) { Text("Abrir detalhes do Guardsent") }
                         }
                     }
                 }
