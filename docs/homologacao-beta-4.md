@@ -10,3 +10,11 @@
 - [ ] Compartilhamento, recentes, latência, reinício e consumo (#62, #70, #63).
 
 CI não substitui homologação física. Não registrar conteúdo pessoal. Não publicar antes de validar assinatura, versão e testes do SHA final.
+
+## Regressão de autenticação e compartilhamento
+
+- [ ] Abrir compartilhamento de comprovante de teste para aplicativo protegido; autenticar e confirmar que o destino original permanece aberto, sem relançamento da atividade principal.
+- [ ] Cancelar biometria, alternar rapidamente entre dois aplicativos protegidos e verificar que callbacks antigos não liberam a sessão nova.
+- [ ] Girar a tela durante autenticação e repetir com credencial do Android.
+- [ ] Conferir recentes antes e depois de autenticar; FLAG_SECURE protege janelas próprias, não garante ocultação de snapshots de terceiros.
+- [ ] Verificar barras de sistema na sobreposição e na atividade de autenticação separadamente.
