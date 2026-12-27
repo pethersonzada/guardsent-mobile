@@ -12,8 +12,8 @@ on:
         description: 'Canal da release'
         type: choice
         required: true
-        default: stable
-        options: [stable, experimental]
+        default: experimental
+        options: [experimental]
       version_name:
         description: 'Versão (obrigatória no experimental, ex. 0.3.15-beta.1)'
         required: false
@@ -58,6 +58,7 @@ jobs:
             test "$INPUT_VERSION_CODE" = '20'
           fi
           test "$PUBLICATION_CONFIRMATION" = 'PUBLICAR'
+          test "$RELEASE_CHANNEL" = experimental
           case "$RELEASE_CHANNEL" in
             stable)
               if [[ -n "$INPUT_VERSION_NAME" || -n "$INPUT_VERSION_CODE" ]]; then
@@ -196,10 +197,8 @@ jobs:
           ACTOR="$(gh api user --jq .login)"
           test "$ACTOR" = "pethersonzada" || { echo "Release token belongs to $ACTOR, expected pethersonzada"; exit 1; }
           TAG="v${{ steps.release.outputs.version_name }}"
-          flags=(--latest)
-          if [[ "$RELEASE_CHANNEL" == experimental ]]; then
-            flags=(--prerelease --latest=false)
-          fi
+          test "$RELEASE_CHANNEL" = experimental
+          flags=(--prerelease --latest=false)
           gh release create "$TAG" "${flags[@]}" \
             "guardsent-$TAG.apk" \
             "guardsent-$TAG.apk.sha256" \
