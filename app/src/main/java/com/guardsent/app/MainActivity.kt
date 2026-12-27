@@ -276,9 +276,6 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean) {
     val context = LocalContext.current
     var notificationGranted by remember(notificationsAllowed) { mutableStateOf(notificationsAllowed) }
-    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notificationGranted = monitoringNotificationsAvailable(context)
-    }
     var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
     var permissionSettingsError by rememberSaveable { mutableStateOf(false) }
     fun openPermissionSettings(intent: Intent) {
@@ -701,12 +698,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             onClick = {
                                 notificationSettingsError = false
                                 try {
-                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                                        requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                                    }
+                                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                                 } catch (_: android.content.ActivityNotFoundException) {
                                     notificationSettingsError = true
                                 } catch (_: SecurityException) {
