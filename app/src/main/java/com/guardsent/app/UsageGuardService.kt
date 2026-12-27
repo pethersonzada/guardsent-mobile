@@ -41,7 +41,7 @@ import com.guardsent.app.child.ChildRuntime
  */
 class UsageGuardService : Service() {
     companion object {
-        private const val CHANNEL = "guardsent_monitor"
+        internal const val CHANNEL = "guardsent_monitor"
         private const val NOTIFICATION_ID = 20
         const val ACTION_AUTH_SCREEN_VISIBLE = "com.guardsent.app.AUTH_SCREEN_VISIBLE"
         const val ACTION_AUTHENTICATED = "com.guardsent.app.AUTHENTICATED"

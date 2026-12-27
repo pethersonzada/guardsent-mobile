@@ -123,8 +123,7 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
         active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
-        notificationsAllowed.value = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        notificationsAllowed.value = monitoringNotificationsAvailable(this)
         if (::updateController.isInitialized) updateController.onResume()
         window.decorView.post { requestAuthentication() }
     }
@@ -132,8 +131,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
-        notificationsAllowed.value = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        notificationsAllowed.value = monitoringNotificationsAvailable(this)
         GuardState.initialize(this)
         childRuntime = ChildRuntime.get(this)
         updateController = UpdateController(this)
@@ -278,8 +276,8 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean) {
     val context = LocalContext.current
     var notificationGranted by remember(notificationsAllowed) { mutableStateOf(notificationsAllowed) }
-    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        notificationGranted = granted
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationGranted = monitoringNotificationsAvailable(context)
     }
     val updateState by updates.state.collectAsState()
     val selected by GuardState.selected.collectAsState()
@@ -602,10 +600,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         PermissionActionRow(
                             title = "Notificações",
-                            subtitle = "Mostra o estado do monitoramento na barra do Android",
+                            subtitle = "Permite avisos sobre o estado do monitoramento",
                             granted = notificationGranted,
                             onClick = {
-                                if (!notificationGranted) requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                                    requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                             }
