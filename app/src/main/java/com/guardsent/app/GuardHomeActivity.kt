@@ -432,6 +432,7 @@ internal fun HiddenAppsScreen(
                             Text("${saved.size} selecionado(s). Ative a Guardsent Home para ocultar os ícones.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(if (roleHeld) "Você pode voltar ao launcher anterior nas configurações do Android."
+                            else if (saved.isNotEmpty()) "Ocultação inativa: a Guardsent Home não é a tela inicial padrão. Seus aplicativos podem aparecer no launcher atual."
                             else "A troca de tela inicial é opcional e pode ser desfeita nas configurações do Android.",
                             style = MaterialTheme.typography.bodyMedium)
                         Button(
