@@ -219,6 +219,17 @@ internal fun ChildSessionSetupScreen(
 
     var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
     var notifications by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    DisposableEffect(activity, context) {
+        val owner = activity as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                roleHeld = isGuardsentHome(context)
+                notifications = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     val chooseHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         roleHeld = isGuardsentHome(context)
     }
