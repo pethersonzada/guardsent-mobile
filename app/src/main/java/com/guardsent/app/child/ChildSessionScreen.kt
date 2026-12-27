@@ -643,7 +643,6 @@ internal fun ChildSessionSetupScreen(
                         HomeAppIcon(app.packageName, 40)
                         Column(Modifier.weight(1f)) {
                             Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                            Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Checkbox(checked = app.packageName in selected, onCheckedChange = null)
                     }
