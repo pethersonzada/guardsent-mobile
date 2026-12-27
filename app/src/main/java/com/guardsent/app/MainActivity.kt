@@ -959,6 +959,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             }
                             Spacer(Modifier.height(16.dp))
                             androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                                SettingsEntry(Icons.Outlined.Apps, "Configurar bloqueios",
+                                    "Escolher aplicativos, sessões e regras", onClick = { navigate("bloqueios") })
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                                 SettingsEntry(Icons.Outlined.Timer, "Modo criança e perfis",
                                     homeProfileSummary, onClick = { navigate("crianca") })
                                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
