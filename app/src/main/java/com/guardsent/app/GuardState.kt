@@ -1,6 +1,7 @@
 package com.guardsent.app
 
 import android.content.Context
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -15,7 +16,11 @@ object GuardState {
     private val connectedMutable = MutableStateFlow(false)
     val connected = connectedMutable.asStateFlow()
 
-    val machine = GuardMachine(BuildConfig.APPLICATION_ID)
+    val machine = GuardMachine(BuildConfig.APPLICATION_ID, SystemClock::elapsedRealtime)
+    private val relockMutable = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val relockMinutes = relockMutable.asStateFlow()
+    private const val RELOCK_PREFIX = "relock_minutes."
+    internal val allowedRelockMinutes = setOf(1, 5, 15)
     private var preferences: android.content.SharedPreferences? = null
 
     @Synchronized fun initialize(context: Context) {
@@ -30,6 +35,14 @@ object GuardState {
         }
         selectedMutable.value = restored
         machine.updateProtected(restored)
+        val limits = prefs.all.mapNotNull { (key, value) ->
+            val pkg = key.removePrefix(RELOCK_PREFIX)
+            val minutes = value as? Int
+            if (key.startsWith(RELOCK_PREFIX) && isSelectablePackage(pkg) && minutes in allowedRelockMinutes)
+                pkg to requireNotNull(minutes) else null
+        }.toMap()
+        relockMutable.value = limits
+        machine.updateRelockMinutes(limits)
         preferences = prefs
     }
 
@@ -57,6 +70,21 @@ object GuardState {
         // A rebind starts a fresh session; temporary releases must never survive it.
         machine.reset()
         connectedMutable.value = yes
+    }
+
+    /** Zero keeps the default: authentication lasts until leaving the app. */
+    @Synchronized fun setRelockMinutes(packageName: String, minutes: Int): Boolean {
+        if (packageName !in selectedMutable.value || minutes != 0 && minutes !in allowedRelockMinutes) return false
+        val prefs = preferences ?: return false
+        val editor = prefs.edit()
+        if (minutes == 0) editor.remove(RELOCK_PREFIX + packageName)
+        else editor.putInt(RELOCK_PREFIX + packageName, minutes)
+        if (!editor.commit()) return false
+        val next = relockMutable.value.toMutableMap()
+        if (minutes == 0) next.remove(packageName) else next[packageName] = minutes
+        relockMutable.value = next
+        machine.updateRelockMinutes(next)
+        return true
     }
 
     internal fun filterSelectablePackages(packages: Set<String>): Set<String> =
@@ -89,11 +117,13 @@ object GuardState {
 }
 
 /** Deterministic event-driven lock state; no screen content is ever consumed. */
-class GuardMachine(private val ownPackage: String) {
+class GuardMachine(private val ownPackage: String, private val clock: () -> Long = { System.nanoTime() / 1_000_000L }) {
     private var protectedPackages = emptySet<String>()
     private var parentalRestricted = emptySet<String>()
     private var foreground: String? = null
     private var released: String? = null
+    private var releasedAt: Long? = null
+    private var relockMinutes = emptyMap<String, Int>()
     private var blocked: String? = null
     private var blockSession = 0L
 
@@ -102,7 +132,7 @@ class GuardMachine(private val ownPackage: String) {
             pkg != ownPackage && GuardState.isSelectablePackage(pkg)
         }
         if (blocked != null && blocked !in protectedPackages && blocked !in parentalRestricted) blocked = null
-        if (released !in protectedPackages) released = null
+        if (released !in protectedPackages) { released = null; releasedAt = null }
         // Every selection update invalidates an in-flight biometric prompt.
         // A fresh foreground event must establish a new blocked session.
         blockSession++
@@ -116,6 +146,7 @@ class GuardMachine(private val ownPackage: String) {
         if (next == parentalRestricted) return false
         parentalRestricted = next
         released = null
+        releasedAt = null
         if (blocked != null && blocked !in protectedPackages && blocked !in parentalRestricted) blocked = null
         blockSession++
         foreground = null
@@ -129,7 +160,7 @@ class GuardMachine(private val ownPackage: String) {
         // Repeated blocked-app events may retry an overlay that Android failed to attach.
         if (pkg == foreground) return if (pkg == blocked) Decision.SHOW else Decision.IGNORE
         foreground = pkg
-        if (released != null && released != pkg) released = null
+        if (released != null && released != pkg) { released = null; releasedAt = null }
         if (pkg !in protectedPackages && pkg !in parentalRestricted) {
             if (blocked != null) blockSession++
             blocked = null
@@ -155,8 +186,27 @@ class GuardMachine(private val ownPackage: String) {
     @Synchronized fun releaseAfterAuthentication(expectedPackage: String): Boolean {
         if (blocked != expectedPackage || foreground != expectedPackage || expectedPackage in parentalRestricted) return false
         released = expectedPackage
+        releasedAt = clock()
         blocked = null
         return true
+    }
+
+    @Synchronized fun updateRelockMinutes(limits: Map<String, Int>) {
+        relockMinutes = limits.filter { (pkg, minutes) -> pkg != ownPackage && minutes in GuardState.allowedRelockMinutes }
+    }
+
+    /** Re-lock only the app already known to be in the foreground. */
+    @Synchronized fun relockIfDue(): Decision {
+        val pkg = released ?: return Decision.IGNORE
+        if (foreground != pkg) return Decision.IGNORE
+        val minutes = relockMinutes[pkg] ?: return Decision.IGNORE
+        val start = releasedAt
+        val now = clock()
+        if (start != null && now >= start && now - start < minutes * 60_000L) return Decision.IGNORE
+        released = null
+        releasedAt = null
+        foreground = null
+        return onForeground(pkg)
     }
 
     @Deprecated("Unsafe unlock disabled")
@@ -173,6 +223,7 @@ class GuardMachine(private val ownPackage: String) {
         blockSession++
         foreground = null
         released = null
+        releasedAt = null
         blocked = null
     }
 
@@ -180,6 +231,7 @@ class GuardMachine(private val ownPackage: String) {
         blockSession++
         foreground = null
         released = null
+        releasedAt = null
         blocked = null
     }
 

@@ -6,6 +6,74 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuardMachineTest {
+    @Test fun perAppTimerRelocksOnlyAfterConfiguredDuration() {
+        var now = 1_000L
+        val m = GuardMachine("com.guardsent.app") { now }
+        val pkg = "com.test.protected"
+        m.updateProtected(setOf(pkg))
+        m.updateRelockMinutes(mapOf(pkg to 1))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        val ticket = m.blockedSession()
+        assertTrue(m.releaseAfterAuthentication(pkg, ticket))
+        now += 59_999L
+        assertEquals(GuardMachine.Decision.IGNORE, m.relockIfDue())
+        now++
+        assertEquals(GuardMachine.Decision.SHOW, m.relockIfDue())
+        assertFalse(m.releaseAfterAuthentication(pkg, ticket))
+        assertEquals(pkg, m.blockedPackage())
+    }
+
+    @Test fun appTimerDoesNotExtendReleaseAcrossAppChangesOrClockRollback() {
+        var now = 50_000L
+        val m = GuardMachine("com.guardsent.app") { now }
+        val pkg = "com.test.protected"
+        m.updateProtected(setOf(pkg))
+        m.updateRelockMinutes(mapOf(pkg to 5))
+        m.onForeground(pkg)
+        assertTrue(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+        now--
+        assertEquals(GuardMachine.Decision.SHOW, m.relockIfDue())
+        assertTrue(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.other"))
+        now += 10 * 60_000L
+        assertEquals(GuardMachine.Decision.IGNORE, m.relockIfDue())
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+    }
+
+    @Test fun defaultAndInvalidTimersNeverWeakenExistingProtection() {
+        var now = 0L
+        val m = GuardMachine("com.guardsent.app") { now }
+        val pkg = "com.test.protected"
+        m.updateProtected(setOf(pkg))
+        m.updateRelockMinutes(mapOf(pkg to -1))
+        m.onForeground(pkg)
+        assertTrue(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+        now += 24 * 60 * 60_000L
+        assertEquals(GuardMachine.Decision.IGNORE, m.relockIfDue())
+        m.updateParentalRestricted(setOf(pkg))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertFalse(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+    }
+
+    @Test fun appTimersAreIndependentAndSurviveMachineReset() {
+        var now = 0L
+        val m = GuardMachine("com.guardsent.app") { now }
+        val first = "com.test.first"
+        val second = "com.test.second"
+        m.updateProtected(setOf(first, second))
+        m.updateRelockMinutes(mapOf(first to 1, second to 5))
+        m.reset()
+        m.onForeground(second)
+        assertTrue(m.releaseAfterAuthentication(second, m.blockedSession()))
+        now = 60_000L
+        assertEquals(GuardMachine.Decision.IGNORE, m.relockIfDue())
+        now = 300_000L
+        assertEquals(GuardMachine.Decision.SHOW, m.relockIfDue())
+        m.onForeground(first)
+        assertTrue(m.releaseAfterAuthentication(first, m.blockedSession()))
+        now += 60_000L
+        assertEquals(GuardMachine.Decision.SHOW, m.relockIfDue())
+    }
     private fun machine() = GuardMachine("com.guardsent.app").apply {
         updateProtected(setOf("com.test.protected", "com.guardsent.app"))
     }

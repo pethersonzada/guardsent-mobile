@@ -281,6 +281,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     }
     val updateState by updates.state.collectAsState()
     val selected by GuardState.selected.collectAsState()
+    val relockMinutes by GuardState.relockMinutes.collectAsState()
     val connected by GuardState.connected.collectAsState()
     val apps = remember { queryLaunchableApps(context) }
     var page by rememberSaveable { mutableStateOf("inicio") }
@@ -289,6 +290,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         save = { it.toList() }, restore = { it.toSet() }
     )) { mutableStateOf(selected) }
     var selectionError by rememberSaveable { mutableStateOf(false) }
+    var configuredApp by remember { mutableStateOf<LaunchableApp?>(null) }
     var hidden by remember { mutableStateOf(HiddenAppsStore.read(context)) }
     var pendingHidden by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
@@ -351,6 +353,35 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     var dismissedPermissions by remember { mutableStateOf(false) }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
     MaterialTheme(colorScheme = colors) {
+        configuredApp?.let { app ->
+            var draft by remember(app.packageName) { mutableStateOf(relockMinutes[app.packageName] ?: 0) }
+            var failed by remember(app.packageName) { mutableStateOf(false) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { configuredApp = null },
+                title = { Text("Proteção de ${app.label}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Peça nova autenticação se o aplicativo continuar aberto. Ao sair dele, a proteção volta normalmente.")
+                        listOf(0 to "Até sair do aplicativo", 1 to "Após 1 minuto", 5 to "Após 5 minutos", 15 to "Após 15 minutos").forEach { (value, label) ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                selected = draft == value, onClick = { draft = value; failed = false }, role = Role.RadioButton
+                            ), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                RadioButton(selected = draft == value, onClick = null)
+                                Text(label)
+                            }
+                        }
+                        Text("Esta opção é salva separadamente da lista de aplicativos.", style = MaterialTheme.typography.bodySmall)
+                        if (failed) Text("Não foi possível salvar esta opção.", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        if (GuardState.setRelockMinutes(app.packageName, draft)) configuredApp = null else failed = true
+                    }) { Text("Salvar") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { configuredApp = null }) { Text("Cancelar") } }
+            )
+        }
         if (pendingDestination != null) {
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { pendingDestination = null },
@@ -687,6 +718,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                }
+                                if (app.packageName in selected && app.packageName in pendingApps) {
+                                    IconButton(onClick = { configuredApp = app }) {
+                                        Icon(Icons.Outlined.Settings, contentDescription = "Configurar proteção de ${app.label}")
+                                    }
                                 }
                                 Checkbox(
                                     checked = app.packageName in pendingApps,

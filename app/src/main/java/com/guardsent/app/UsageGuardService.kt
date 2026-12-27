@@ -237,6 +237,9 @@ class UsageGuardService : Service() {
                         action = GuardState.machine.onForeground(lastForegroundPackage)
                     }
                 }
+                if (GuardState.machine.relockIfDue() == GuardMachine.Decision.SHOW) {
+                    action = GuardMachine.Decision.SHOW
+                }
                 // Process all state transitions, but update the window only for
                 // the final state. Never flash a historical app's overlay.
                 when (action) {
