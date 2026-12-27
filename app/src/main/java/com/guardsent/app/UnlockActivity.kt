@@ -242,7 +242,9 @@ class UnlockActivity : FragmentActivity() {
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     promptActive = false
                     // The app stays blocked. Explain how to retry after cancellation or failure.
-                    promptStatus.text = "Autenticação não concluída. Tente novamente ou use o PIN do celular."
+                    if (!isFinishing && !isDestroyed && ::promptStatus.isInitialized) {
+                        promptStatus.text = "Autenticação não concluída. Tente novamente ou use o PIN do celular."
+                    }
                 }
             }
         )
