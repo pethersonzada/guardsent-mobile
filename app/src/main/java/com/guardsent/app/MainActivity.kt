@@ -622,6 +622,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         modifier = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                     ) {
+                        SettingsEntry(Icons.Outlined.Apps, "Configurar bloqueios",
+                            "Aplicativos, reautenticação, sessões e conteúdo", onClick = { navigate("bloqueios") })
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Shield, "Segurança e permissões",
                             if (ready && notificationGranted) "Permissões concedidas" else if (ready) "Notificações pendentes" else "Configuração necessária",
                             onClick = { navigate("seguranca") })
