@@ -5,11 +5,13 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -148,7 +150,7 @@ internal class ReleaseClient(
         val finalFile = File(updateDirectory, "${release.versionName}.apk")
         val request = Request.Builder().url(release.apkUrl).header("User-Agent", USER_AGENT).build()
         try {
-            executeTrusted(request).use { response ->
+            executeTrusted(request) { response ->
                 if (!isTrustedDownloadHost(response.request.url)) throw IOException("Redirecionamento para origem não confiável")
                 if (!response.isSuccessful) throw IOException("Download falhou (HTTP ${response.code})")
                 val body = response.body ?: throw IOException("Resposta sem conteúdo")
@@ -197,12 +199,12 @@ internal class ReleaseClient(
 
     private suspend fun requestBytes(url: HttpUrl, limit: Int): ByteArray {
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-        executeTrusted(request).use { response ->
+        return executeTrusted(request) { response ->
                 if (response.request.url.host != url.host && !isTrustedDownloadHost(response.request.url)) {
                     throw IOException("Redirecionamento para origem não confiável")
                 }
                 if (!response.isSuccessful) {
-                    if (response.code == 404 && url == apiUrl) return ByteArray(0)
+                    if (response.code == 404 && url == apiUrl) return@executeTrusted ByteArray(0)
                     if (response.code == 403 || response.code == 429) {
                         val source = if (url == apiUrl || url == releasesUrl) "API do GitHub" else "arquivo da release"
                         val limited = response.header("X-RateLimit-Remaining") == "0"
@@ -226,41 +228,43 @@ internal class ReleaseClient(
                         output.write(buffer, 0, count)
                     }
                 }
-                return output.toByteArray()
+                output.toByteArray()
             }
     }
 
     /** Never follow an intermediate redirect before validating its destination. */
-    private suspend fun executeTrusted(request: Request): Response {
+    private suspend fun <T> executeTrusted(request: Request, consume: suspend (Response) -> T): T = coroutineScope {
         var url = request.url
         repeat(MAX_REDIRECTS + 1) { hop ->
             if (!isTrustedDownloadHost(url)) throw IOException("Origem HTTP não autorizada")
             currentCoroutineContext().ensureActive()
             val call = safeClient.newCall(request.newBuilder().url(url).build())
-            val job = currentCoroutineContext()[Job]
-            val cancellation = job?.invokeOnCompletion { cause ->
-                if (cause is CancellationException) call.cancel()
+            val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                try { awaitCancellation() } finally { call.cancel() }
             }
-            val response = try {
-                call.execute()
-            } finally {
-                cancellation?.dispose()
-            }
-            if (response.code in REDIRECT_STATUS_CODES) {
-                val location = response.header("Location")
-                response.close()
-                if (hop == MAX_REDIRECTS || location.isNullOrBlank()) {
-                    throw IOException("Excesso de redirecionamentos ou Location ausente")
-                }
-                val next = url.resolve(location) ?: throw IOException("Location inválido")
-                if (!isTrustedDownloadHost(next)) throw IOException("Redirecionamento não confiável")
-                url = next
-            } else {
-                if (response.code in 300..399) {
+            try {
+                val response = call.execute()
+                if (response.code in REDIRECT_STATUS_CODES) {
+                    val location = response.header("Location")
                     response.close()
-                    throw IOException("Redirecionamento não suportado")
+                    if (hop == MAX_REDIRECTS || location.isNullOrBlank()) {
+                        throw IOException("Excesso de redirecionamentos ou Location ausente")
+                    }
+                    val next = url.resolve(location) ?: throw IOException("Location inválido")
+                    if (!isTrustedDownloadHost(next)) throw IOException("Redirecionamento não confiável")
+                    url = next
+                } else {
+                    if (response.code in 300..399) {
+                        response.close()
+                        throw IOException("Redirecionamento não suportado")
+                    }
+                    return@coroutineScope response.use { consume(it) }
                 }
-                return response
+            } catch (failure: IOException) {
+                currentCoroutineContext().ensureActive()
+                throw failure
+            } finally {
+                cancellation.cancel()
             }
         }
         throw IOException("Redirecionamentos excessivos")

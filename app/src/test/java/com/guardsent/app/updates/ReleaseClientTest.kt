@@ -3,7 +3,13 @@ package com.guardsent.app.updates
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -36,6 +42,26 @@ class ReleaseClientTest {
     fun tearDown() {
         server.shutdown()
         cache.deleteRecursively()
+    }
+
+    @Test fun cancellationInterruptsWaitingForHeaders(): Unit = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val job = launch(Dispatchers.IO) { client().download(candidate("apk".toByteArray())) { _, _ -> } }
+        assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        withTimeout(2_000) { job.cancelAndJoin() }
+        assertFalse(File(cache, "${ReleaseClient.UPDATE_DIRECTORY}/0.2.0.apk.part").exists())
+    }
+
+    @Test fun cancellationInterruptsSlowBodyAndDeletesPartialFile(): Unit = runBlocking {
+        val body = "a".repeat(32_768)
+        server.enqueue(MockResponse().setBody(body).throttleBody(1, 1, TimeUnit.SECONDS))
+        val received = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.IO) {
+            client().download(candidate(body.toByteArray())) { _, _ -> received.complete(Unit) }
+        }
+        withTimeout(5_000) { received.await() }
+        withTimeout(2_000) { job.cancelAndJoin() }
+        assertFalse(File(cache, "${ReleaseClient.UPDATE_DIRECTORY}/0.2.0.apk.part").exists())
     }
 
     @Test
