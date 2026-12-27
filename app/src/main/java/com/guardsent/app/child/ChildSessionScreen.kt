@@ -509,7 +509,7 @@ internal fun ChildSessionSetupScreen(
                     } else if (savedProfiles.isEmpty()) {
                         Text("Nenhum perfil salvo. Configure as regras abaixo para criar um.")
                     }
-                    savedProfiles.forEach { profile ->
+                    if (!profileLoadFailed && !loadingProfiles) savedProfiles.forEach { profile ->
                         Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
