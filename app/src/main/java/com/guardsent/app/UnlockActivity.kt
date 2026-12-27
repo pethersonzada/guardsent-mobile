@@ -164,13 +164,10 @@ class UnlockActivity : FragmentActivity() {
         addAction(action("Voltar ao início", false) {
                 // Explicitly invalidate the current lock session before navigating home.
                 // onDestroy's cancellation event must not resurrect this overlay.
-                if (GuardState.machine.blockedPackage() == target &&
-                    GuardState.machine.blockedSession() == expectedBlockSession
-                ) {
-                    GuardState.machine.returnHome()
+                if (GuardState.machine.returnHomeIfBlocked(target, expectedBlockSession)) {
+                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
                 }
-                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                finish()
+                finishAndRemoveTask()
             })
         // Wait until this Activity owns the screen before presenting Android biometrics.
     }
