@@ -66,5 +66,6 @@ class DeviceAdminRegistrationInstrumentedTest {
         val manager = context.getSystemService(DevicePolicyManager::class.java)
         val component = ComponentName(context, GuardsentDeviceAdminReceiver::class.java)
         assertFalse(manager.isAdminActive(component))
+        assertFalse(manager.isDeviceOwnerApp(context.packageName))
     }
 }
