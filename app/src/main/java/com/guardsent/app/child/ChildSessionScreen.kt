@@ -541,7 +541,7 @@ internal fun ChildSessionSetupScreen(
                                     message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
                                 else profileToStart = profile
                             },
-                            enabled = canConfigure && !busy && profile.allowedPackages.isNotEmpty(),
+                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed && profile.allowedPackages.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) { Text("Iniciar sessão") }
                         TextButton(
