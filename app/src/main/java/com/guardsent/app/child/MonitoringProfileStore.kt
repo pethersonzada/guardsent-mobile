@@ -16,14 +16,14 @@ internal class MonitoringProfileStore(context: Context) {
     }
 
     @Synchronized fun save(profile: MonitoringProfile): Boolean {
-        val current = read()
+        val current = try { read() } catch (_: Exception) { return false }
         if (!MonitoringProfilePolicy.canSave(current, profile)) return false
         val updated = current.filterNot { it.id == profile.id } + profile
         return preferences.edit().putString("profiles_v1", MonitoringProfileCodec.encode(updated)).commit()
     }
 
     @Synchronized fun delete(id: String): Boolean {
-        val current = read()
+        val current = try { read() } catch (_: Exception) { return false }
         if (current.none { it.id == id }) return false
         return preferences.edit().putString("profiles_v1",
             MonitoringProfileCodec.encode(current.filterNot { it.id == id })).commit()
