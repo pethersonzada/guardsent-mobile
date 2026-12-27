@@ -650,7 +650,12 @@ internal fun ChildSessionSetupScreen(
                     }
                     HorizontalDivider()
                 }
-                item {
+            item {
+                    Text("A restrição usa a Guardsent Home e o monitoramento. As configurações e rotas de recuperação do Android continuam acessíveis; não é um bloqueio administrativo do dispositivo.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item {
                 TextButton(onClick = { showAdvancedProtection = !showAdvancedProtection },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(if (showAdvancedProtection) "Ocultar proteção administrativa" else "Proteção administrativa · ${if (adminEnabled) "ativa" else "opcional"}")
@@ -693,11 +698,6 @@ internal fun ChildSessionSetupScreen(
                             catch (_: Exception) { message = "Não foi possível abrir as configurações de segurança." }
                         }) { Text("Gerenciar nas configurações do Android") }
                     }
-                }
-            }
-            item {
-                    Text("A restrição usa a Guardsent Home e o monitoramento. As configurações e rotas de recuperação do Android continuam acessíveis; não é um bloqueio administrativo do dispositivo.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
