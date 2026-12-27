@@ -316,7 +316,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     LaunchedEffect(page) {
         if (page == "inicio") {
             homeProfileSummary = try {
-                val profiles = ChildRuntime.get(context).readProfiles()
+                val profiles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    ChildRuntime.get(context.applicationContext).readProfiles()
+                }
                 if (profiles.isEmpty()) "Nenhum perfil salvo"
                 else profiles.joinToString(", ") { it.name }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
