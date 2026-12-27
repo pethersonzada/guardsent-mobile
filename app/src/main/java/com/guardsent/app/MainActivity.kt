@@ -296,9 +296,22 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     val relockMinutes by GuardState.relockMinutes.collectAsState()
     val connected by GuardState.connected.collectAsState()
     var apps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
-    LaunchedEffect(context) {
-        apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            queryLaunchableApps(context.applicationContext)
+    var catalogLoading by remember { mutableStateOf(true) }
+    var catalogFailed by remember { mutableStateOf(false) }
+    var catalogRetry by remember { mutableStateOf(0) }
+    LaunchedEffect(context, catalogRetry) {
+        catalogLoading = true
+        catalogFailed = false
+        try {
+            apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                queryLaunchableApps(context.applicationContext)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            catalogFailed = true
+        } finally {
+            catalogLoading = false
         }
     }
     var page by rememberSaveable { mutableStateOf("inicio") }
@@ -741,6 +754,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         singleLine = true
                     )
                     Spacer(Modifier.height(8.dp))
+                    if (catalogLoading) Text("Carregando aplicativos…", style = MaterialTheme.typography.bodyMedium)
+                    if (catalogFailed) {
+                        Text("Não foi possível carregar os aplicativos.", color = MaterialTheme.colorScheme.error)
+                        androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
+                    }
                     LazyColumn(Modifier.weight(1f)) {
                         items(filteredApps, key = { it.packageName }) { app ->
                             androidx.compose.material3.Surface(
@@ -924,7 +942,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        if (selected.size > visibleApps.size) {
+                        if (!catalogLoading && !catalogFailed && selected.size > visibleApps.size) {
                             item {
                                 Text("Aplicativos selecionados fora do catálogo: ${selected.size - visibleApps.size}.",
                                     modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
