@@ -149,6 +149,8 @@ class UsageGuardService : Service() {
                     Settings.canDrawOverlays(this@UsageGuardService)
             } catch (_: SecurityException) {
                 false
+            } catch (_: IllegalStateException) {
+                false
             }
             if (!permissionsAvailable) {
                 if (!permissionHealthDegraded) {
