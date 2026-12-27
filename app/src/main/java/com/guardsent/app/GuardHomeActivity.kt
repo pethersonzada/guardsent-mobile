@@ -343,8 +343,9 @@ internal fun GuardHomeScreen(
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             HomeAppIcon(app.packageName, 48)
-                            Text(app.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(app.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(
+                                shadow = androidx.compose.ui.graphics.Shadow(color = androidx.compose.ui.graphics.Color.Black, blurRadius = 5f)),
+                                color = androidx.compose.ui.graphics.Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
