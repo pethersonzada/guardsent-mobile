@@ -623,6 +623,17 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             "Perfis, aplicativos permitidos e limite de tempo",
                             onClick = { navigate("crianca") })
                     }
+                    Text("Condições para proteger", modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        SettingsEntry(Icons.Outlined.Shield, "Acesso de uso e sobreposição",
+                            if (ready) "Ambos concedidos" else "Revise as permissões essenciais",
+                            onClick = { navigate("seguranca") })
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        SettingsEntry(Icons.Outlined.Info, "Avisos do monitoramento",
+                            if (notificationGranted) "Disponíveis" else "Indisponíveis. Revise as notificações.",
+                            onClick = { navigate("seguranca") })
+                    }
                     Text("Proteção de conteúdo", modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium)
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
