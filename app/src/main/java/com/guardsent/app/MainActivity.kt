@@ -348,7 +348,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     var settingsReturnTo by rememberSaveable { mutableStateOf("configuracoes") }
     var lastSettingsPage by rememberSaveable { mutableStateOf("configuracoes") }
     var pendingDestination by rememberSaveable { mutableStateOf<String?>(null) }
-    fun openPage(destination: String) {
+    fun openPage(destination: String, fromSettingsTab: Boolean = false) {
         if (destination == "aplicativos" && page != destination) {
             pendingApps = selected
             selectionError = false
@@ -361,8 +361,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         }
         if (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes") &&
             page in setOf("inicio", "configuracoes")) {
-            settingsReturnTo = page
+            settingsReturnTo = if (fromSettingsTab) "configuracoes" else page
         }
+        if (fromSettingsTab && destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes")) settingsReturnTo = "configuracoes"
         page = destination
         if (destination == "configuracoes" || (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes") && settingsReturnTo == "configuracoes")) {
             lastSettingsPage = destination
@@ -378,11 +379,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         hiddenError = false
         return true
     }
-    fun navigate(destination: String) {
+    var pendingFromSettingsTab by rememberSaveable { mutableStateOf(false) }
+    fun navigate(destination: String, fromSettingsTab: Boolean = false) {
         val unsaved = (page == "aplicativos" && pendingApps != selected) ||
             (page == "ocultar" && pendingHidden != hidden)
-        if (destination != page && unsaved) pendingDestination = destination
-        else openPage(destination)
+        if (destination != page && unsaved) {
+            pendingDestination = destination
+            pendingFromSettingsTab = fromSettingsTab
+        } else openPage(destination, fromSettingsTab)
     }
     val hiddenFromCatalog = page == "ocultar" && hiddenReturnTo == "aplicativos"
     val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes", "crianca") ||
@@ -455,7 +459,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         val destination = pendingDestination ?: page
                         val saved = if (page == "ocultar") saveHidden() else GuardState.replaceSelected(pendingApps).also { selectionError = !it }
                         pendingDestination = null
-                        if (saved) openPage(destination)
+                        if (saved) openPage(destination, pendingFromSettingsTab)
                     }) { Text("Salvar e sair") }
                 },
                 dismissButton = {
@@ -470,7 +474,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 pendingApps = selected
                                 selectionError = false
                             }
-                            openPage(destination)
+                            openPage(destination, pendingFromSettingsTab)
                         }) { Text("Descartar") }
                         androidx.compose.material3.TextButton(onClick = { pendingDestination = null }) {
                             Text("Continuar editando")
@@ -526,8 +530,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 (hiddenFromCatalog && destination == "aplicativos"),
                             onClick = {
                                 if (destination == "configuracoes" && !settingsSubpage) {
-                                    navigate(lastSettingsPage)
-                                    if (pendingDestination == null) settingsReturnTo = "configuracoes"
+                                    navigate(lastSettingsPage, fromSettingsTab = true)
                                 } else if (!(destination == "configuracoes" && settingsSubpage)) {
                                     navigate(destination)
                                 }
