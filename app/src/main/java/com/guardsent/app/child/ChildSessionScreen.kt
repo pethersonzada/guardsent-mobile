@@ -544,7 +544,7 @@ internal fun ChildSessionSetupScreen(
                             },
                             enabled = canConfigure && !busy && profile.allowedPackages.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("Iniciar ${profile.name}") }
+                        ) { Text("Iniciar sessão") }
                         TextButton(
                             onClick = { profileToDelete = profile },
                             enabled = !busy,
@@ -605,7 +605,7 @@ internal fun ChildSessionSetupScreen(
             }
             if (canConfigure) {
                 item {
-                    Text("Duração", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text("Duração da sessão", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("30" to "30 min", "60" to "1 h", "120" to "2 h").forEach { (value, label) ->
                             FilterChip(selected = !unlimitedDuration && !customDuration && duration == value,
@@ -624,7 +624,7 @@ internal fun ChildSessionSetupScreen(
                     )
                 }
                 if (!unlimitedDuration) item {
-                    Text("Tipo de contagem", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text("Quando contar o tempo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     ChildTimeMode.entries.forEach { option ->
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -719,7 +719,7 @@ internal fun ChildSessionSetupScreen(
             onClick = { confirmStart = true },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp),
             enabled = selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()
-        ) { Text("Iniciar sessão") }
+        ) { Text("Iniciar sessão personalizada") }
     }
 }
 
