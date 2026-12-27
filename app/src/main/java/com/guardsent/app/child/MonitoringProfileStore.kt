@@ -19,7 +19,9 @@ internal class MonitoringProfileStore(context: Context) {
         val current = try { read() } catch (_: Exception) { return false }
         if (!MonitoringProfilePolicy.canSave(current, profile)) return false
         val updated = current.filterNot { it.id == profile.id } + profile
-        return preferences.edit().putString("profiles_v1", MonitoringProfileCodec.encode(updated)).commit()
+        return try {
+            preferences.edit().putString("profiles_v1", MonitoringProfileCodec.encode(updated)).commit()
+        } catch (_: RuntimeException) { false }
     }
 
     @Synchronized fun delete(id: String): Boolean {
