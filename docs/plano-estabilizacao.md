@@ -79,3 +79,9 @@ PR #71 em desenvolvimento. 53 commits confirmados antes deste documento. Android
 | #40 | 70dc4b678: informa limite de ocultação e monitoramento | Testar outros launchers |
 
 Todas as onze issues tiveram alterações novas neste ciclo. Correções parciais não equivalem a conclusão integral. Nenhuma issue foi fechada. Testes CI e físicos são necessários no SHA final.
+
+## Ciclo de robustez do monitoramento e reautenticação
+
+Alterações deste ciclo: #31 e #36 recebem tratamento de falhas de estado na verificação de permissões, início e cancelamento do serviço (17ccd1ea, 7a791c2c, 8eb457b9), além da consulta de eventos de uso (c3fc8b2a). #60 recebe limpeza atômica de regras de reautenticação ao remover aplicativos e filtragem na inicialização (98914b64, a378b3ef, 79cbe7a1). #6 precisa de regressões instrumentadas; nenhuma mudança foi validada em telefone neste ciclo.
+
+Risco residual: revogação de acesso de uso ou sobreposição continua impossibilitando bloqueio por aplicativo enquanto a permissão estiver ausente. O código deve informar estado degradado, jamais prometer proteção nesse intervalo. Revisar CI no SHA final e testar reativação, cancelamento biométrico e persistência das regras.
