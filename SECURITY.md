@@ -12,7 +12,7 @@ Não envie PIN, senhas, APKs modificados com dados pessoais ou informações ban
 
 ## Princípios
 
-- Nunca coletar PIN ou impressão digital; autenticação pertence ao Android.
+- Não receber impressão digital nem credencial do dispositivo; essa autenticação pertence ao Android. O PIN parental do modo criança é digitado no app e verificado localmente, sem persistir o PIN em texto claro.
 - Rejeitar sessões obsoletas e não liberar app após cancelamento.
 - Validar origem, integridade, pacote, versão e certificado de APKs de atualização.
 - Evitar promessas de proteção absoluta, ocultação universal ou anti-desinstalação impossível em apps comuns.

@@ -2,7 +2,7 @@
 
 ## A Guardsent esconde aplicativos do celular?
 
-Ainda não. O bloqueio exige autenticação ao abrir um aplicativo escolhido. Ocultar o ícone de outro app no launcher padrão não é uma capacidade universal concedida a aplicativos Android comuns. Estudos: issues #15 e #24.
+A Guardsent Home opcional pode ocultar apps em sua própria lista. Um aplicativo comum não consegue ocultá-los universalmente no launcher de terceiros. Estudos: issues #15 e #24.
 
 ## Ela protege contra roubo?
 
@@ -14,7 +14,7 @@ O acesso ao uso permite observar mudanças de aplicativo em primeiro plano; a so
 
 ## A biometria é armazenada pela Guardsent?
 
-Não. A autenticação é realizada pelo sistema Android via BiometricPrompt. A Guardsent não recebe nem armazena a impressão digital ou o PIN.
+Não. A impressão digital e a credencial do dispositivo são tratadas pelo Android. O modo criança, por outro lado, solicita um PIN parental independente e o verifica localmente; guarda um verificador protegido, não o PIN em texto claro no armazenamento persistente. Consulte [modo criança](CHILD_SESSION.md).
 
 ## Por que aparece uma barra colorida ou a biometria demora?
 
@@ -30,7 +30,7 @@ Confira acesso ao uso, sobreposição, restrições de bateria e se o monitorame
 
 ## A Guardsent filtra pornografia ou tem modo criança?
 
-Ainda não. Esses recursos estão em estudo na issue #23. Nenhum filtro de DNS garante bloqueio completo de todos os sites e aplicativos.
+O código inclui uma implementação experimental de sessões infantis, com apps permitidos e tempo limitado. A proteção depende das permissões, do monitoramento e da Guardsent Home opcional. A filtragem de conteúdo adulto ainda está em estudo; nenhum filtro de DNS garante bloqueio completo de todos os sites e aplicativos.
 
 ## Existe versão para iOS?
 
