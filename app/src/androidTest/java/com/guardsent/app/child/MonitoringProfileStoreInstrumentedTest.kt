@@ -11,6 +11,28 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MonitoringProfileStoreInstrumentedTest {
+    @Test fun deletingOneProfileKeepsTheOthers() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("guardsent_monitoring_profiles", Context.MODE_PRIVATE)
+        val previous = prefs.getString("profiles_v1", null)
+        try {
+            assertTrue(prefs.edit().remove("profiles_v1").commit())
+            val store = MonitoringProfileStore(context)
+            val first = MonitoringProfilePolicy.newProfile("Um", 6, 12, setOf("com.example.one"), 60)
+            val second = MonitoringProfilePolicy.newProfile("Dois", 6, 12, setOf("com.example.two"), 30)
+            assertTrue(store.save(first))
+            assertTrue(store.save(second))
+            assertTrue(store.delete(first.id))
+            assertEquals(listOf(second), store.read())
+            assertFalse(store.delete(first.id))
+            assertEquals(listOf(second), store.read())
+        } finally {
+            val editor = prefs.edit()
+            if (previous == null) editor.remove("profiles_v1") else editor.putString("profiles_v1", previous)
+            editor.commit()
+        }
+    }
+
     @Test fun corruptProfilesCannotBeOverwrittenOrDeleted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("guardsent_monitoring_profiles", Context.MODE_PRIVATE)

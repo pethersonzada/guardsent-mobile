@@ -253,6 +253,7 @@ internal fun ChildSessionSetupScreen(
     var minimumAge by rememberSaveable { mutableStateOf("6") }
     var maximumAge by rememberSaveable { mutableStateOf("12") }
     var profileToSave by remember { mutableStateOf<MonitoringProfile?>(null) }
+    var profileToDelete by remember { mutableStateOf<MonitoringProfile?>(null) }
     LaunchedEffect(Unit) {
         try { savedProfiles = runtime.readProfiles() }
         catch (_: Exception) { message = "Não foi possível carregar os perfis salvos." }
@@ -304,6 +305,23 @@ internal fun ChildSessionSetupScreen(
                     savedProfiles = runtime.readProfiles()
                     notice = "Perfil ${profile.name} salvo."
                     profileToSave = null
+                }
+                pinMessage(result)
+            }
+        )
+    }
+    profileToDelete?.let { profile ->
+        CredentialDialog(
+            title = "Excluir perfil",
+            description = "Confirme o PIN parental para excluir ${profile.name}.",
+            confirmLabel = "Excluir",
+            onDismiss = { profileToDelete = null },
+            action = { entered ->
+                val result = runtime.deleteProfile(entered, profile.id)
+                if (result == ParentPinResult.Accepted) {
+                    savedProfiles = runtime.readProfiles()
+                    notice = "Perfil ${profile.name} excluído."
+                    profileToDelete = null
                 }
                 pinMessage(result)
             }
@@ -484,6 +502,11 @@ internal fun ChildSessionSetupScreen(
                             Text("${profile.name} · ${profile.minimumAge}–${profile.maximumAge} anos · " +
                                 (profile.durationMinutes?.let { "${it} min" } ?: "Sem limite"))
                         }
+                        TextButton(
+                            onClick = { profileToDelete = profile },
+                            enabled = canConfigure,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Excluir ${profile.name}") }
                     }
                     if (canConfigure) {
                         OutlinedTextField(value = profileName, onValueChange = { profileName = it.take(MonitoringProfilePolicy.MAX_NAME_LENGTH) },

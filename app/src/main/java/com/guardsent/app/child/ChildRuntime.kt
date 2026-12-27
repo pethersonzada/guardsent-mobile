@@ -237,6 +237,20 @@ internal class ChildRuntime private constructor(private val context: Context) {
         }
     } finally { pin.fill('\u0000') }
 
+    /** Deleting a template never changes an active child session. */
+    suspend fun deleteProfile(pin: CharArray, id: String): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock {
+                if (controller.read() != ChildSessionResult.Idle || id.isBlank()) {
+                    return@withLock ParentPinResult.Unavailable
+                }
+                val auth = pins.verify(pin, clock())
+                if (auth != ParentPinResult.Accepted) return@withLock auth
+                if (profiles.delete(id)) ParentPinResult.Accepted else ParentPinResult.PersistenceFailed
+            }
+        }
+    } finally { pin.fill('\u0000') }
+
     suspend fun start(pin: CharArray, mode: ChildTimeMode, allowed: Set<String>, minutes: Int): ParentSessionActionResult =
         action(pin) {
             val visible = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } - HiddenAppsStore.effectiveHidden(context)
