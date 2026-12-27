@@ -504,7 +504,7 @@ internal fun ChildSessionSetupScreen(
                     if (loadingProfiles) {
                         Text("Carregando perfis salvos…")
                     } else if (profileLoadFailed) {
-                        Text("Não foi possível carregar os perfis salvos. Os dados existentes foram preservados.")
+                        Text("Não foi possível carregar os perfis salvos. Nenhuma alteração será permitida até a leitura funcionar. Os dados existentes foram preservados.")
                         TextButton(onClick = { scope.launch { reloadProfiles() } }) { Text("Tentar novamente") }
                     } else if (savedProfiles.isEmpty()) {
                         Text("Nenhum perfil salvo. Configure as regras abaixo para criar um.")
