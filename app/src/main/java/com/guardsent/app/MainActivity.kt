@@ -589,6 +589,10 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             if (selected.isEmpty()) "Nenhum selecionado" else "${selected.size} selecionado(s). Toque na engrenagem de cada aplicativo para ajustar o bloqueio.",
                             onClick = { navigate("aplicativos") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                        SettingsEntry(Icons.Outlined.Timer, "Reautenticação por aplicativo",
+                            "Abra Aplicativos protegidos e toque na engrenagem de cada aplicativo para escolher quando bloquear novamente.",
+                            onClick = { navigate("aplicativos") })
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Shield, "Estado da proteção",
                             when {
                                 !ready -> "Permissões essenciais pendentes"
