@@ -44,9 +44,17 @@ object GuardState {
         val next = selectedMutable.value.toMutableSet()
         if (!next.add(packageName)) next.remove(packageName)
         val prefs = preferences ?: return
-        if (!prefs.edit().putStringSet("protected_packages", next.toSet()).commit()) return
+        val editor = prefs.edit().putStringSet("protected_packages", next.toSet())
+        val removed = packageName !in next
+        if (removed) editor.remove(RelockRulesStore.PREFIX + packageName)
+        if (!editor.commit()) return
         selectedMutable.value = next
         machine.updateProtected(next)
+        if (removed && packageName in relockMutable.value) {
+            val retained = relockMutable.value - packageName
+            relockMutable.value = retained
+            machine.updateRelockMinutes(retained)
+        }
     }
 
     /** Persist a complete selection atomically, without partially applying changes. */
