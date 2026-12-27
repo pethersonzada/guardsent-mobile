@@ -27,8 +27,10 @@ internal class MonitoringProfileStore(context: Context) {
     @Synchronized fun delete(id: String): Boolean {
         val current = try { read() } catch (_: Exception) { return false }
         if (current.none { it.id == id }) return false
-        return preferences.edit().putString("profiles_v1",
-            MonitoringProfileCodec.encode(current.filterNot { it.id == id })).commit()
+        return try {
+            preferences.edit().putString("profiles_v1",
+                MonitoringProfileCodec.encode(current.filterNot { it.id == id })).commit()
+        } catch (_: RuntimeException) { false }
     }
 }
 
