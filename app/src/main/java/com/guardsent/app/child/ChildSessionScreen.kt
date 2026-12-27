@@ -538,7 +538,7 @@ internal fun ChildSessionSetupScreen(
                             onClick = { profileToDelete = profile },
                             enabled = !busy,
                             modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("Excluir ${profile.name}") }
+                        ) { Text("Excluir perfil", color = MaterialTheme.colorScheme.error) }
                         }
                         }
                     }
