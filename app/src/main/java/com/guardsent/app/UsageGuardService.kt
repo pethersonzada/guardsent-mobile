@@ -184,13 +184,15 @@ class UsageGuardService : Service() {
             try {
                 val elapsed = SystemClock.elapsedRealtime()
                 val previousPoll = lastPollElapsed
-                val parentalPolicyChanged = refreshParentalPolicy(elapsed)
                 lastPollElapsed = elapsed
                 if (power?.isInteractive != true || keyguard?.isKeyguardLocked != false) {
                     onScreenUnavailable()
                     handler.postDelayed(this, 750L)
                     return
                 }
+                // O catálogo de apps só é necessário durante o monitoramento ativo.
+                // Evita consultas ao PackageManager com a tela apagada ou bloqueada.
+                val parentalPolicyChanged = refreshParentalPolicy(elapsed)
                 val now = System.currentTimeMillis()
                 val clockReset = eventCursor.lastTimestamp?.let { now < it } == true
                 if (clockReset) eventCursor.reset()
