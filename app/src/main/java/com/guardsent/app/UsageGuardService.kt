@@ -119,6 +119,8 @@ class UsageGuardService : Service() {
     private var lastPollElapsed: Long? = null
     private var lastForegroundPackage: String? = null
     private val eventCursor = ForegroundEventCursor()
+    // Reutilizado pelo loop serializado no Handler principal, sem alocação a cada consulta.
+    private val reusableUsageEvent = UsageEvents.Event()
     private val childRuntime by lazy { ChildRuntime.get(this) }
     private var childEligible = emptySet<String>()
     private var childCatalogAt = -1L
@@ -214,7 +216,7 @@ class UsageGuardService : Service() {
                 }
                 val start = recoveryQueryStart(now, reconcileStart, recoveryStart)
                 val events = usage.queryEvents(start, now)
-                val event = UsageEvents.Event()
+                val event = reusableUsageEvent
                 val batch = mutableListOf<ForegroundEvent>()
                 val transitions = mutableListOf<ActivityTransition>()
                 while (events.hasNextEvent()) {
@@ -230,8 +232,10 @@ class UsageGuardService : Service() {
                         event.className != MainActivity::class.java.name &&
                         event.className != GuardHomeActivity::class.java.name
                     ) continue
-                    transitions.add(ActivityTransition(event.timeStamp, foregroundPackage,
-                        event.className.orEmpty(), resumed))
+                    if (reconcile) {
+                        transitions.add(ActivityTransition(event.timeStamp, foregroundPackage,
+                            event.className.orEmpty(), resumed))
+                    }
                     if (resumed) {
                         batch.add(ForegroundEvent(event.timeStamp, foregroundPackage, event.className.orEmpty()))
                     }
