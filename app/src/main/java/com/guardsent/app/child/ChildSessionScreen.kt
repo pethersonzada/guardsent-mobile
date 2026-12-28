@@ -406,6 +406,10 @@ internal fun ChildSessionSetupScreen(
                             Text("Use de 6 a 12 dígitos que a criança não conheça. Guarde o PIN: ele não é o PIN do Android.", style = MaterialTheme.typography.bodyMedium)
                             SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
                             SecretPinField(confirmation, { confirmation = it; message = "" }, "Confirmar PIN", !busy)
+                            if (confirmation.isNotEmpty() && pin != confirmation) {
+                                Text("Os PINs ainda não coincidem.", color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             Button(onClick = {
                                 if (busy || pin != confirmation) return@Button
                                 val entered = pin.toCharArray()
@@ -797,6 +801,10 @@ private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) 
                 SecretPinField(old, { old = it }, "PIN atual", !busy)
                 SecretPinField(new, { new = it }, "Novo PIN", !busy)
                 SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
+                if (confirmation.isNotEmpty() && new != confirmation) {
+                    Text("Os PINs ainda não coincidem.", color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
             }
         },

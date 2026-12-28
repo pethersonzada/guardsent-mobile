@@ -508,7 +508,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { dismissPermissionIntro() },
                 title = { Text("Ativar proteção") },
-                text = { Text("Configure o acesso de uso, a sobreposição e os avisos de monitoramento. Você pode revisar cada permissão antes de concedê-la.") },
+                text = { Text("Para proteger seus aplicativos, configure o acesso de uso e a sobreposição. Os avisos de monitoramento também podem ser ativados nas permissões.") },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         dismissPermissionIntro()
@@ -659,6 +659,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("Ajustes", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    Text("Proteção e preferências", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     androidx.compose.material3.Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
@@ -763,11 +764,12 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             Text("Para supervisão familiar, configure os recursos oficiais de controle parental do Android. A Guardsent não interfere na tela de desinstalação do sistema.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Text("Permissões", style = MaterialTheme.typography.titleLarge)
+                    Text("Permissões", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     val grantedCount = listOf(usageGranted, overlayGranted, notificationGranted).count { it }
                     Text("$grantedCount de 3 permissões concedidas",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LinearProgressIndicator(progress = { grantedCount / 3f }, modifier = Modifier.fillMaxWidth())
                     if (!ready) {
                         Text("Conceda acesso de uso e sobreposição para ativar o bloqueio.",
                             style = MaterialTheme.typography.bodySmall)
@@ -1196,6 +1198,8 @@ private fun AppearanceScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Aparência", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+        Text("As alterações são aplicadas imediatamente.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Modo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         androidx.compose.material3.Card(
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
@@ -1218,6 +1222,8 @@ private fun AppearanceScreen(
             }
         }
         Text("Paleta de cores", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Text("Escolha a cor usada nos destaques e controles.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         androidx.compose.material3.Card(
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
         ) {
@@ -1261,7 +1267,7 @@ private fun PermissionActionRow(
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text(
-                if (granted) "Concedido" else "Pendente",
+                if (granted) "Concedida" else "Pendente",
                 style = MaterialTheme.typography.labelMedium,
                 color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             )
