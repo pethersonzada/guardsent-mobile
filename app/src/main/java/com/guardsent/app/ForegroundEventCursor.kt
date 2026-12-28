@@ -28,7 +28,8 @@ internal class ForegroundEventCursor {
         val accepted = mutableListOf<ForegroundEvent>()
         // UsageStats supplies time-ordered events. Stable sorting also preserves
         // Android's relative order when different windows share a timestamp.
-        val ordered = events.sortedBy { it.timestamp }
+        val alreadyOrdered = events.zipWithNext().all { (a, b) -> a.timestamp <= b.timestamp }
+        val ordered = if (alreadyOrdered) events else events.sortedBy { it.timestamp }
         for (event in ordered) {
             if (previousTimestamp != null && event.timestamp < previousTimestamp) continue
             val occurrence = (occurrences[event] ?: 0) + 1
