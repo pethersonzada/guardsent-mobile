@@ -573,4 +573,15 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
         assertEquals(session, m.blockedSession())
     }
+    @Test fun obsoleteHomeRequestCannotDismissNewBlockForSamePackage() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        val previous = m.blockedSession()
+        m.onForeground("com.test.other")
+        m.onForeground(pkg)
+        val current = m.blockedSession()
+        assertFalse(m.returnHomeIfBlocked(pkg, previous))
+        assertTrue(m.isBlockedSession(pkg, current))
+    }
 }
