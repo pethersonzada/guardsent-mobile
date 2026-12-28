@@ -660,4 +660,15 @@ class GuardMachineTest {
         m.reset()
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
     }
+    @Test fun authenticationFromBeforeAppSwitchAndRestartCannotReleaseCurrentBlock() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        m.onForeground("com.test.first")
+        val oldSession = m.blockedSession()
+        m.onForeground("com.test.second")
+        m.reset()
+        m.onForeground("com.test.first")
+        assertFalse(m.releaseAfterAuthentication("com.test.first", oldSession))
+        assertEquals("com.test.first", m.blockedPackage())
+    }
 }
