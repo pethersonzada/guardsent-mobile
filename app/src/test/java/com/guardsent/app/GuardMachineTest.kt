@@ -521,4 +521,47 @@ class GuardMachineTest {
         assertEquals("com.test.protected", m.blockedPackage())
     }
 
+    @Test fun permissionRevocationInvalidatesPreviouslyAuthenticatedRelease() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        val previousSession = m.blockedSession()
+        assertTrue(m.releaseAfterAuthentication(pkg, previousSession))
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground(pkg))
+
+        // The service resets its machine as soon as usage/overlay access is lost.
+        m.reset()
+        assertFalse(m.releaseAfterAuthentication(pkg, previousSession))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertFalse(m.releaseAfterAuthentication(pkg, previousSession))
+        assertEquals(pkg, m.blockedPackage())
+    }
+
+    @Test fun permissionRecoveryRequiresNewSessionEvenWhenSameAppStayedOpen() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        val staleSession = m.blockedSession()
+
+        m.reset()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        val recoveredSession = m.blockedSession()
+        assertFalse(m.releaseAfterAuthentication(pkg, staleSession))
+        assertTrue(m.releaseAfterAuthentication(pkg, recoveredSession))
+    }
+
+    @Test fun staleCancelOrHomeActionCannotInvalidateRecoveredSession() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        val previousSession = m.blockedSession()
+        m.reset()
+        m.onForeground(pkg)
+        val recoveredSession = m.blockedSession()
+        assertFalse(m.returnHomeIfBlocked(pkg, previousSession))
+        assertTrue(m.isBlockedSession(pkg, recoveredSession))
+        assertFalse(m.releaseAfterAuthentication(pkg, previousSession))
+        assertEquals(pkg, m.blockedPackage())
+    }
+
 }
