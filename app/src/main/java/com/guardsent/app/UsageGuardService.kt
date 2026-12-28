@@ -434,7 +434,21 @@ class UsageGuardService : Service() {
             val params = view.layoutParams as? WindowManager.LayoutParams ?: return
             if (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) {
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-                try { windowManager.updateViewLayout(view, params) } catch (_: IllegalArgumentException) { }
+                try {
+                    windowManager.updateViewLayout(view, params)
+                } catch (_: IllegalArgumentException) {
+                    overlayHealth.attachmentFailed(blockedPackage, blockedSession)
+                    publishOverlayHealth()
+                    hideOverlay()
+                } catch (_: SecurityException) {
+                    overlayHealth.attachmentFailed(blockedPackage, blockedSession)
+                    publishOverlayHealth()
+                    hideOverlay()
+                } catch (_: IllegalStateException) {
+                    overlayHealth.attachmentFailed(blockedPackage, blockedSession)
+                    publishOverlayHealth()
+                    hideOverlay()
+                }
             }
             return
         }
@@ -635,7 +649,23 @@ class UsageGuardService : Service() {
         params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         try {
             windowManager.updateViewLayout(view, params)
-        } catch (_: IllegalArgumentException) { }
+        } catch (_: IllegalArgumentException) {
+            // The existing overlay remains attached; restore the normal focus state
+            // when the authentication launch times out.
+            awaitingAuthWindow = false
+            handler.removeCallbacks(authWindowTimeout)
+            showOverlay()
+        } catch (_: SecurityException) {
+            awaitingAuthWindow = false
+            handler.removeCallbacks(authWindowTimeout)
+            overlayPackage?.let { overlayHealth.attachmentFailed(it, overlaySession) }
+            publishOverlayHealth()
+        } catch (_: IllegalStateException) {
+            awaitingAuthWindow = false
+            handler.removeCallbacks(authWindowTimeout)
+            overlayPackage?.let { overlayHealth.attachmentFailed(it, overlaySession) }
+            publishOverlayHealth()
+        }
     }
 
     private fun hideOverlay() {
@@ -650,7 +680,15 @@ class UsageGuardService : Service() {
         overlay = null
         overlayPackage = null
         overlaySession = -1L
-        try { windowManager.removeViewImmediate(view) } catch (_: IllegalArgumentException) { }
+        try {
+            windowManager.removeViewImmediate(view)
+        } catch (_: IllegalArgumentException) {
+            // The view was already detached by WindowManager.
+        } catch (_: SecurityException) {
+            // A revoked overlay permission must not crash the monitoring service.
+        } catch (_: IllegalStateException) {
+            // Window teardown can race with the host activity or display removal.
+        }
     }
 
     override fun onDestroy() {
