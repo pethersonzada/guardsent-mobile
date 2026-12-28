@@ -94,6 +94,13 @@ class UsageGuardService : Service() {
             // Notification permission can change independently of monitoring access.
             // Keep the state uncached so the next health update can retry.
             lastHealthNotificationState = null
+        } catch (_: IllegalArgumentException) {
+            // OEM notification implementations can reject a channel or notification
+            // while the user changes notification settings.
+            lastHealthNotificationState = null
+        } catch (_: IllegalStateException) {
+            // A notification service transition must not terminate the guard loop.
+            lastHealthNotificationState = null
         }
     }
 
