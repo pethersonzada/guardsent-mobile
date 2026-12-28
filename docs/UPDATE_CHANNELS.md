@@ -19,7 +19,7 @@ O mesmo workflow assina e publica. O fluxo antigo de APK assinado privado foi re
 
 São necessários os quatro Secrets de assinatura já existentes e o token de publicação `GUARDSENT_RELEASE_TOKEN`, pertencente a `pethersonzada`. O workflow verifica package, versão, assinatura, certificado contra a release anterior, SHA-256, tipo da release, tag, commit e cópia publicada. O arquivo `release-metadata.json` registra canal, ref e commit de origem. Nenhum workflow cria commits. Nunca exponha os valores dos Secrets.
 
-A tag é criada atomicamente antes da release. Se o processo falhar depois dessa etapa, a tag pode permanecer sem release: investigue antes de qualquer limpeza manual. A exclusão ou substituição automática de tags e releases existentes está desativada. A trava de concorrência cobre execuções deste workflow; publicações externas simultâneas exigem coordenação do mantenedor.
+A tag é criada atomicamente antes da release. Se o processo falhar depois dessa etapa, a tag pode permanecer sem release: investigue antes de qualquer limpeza manual. A geração automática de uma nova chave e a exclusão ou substituição automática de tags e releases existentes estão desativadas. A trava de concorrência cobre execuções deste workflow; publicações externas simultâneas exigem coordenação do mantenedor.
 
 Essas regras entrarão em vigor na `main` somente após integração autorizada do PR. Uma validação local da matriz de canais está disponível com `bash scripts/test-release-policy.sh`.
 

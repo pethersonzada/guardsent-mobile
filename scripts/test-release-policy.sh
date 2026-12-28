@@ -64,10 +64,16 @@ if [[ "$1" == api ]]; then
     *) printf 'v1.2.2\n' ;;
   esac
 elif [[ "$1" == release && "$2" == download ]]; then
+  arguments="$*"
   while [[ $# -gt 0 && "$1" != --dir ]]; do shift; done
   [[ $# -ge 2 ]] || exit 1
   if [[ "${HISTORY_SCENARIO:-ok}" == missing ]]; then exit 1; fi
-  printf '{"versionCode":41}\n' > "$2/release-metadata.json"
+  if [[ "$arguments" == *release-metadata.json* ]]; then
+    printf '{"versionCode":41}\n' > "$2/release-metadata.json"
+  else
+    printf 'apk anterior' > "$2/guardsent-v1.2.2.apk"
+    (cd "$2" && sha256sum guardsent-v1.2.2.apk > guardsent-v1.2.2.apk.sha256)
+  fi
 else
   exit 1
 fi
@@ -91,6 +97,25 @@ run_gate ok || { echo 'Portões válidos rejeitados.'; exit 1; }
 if run_gate p0; then echo 'P0 aberta foi aceita.'; exit 1; fi
 if run_gate missing; then echo 'Teste instrumentado ausente foi aceito.'; exit 1; fi
 if run_gate failed; then echo 'CI mais recente com falha foi aceito.'; exit 1; fi
+mkdir -p "$tmp/sdk/build-tools/36.0.0"
+cat > "$tmp/sdk/build-tools/36.0.0/apksigner" <<'SIGNER'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${CERT_SCENARIO:-same}" == mismatch && "$*" == *current.apk* ]]; then
+  printf 'Signer #1 certificate SHA-256 digest: different\n'
+else
+  printf 'Signer #1 certificate SHA-256 digest: matching\n'
+fi
+SIGNER
+chmod +x "$tmp/sdk/build-tools/36.0.0/apksigner"
+printf 'apk atual' > "$tmp/current.apk"
+certificate_policy="$(dirname "$policy")/verify-signing-certificate.sh"
+run_certificate() {
+  (cd "$tmp/work" && PATH="$tmp/bin:$PATH" GH_TOKEN=mock GITHUB_REPOSITORY=example/repo \
+    ANDROID_HOME="$tmp/sdk" CERT_SCENARIO="$1" bash "$certificate_policy" "$tmp/current.apk" >/dev/null 2>&1)
+}
+run_certificate same || { echo 'Certificado correspondente rejeitado.'; exit 1; }
+if run_certificate mismatch; then echo 'Certificado incompatível aceito.'; exit 1; fi
 git -C "$tmp/work" tag v1.2.3
 git -C "$tmp/work" push -q origin v1.2.3
 if run_history 42 ok; then echo 'Tag existente aceita.'; exit 1; fi

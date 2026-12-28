@@ -13,7 +13,8 @@ permissions:
 
 jobs:
   initialize:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'CRIAR'
+    # A chave permanente já existe. Nunca recriar ou substituir Secrets automaticamente.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
