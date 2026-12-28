@@ -245,6 +245,7 @@ internal fun ChildSessionSetupScreen(
     var showAdvancedProtection by rememberSaveable { mutableStateOf(false) }
     var showParentCredentials by rememberSaveable { mutableStateOf(false) }
     var showSessionEditor by rememberSaveable { mutableStateOf(false) }
+    var showProfileForm by rememberSaveable { mutableStateOf(false) }
     var createRecovery by remember { mutableStateOf(false) }
     var revokeRecovery by remember { mutableStateOf(false) }
     var recoverPin by remember { mutableStateOf(false) }
@@ -431,51 +432,8 @@ internal fun ChildSessionSetupScreen(
                 }
             } else if (pinStatus == ParentPinStatus.UNAVAILABLE) {
                 item { Text("PIN parental indisponível. A Guardsent não substituirá uma credencial existente sem autenticação.", color = MaterialTheme.colorScheme.error) }
-            } else {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { showParentCredentials = !showParentCredentials }) {
-                            Text(if (showParentCredentials) "Ocultar" else "Gerenciar")
-                        }
-                    }
-                }
-                if (showParentCredentials) item {
-                    TextButton(onClick = { changePin = true }) { Text("Alterar PIN") }
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Biometria parental", style = MaterialTheme.typography.titleMedium)
-                            Text(if (biometricEnabled) "Ativa. Qualquer biometria forte cadastrada pode autorizar o gerenciamento."
-                                else "Desativada. O gerenciamento exige o PIN parental.",
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (biometricAvailable) OutlinedButton(onClick = { biometricChange = true; notice = "" },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                Text(if (biometricEnabled) "Reconfigurar biometria" else "Ativar biometria")
-                            } else Text("Biometria forte indisponível neste aparelho. Use o PIN parental.", style = MaterialTheme.typography.bodySmall)
-                            if (biometricEnabled) TextButton(onClick = { biometricChange = false; notice = "" },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Exigir apenas PIN") }
-                        }
-                    }
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Recuperação do PIN", style = MaterialTheme.typography.titleMedium)
-                            Text(if (recoveryConfigured) "Código ativo, de uso único." else
-                                "Gere um código de uso único e guarde-o fora deste aparelho.",
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedButton(onClick = { createRecovery = true; notice = "" },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                Text(if (recoveryConfigured) "Substituir código" else "Gerar código")
-                            }
-                            if (recoveryConfigured) {
-                                TextButton(onClick = { recoverPin = true; notice = "" },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Esqueci meu PIN") }
-                                TextButton(onClick = { revokeRecovery = true; notice = "" },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Desativar recuperação") }
-                            }
-                        }
-                    }
-                }
             }
+
 
             if (notice.isNotBlank()) item { Text(notice, color = MaterialTheme.colorScheme.primary) }
             if (message.isNotBlank()) item { StateNotice(message, error = true) }
@@ -524,11 +482,21 @@ internal fun ChildSessionSetupScreen(
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
                         Text("${profile.minimumAge}–${profile.maximumAge} anos · " + (profile.durationMinutes?.let { "$it min" } ?: "Sem limite"), style = MaterialTheme.typography.bodyMedium)
+                        Button(
+                            onClick = {
+                                if (MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
+                                    message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
+                                else profileToStart = profile
+                            },
+                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed && profile.allowedPackages.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text("Iniciar sessão") }
                         OutlinedButton(
                             onClick = {
                                 profileName = profile.name
                                 editingProfileId = profile.id
                                 showSessionEditor = true
+                                showProfileForm = true
                                 minimumAge = profile.minimumAge.toString()
                                 maximumAge = profile.maximumAge.toString()
                                 allowed = profile.allowedPackages
@@ -547,15 +515,6 @@ internal fun ChildSessionSetupScreen(
                         ) {
                             Text("Editar perfil")
                         }
-                        Button(
-                            onClick = {
-                                if (MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
-                                    message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
-                                else profileToStart = profile
-                            },
-                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed && profile.allowedPackages.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("Iniciar sessão") }
                         TextButton(
                             onClick = { profileToDelete = profile },
                             enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed,
@@ -575,9 +534,9 @@ internal fun ChildSessionSetupScreen(
                             }
                         }
                     }
-                    if (canConfigure && !loadingProfiles && !profileLoadFailed) {
-                        OutlinedButton(onClick = { showSessionEditor = !editorVisible; editingProfileId = null },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = savedProfiles.isNotEmpty()) {
+                    if (canConfigure && !loadingProfiles && !profileLoadFailed && savedProfiles.isNotEmpty()) {
+                        OutlinedButton(onClick = { showSessionEditor = !editorVisible; editingProfileId = null; showProfileForm = false },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text(if (editorVisible) "Fechar configuração" else "Configurar sessão personalizada")
                         }
                     }
@@ -591,6 +550,11 @@ internal fun ChildSessionSetupScreen(
             }
             if (pinStatus == ParentPinStatus.CONFIGURED && canConfigure && editorVisible && !loadingProfiles && !profileLoadFailed) {
                 item {
+                    TextButton(onClick = { showProfileForm = !showProfileForm },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (showProfileForm) "Ocultar dados do perfil" else "Salvar esta configuração como perfil")
+                    }
+                    if (showProfileForm) {
                         if (editingProfileId != null) {
                             Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = { editingProfileId = null; profileName = "" }) {
@@ -626,6 +590,7 @@ internal fun ChildSessionSetupScreen(
                                 !loadingProfiles && !profileLoadFailed,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
+                    }
                 }
             }
             if (canConfigure && editorVisible) {
@@ -698,6 +663,51 @@ internal fun ChildSessionSetupScreen(
             item {
                     Text("A restrição usa a Guardsent Home e o monitoramento. As configurações e rotas de recuperação do Android continuam acessíveis; não é um bloqueio administrativo do dispositivo.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (pinStatus == ParentPinStatus.CONFIGURED) {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { showParentCredentials = !showParentCredentials }) {
+                            Text(if (showParentCredentials) "Ocultar" else "Gerenciar")
+                        }
+                    }
+                }
+                if (showParentCredentials) item {
+                    TextButton(onClick = { changePin = true }) { Text("Alterar PIN") }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Biometria parental", style = MaterialTheme.typography.titleMedium)
+                            Text(if (biometricEnabled) "Ativa. Qualquer biometria forte cadastrada pode autorizar o gerenciamento."
+                                else "Desativada. O gerenciamento exige o PIN parental.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (biometricAvailable) OutlinedButton(onClick = { biometricChange = true; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(if (biometricEnabled) "Reconfigurar biometria" else "Ativar biometria")
+                            } else Text("Biometria forte indisponível neste aparelho. Use o PIN parental.", style = MaterialTheme.typography.bodySmall)
+                            if (biometricEnabled) TextButton(onClick = { biometricChange = false; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Exigir apenas PIN") }
+                        }
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Recuperação do PIN", style = MaterialTheme.typography.titleMedium)
+                            Text(if (recoveryConfigured) "Código ativo, de uso único." else
+                                "Gere um código de uso único e guarde-o fora deste aparelho.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = { createRecovery = true; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(if (recoveryConfigured) "Substituir código" else "Gerar código")
+                            }
+                            if (recoveryConfigured) {
+                                TextButton(onClick = { recoverPin = true; notice = "" },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Esqueci meu PIN") }
+                                TextButton(onClick = { revokeRecovery = true; notice = "" },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Desativar recuperação") }
+                            }
+                        }
+                    }
                 }
             }
             item {

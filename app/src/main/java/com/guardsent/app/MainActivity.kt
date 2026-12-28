@@ -812,6 +812,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         Text("O bloqueio está disponível. Autorize notificações para receber avisos.",
                             style = MaterialTheme.typography.bodySmall)
                     }
+                    if (guideStep != PermissionGuideStep.COMPLETE) {
+                        androidx.compose.material3.OutlinedButton(onClick = {
+                            dismissedPermissions = false
+                            onboarding.edit().putBoolean("permissions_reviewed", false).apply()
+                            navigate("inicio")
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Retomar guia de permissões")
+                        }
+                    }
                     if (permissionSettingsError) {
                         Text("Não foi possível abrir a configuração. Revise as permissões nos Ajustes do Android.",
                             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
