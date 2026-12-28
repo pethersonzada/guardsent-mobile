@@ -124,6 +124,7 @@ class UsageGuardService : Service() {
     private val childRuntime by lazy { ChildRuntime.get(this) }
     private var childEligible = emptySet<String>()
     private var childCatalogAt = -1L
+    private val inactiveScreenPollMillis = 5_000L
 
     private fun refreshParentalPolicy(elapsed: Long): Boolean {
         if (!childRuntime.needsManagement()) {
@@ -141,7 +142,13 @@ class UsageGuardService : Service() {
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
     private val screenEvents = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) onScreenUnavailable()
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> onScreenUnavailable()
+                Intent.ACTION_SCREEN_ON -> if (running) {
+                    handler.removeCallbacks(poll)
+                    handler.post(poll)
+                }
+            }
         }
     }
     private val authWindowTimeout = Runnable {
@@ -189,7 +196,10 @@ class UsageGuardService : Service() {
                 lastPollElapsed = elapsed
                 if (power?.isInteractive != true || keyguard?.isKeyguardLocked != false) {
                     onScreenUnavailable()
-                    handler.postDelayed(this, 750L)
+                    // Tela apagada: aguarda o broadcast de despertar, com verificação periódica de reserva.
+                    // Keyguard visível com tela ligada mantém a cadência rápida para não atrasar desbloqueios.
+                    val delay = if (power?.isInteractive == true) 750L else inactiveScreenPollMillis
+                    handler.postDelayed(this, delay)
                     return
                 }
                 // O catálogo de apps só é necessário durante o monitoramento ativo.
@@ -330,7 +340,10 @@ class UsageGuardService : Service() {
     override fun onCreate() {
         super.onCreate()
         GuardState.initialize(this)
-        ContextCompat.registerReceiver(this, screenEvents, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        ContextCompat.registerReceiver(this, screenEvents, screenFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiverRegistered = true
         val notifications = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Monitoramento Guardsent", NotificationManager.IMPORTANCE_LOW))
