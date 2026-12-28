@@ -584,4 +584,14 @@ class GuardMachineTest {
         assertFalse(m.returnHomeIfBlocked(pkg, previous))
         assertTrue(m.isBlockedSession(pkg, current))
     }
+    @Test fun biometricSuccessForOtherProtectedAppNeverReleasesCurrentBlock() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        m.onForeground("com.test.first")
+        val firstSession = m.blockedSession()
+        m.onForeground("com.test.second")
+        assertFalse(m.releaseAfterAuthentication("com.test.first", firstSession))
+        assertEquals("com.test.second", m.blockedPackage())
+        assertTrue(m.isBlockedSession("com.test.second", m.blockedSession()))
+    }
 }
