@@ -78,6 +78,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.guardsent.app.AdminProtectionHistory
 import com.guardsent.app.GuardsentDeviceAdminReceiver
 import com.guardsent.app.GuardState
+import com.guardsent.app.StateNotice
 import com.guardsent.app.HiddenAppsStore
 import com.guardsent.app.HomeAppIcon
 import com.guardsent.app.LaunchableApp
@@ -474,7 +475,7 @@ internal fun ChildSessionSetupScreen(
             }
 
             if (notice.isNotBlank()) item { Text(notice, color = MaterialTheme.colorScheme.primary) }
-            if (message.isNotBlank()) item { Text(message, color = MaterialTheme.colorScheme.error) }
+            if (message.isNotBlank()) item { StateNotice(message, error = true) }
             if (pinStatus == ParentPinStatus.CONFIGURED && !canConfigure) {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -657,9 +658,8 @@ internal fun ChildSessionSetupScreen(
                         modifier = Modifier.padding(vertical = 6.dp))
                     OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Pesquisar aplicativos") }, singleLine = true)
-                    if (filtered.isEmpty()) Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
-                        modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (filtered.isEmpty()) StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                        modifier = Modifier.padding(vertical = 8.dp))
                 }
                 items(filtered, key = { it.packageName }) { app ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -771,10 +771,7 @@ private fun CredentialDialog(
                         Text("Usar biometria")
                     }
                 }
-                if (message.isNotBlank()) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
-                    Text(message, modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
-                }
+                if (message.isNotBlank()) StateNotice(message, error = true)
             }
         },
         confirmButton = {

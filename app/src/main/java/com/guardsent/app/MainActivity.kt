@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.asImageBitmap
@@ -171,7 +173,7 @@ class MainActivity : FragmentActivity() {
                             contentAlignment = Alignment.TopCenter
                         ) {
                             Column(
-                                modifier = Modifier.widthIn(max = 420.dp).padding(top = 44.dp),
+                                modifier = Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(top = 44.dp, bottom = 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Icon(
@@ -197,7 +199,7 @@ class MainActivity : FragmentActivity() {
                                 if (authenticationAvailable.value) {
                                     Button(
                                         onClick = { requestAuthentication() },
-                                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                                     ) { Text("Desbloquear Guardsent") }
                                 } else {
                                     Text(
@@ -913,25 +915,28 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         }
                     }
                     if (!catalogLoading && !catalogFailed && filteredApps.isEmpty()) {
-                        Text(if (appSearch.isBlank()) "Nenhum aplicativo disponível para proteção."
-                            else "Nenhum aplicativo encontrado. Tente outra busca.",
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        StateNotice(if (appSearch.isBlank()) "Nenhum aplicativo disponível para proteção."
+                            else "Nenhum aplicativo encontrado. Tente outra busca.", modifier = Modifier.padding(vertical = 8.dp))
                     }
                     LazyColumn(Modifier.weight(1f)) {
                         items(filteredApps, key = { it.packageName }) { app ->
                             androidx.compose.material3.Surface(
-                                onClick = { pendingApps = if (app.packageName in pendingApps) pendingApps - app.packageName else pendingApps + app.packageName },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = MaterialTheme.shapes.small,
                                 color = if (app.packageName in pendingApps) MaterialTheme.colorScheme.secondaryContainer
                                     else Color.Transparent
                             ) {
                             androidx.compose.foundation.layout.Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 8.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                             ) {
+                                Row(
+                                    modifier = Modifier.weight(1f).heightIn(min = 64.dp).toggleable(
+                                        value = app.packageName in pendingApps, role = Role.Checkbox,
+                                        onValueChange = { checked -> pendingApps = if (checked) pendingApps + app.packageName else pendingApps - app.packageName }
+                                    ).padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                 val iconBitmap = remember(app.packageName) {
                                     try {
                                         val drawable = context.packageManager.getApplicationIcon(app.packageName)
@@ -949,22 +954,20 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 Column(Modifier.weight(1f)) {
                                     Text(app.label, style = MaterialTheme.typography.bodyLarge)
                                 }
+                                Checkbox(checked = app.packageName in pendingApps, onCheckedChange = null)
+                                }
                                 if (app.packageName in selected && app.packageName in pendingApps && pendingApps == selected) {
                                     IconButton(onClick = { configuredApp = app }) {
                                         Icon(Icons.Outlined.Settings, contentDescription = "Configurar proteção de ${app.label}")
                                     }
                                 }
-                                Checkbox(
-                                    checked = app.packageName in pendingApps,
-                                    onCheckedChange = null
-                                )
                             }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                     if (selectionError) {
-                        Text("Não foi possível salvar. Tente novamente.", color = MaterialTheme.colorScheme.error)
+                        StateNotice("Não foi possível salvar. Tente novamente.", error = true)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -1385,7 +1388,7 @@ private fun UpdateSettingsScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (state.error != null) {
-                Text("Falha: ${state.error}", color = MaterialTheme.colorScheme.error)
+                StateNotice("Falha: ${state.error}", error = true)
             }
             if (state.downloading) {
                 if (state.totalBytes > 0L) {
@@ -1399,7 +1402,9 @@ private fun UpdateSettingsScreen(
             }
             androidx.compose.material3.TextButton(
                 onClick = { preferencesExpanded = !preferencesExpanded },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().semantics {
+                    stateDescription = if (preferencesExpanded) "Expandido" else "Recolhido"
+                }
             ) {
                 Text("Preferências de atualização", modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Start)

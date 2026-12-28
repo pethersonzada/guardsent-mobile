@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.widget.TextView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -79,10 +80,15 @@ class UnlockActivity : FragmentActivity() {
             }
         fun addAction(view: TextView) {
             content.addView(view, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) })
         }
-        setContentView(content)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.BLACK)
+            addView(content, ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT))
+        }
+        setContentView(scroll)
         GuardState.initialize(this)
         val target = intent.getStringExtra(EXTRA_PACKAGE)
         if (target.isNullOrBlank() || GuardState.machine.blockedPackage() != target || GuardState.machine.isParentalRestricted(target)) {

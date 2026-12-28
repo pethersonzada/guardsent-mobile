@@ -485,9 +485,8 @@ internal fun HiddenAppsScreen(
                     Text("Selecionados: ${pending.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = onClear, enabled = pending.isNotEmpty()) { Text("Mostrar todos") }
                 }
-                if (filtered.isEmpty()) Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
-                    modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (filtered.isEmpty()) StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                    modifier = Modifier.padding(vertical = 8.dp))
             }
             items(filtered, key = { it.packageName }) { app ->
                 Row(
@@ -507,7 +506,7 @@ internal fun HiddenAppsScreen(
                 HorizontalDivider()
             }
         }
-        if (error) Text("Não foi possível salvar. Tente novamente.", color = MaterialTheme.colorScheme.error)
+        if (error) StateNotice("Não foi possível salvar. Tente novamente.", error = true)
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = pending != saved) { Text("Descartar") }
             Button(onClick = onSave, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = pending != saved) { Text("Salvar") }
