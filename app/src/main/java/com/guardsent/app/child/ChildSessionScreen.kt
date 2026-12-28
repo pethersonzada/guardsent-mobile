@@ -219,10 +219,20 @@ internal fun ChildSessionSetupScreen(
 
     var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
     var notifications by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    DisposableEffect(activity, context) {
+        val owner = activity as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                roleHeld = isGuardsentHome(context)
+                notifications = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
     val chooseHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         roleHeld = isGuardsentHome(context)
     }
-    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifications = it }
     var pin by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     ClearPinsOnStop { pin = ""; confirmation = "" }
@@ -271,12 +281,11 @@ internal fun ChildSessionSetupScreen(
     suspend fun reloadProfiles() {
         loadingProfiles = true
         try {
-            savedProfiles = runtime.readProfiles()
+            savedProfiles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runtime.readProfiles() }
             profileLoadFailed = false
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            savedProfiles = emptyList()
             profileLoadFailed = true
         } finally {
             loadingProfiles = false
@@ -386,53 +395,8 @@ internal fun ChildSessionSetupScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text("Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text("Defina o tempo e os aplicativos disponíveis. Iniciar exige o PIN; encerrar ou ampliar exige autorização parental.",
+                Text("Escolha um perfil ou configure uma sessão.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            }
-            item {
-                TextButton(onClick = { showAdvancedProtection = !showAdvancedProtection },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(if (showAdvancedProtection) "Ocultar proteção administrativa" else "Proteção administrativa · ${if (adminEnabled) "ativa" else "opcional"}")
-                }
-                if (adminWasDisabled && !adminEnabled && !showAdvancedProtection) {
-                    Text("Proteção administrativa desativada. Revise as configurações.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            if (showAdvancedProtection) item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (deviceOwnerEnabled) "Dispositivo gerenciado: Guardsent reconhecido como Device Owner. O bloqueio de remoção exige uma política administrativa específica."
-                            else if (adminEnabled) "Administrador do dispositivo ativo. Para desinstalar, será necessário desativá-lo nas configurações do Android."
-                            else "Ative voluntariamente o administrador do dispositivo para exigir uma etapa extra antes da desinstalação.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        if (adminWasDisabled && !adminEnabled) {
-                            Text("A proteção administrativa foi desativada desde sua última ativação. O responsável deve revisar as configurações.",
-                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Text("Esta proteção pode ser desativada pelo proprietário do aparelho e não impede a atuação do Google Play Protect.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!adminEnabled) OutlinedButton(
-                            onClick = {
-                                try {
-                                    requestAdmin.launch(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                                        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-                                        putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                            "Opcional: exige desativar o administrador antes de desinstalar o Guardsent.")
-                                    })
-                                } catch (_: Exception) { message = "Não foi possível abrir a ativação do administrador." }
-                            },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("Ativar proteção opcional") }
-                        else TextButton(onClick = {
-                            try { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-                            catch (_: Exception) { message = "Não foi possível abrir as configurações de segurança." }
-                        }) { Text("Gerenciar nas configurações do Android") }
-                    }
-                }
             }
             if (pinStatus == ParentPinStatus.NONE) {
                 item {
@@ -539,12 +503,16 @@ internal fun ChildSessionSetupScreen(
                     if (loadingProfiles) {
                         Text("Carregando perfis salvos…")
                     } else if (profileLoadFailed) {
-                        Text("Não foi possível carregar os perfis salvos. Os dados existentes foram preservados.")
+                        Text("Não foi possível carregar os perfis salvos. Nenhuma alteração será permitida até a leitura funcionar. Os dados existentes foram preservados.")
                         TextButton(onClick = { scope.launch { reloadProfiles() } }) { Text("Tentar novamente") }
                     } else if (savedProfiles.isEmpty()) {
                         Text("Nenhum perfil salvo. Configure as regras abaixo para criar um.")
                     }
-                    savedProfiles.forEach { profile ->
+                    if (!profileLoadFailed && !loadingProfiles) savedProfiles.forEach { profile ->
+                        Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${profile.minimumAge}–${profile.maximumAge} anos · " + (profile.durationMinutes?.let { "$it min" } ?: "Sem limite"), style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(
                             onClick = {
                                 profileName = profile.name
@@ -562,26 +530,27 @@ internal fun ChildSessionSetupScreen(
                                     customDuration = false
                                 }
                             },
-                            enabled = canConfigure,
+                            enabled = canConfigure && !loadingProfiles && !profileLoadFailed,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Text("${profile.name} · ${profile.minimumAge}–${profile.maximumAge} anos · " +
-                                (profile.durationMinutes?.let { "${it} min" } ?: "Sem limite"))
+                            Text("Editar perfil")
                         }
-                        TextButton(
+                        Button(
                             onClick = {
                                 if (MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
                                     message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
                                 else profileToStart = profile
                             },
-                            enabled = canConfigure && profile.allowedPackages.isNotEmpty(),
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("Iniciar ${profile.name}") }
+                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed && profile.allowedPackages.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text("Iniciar sessão") }
                         TextButton(
                             onClick = { profileToDelete = profile },
-                            enabled = !busy,
+                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed,
                             modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("Excluir ${profile.name}") }
+                        ) { Text("Excluir perfil", color = MaterialTheme.colorScheme.error) }
+                        }
+                        }
                     }
                     if (unavailableProfileApps.isNotEmpty()) {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -594,7 +563,7 @@ internal fun ChildSessionSetupScreen(
                             }
                         }
                     }
-                    if (canConfigure) {
+                    if (canConfigure && !loadingProfiles && !profileLoadFailed) {
                         if (editingProfileId != null) {
                             Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = { editingProfileId = null; profileName = "" }) {
@@ -635,7 +604,7 @@ internal fun ChildSessionSetupScreen(
             }
             if (canConfigure) {
                 item {
-                    Text("Duração", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text("Duração da sessão", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("30" to "30 min", "60" to "1 h", "120" to "2 h").forEach { (value, label) ->
                             FilterChip(selected = !unlimitedDuration && !customDuration && duration == value,
@@ -654,7 +623,7 @@ internal fun ChildSessionSetupScreen(
                     )
                 }
                 if (!unlimitedDuration) item {
-                    Text("Tipo de contagem", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text("Quando contar o tempo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     ChildTimeMode.entries.forEach { option ->
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -669,7 +638,7 @@ internal fun ChildSessionSetupScreen(
                             }
                         }
                     }
-                    if (!notifications) TextButton(onClick = { notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Ativar avisos de tempo") }
+                    if (!notifications) TextButton(onClick = onPermissions) { Text("Ativar avisos de tempo") }
                 }
                 item {
                     Text("Aplicativos permitidos (${selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -689,15 +658,59 @@ internal fun ChildSessionSetupScreen(
                         HomeAppIcon(app.packageName, 40)
                         Column(Modifier.weight(1f)) {
                             Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                            Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Checkbox(checked = app.packageName in selected, onCheckedChange = null)
                     }
                     HorizontalDivider()
                 }
-                item {
+            item {
                     Text("A restrição usa a Guardsent Home e o monitoramento. As configurações e rotas de recuperação do Android continuam acessíveis; não é um bloqueio administrativo do dispositivo.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            item {
+                TextButton(onClick = { showAdvancedProtection = !showAdvancedProtection },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(if (showAdvancedProtection) "Ocultar proteção administrativa" else "Proteção administrativa · ${if (adminEnabled) "ativa" else "opcional"}")
+                }
+                if (adminWasDisabled && !adminEnabled && !showAdvancedProtection) {
+                    Text("Proteção administrativa desativada. Revise as configurações.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (showAdvancedProtection) item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (deviceOwnerEnabled) "Dispositivo gerenciado: Guardsent reconhecido como Device Owner. O bloqueio de remoção exige uma política administrativa específica."
+                            else if (adminEnabled) "Administrador do dispositivo ativo. Para desinstalar, será necessário desativá-lo nas configurações do Android."
+                            else "Ative voluntariamente o administrador do dispositivo para exigir uma etapa extra antes da desinstalação.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (adminWasDisabled && !adminEnabled) {
+                            Text("A proteção administrativa foi desativada desde sua última ativação. O responsável deve revisar as configurações.",
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Text("Esta proteção pode ser desativada pelo proprietário do aparelho e não impede a atuação do Google Play Protect.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!adminEnabled) OutlinedButton(
+                            onClick = {
+                                try {
+                                    requestAdmin.launch(Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                        putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                                        putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                            "Opcional: exige desativar o administrador antes de desinstalar o Guardsent.")
+                                    })
+                                } catch (_: Exception) { message = "Não foi possível abrir a ativação do administrador." }
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text("Ativar proteção opcional") }
+                        else TextButton(onClick = {
+                            try { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                            catch (_: Exception) { message = "Não foi possível abrir as configurações de segurança." }
+                        }) { Text("Gerenciar nas configurações do Android") }
+                    }
                 }
             }
         }
@@ -705,7 +718,7 @@ internal fun ChildSessionSetupScreen(
             onClick = { confirmStart = true },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp),
             enabled = selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()
-        ) { Text("Iniciar sessão") }
+        ) { Text("Iniciar sessão personalizada") }
     }
 }
 
@@ -964,7 +977,13 @@ internal fun ChildSessionActiveScreen(
             } finally { editLoading = false }
         }
     }
-    val monitored = connected && UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
+    val monitored = connected && try {
+        UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
+    } catch (_: SecurityException) {
+        false
+    } catch (_: IllegalStateException) {
+        false
+    }
     BackHandler { onHome() }
     if (recoverPin) RecoverParentPinDialog(runtime, onDismiss = { recoverPin = false },
         onRecovered = { recoverPin = false; recoveryNotice = "PIN atualizado. Use o novo PIN para gerenciar a sessão." })
@@ -1068,7 +1087,9 @@ internal fun ChildSessionActiveScreen(
                 if (!monitored || !isGuardsentHome(context)) {
                     Text("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.",
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    if (!connected && UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)) {
+                    if (!connected && try {
+                        UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
+                    } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }) {
                         OutlinedButton(onClick = {
                             try { ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java)) }
                             catch (_: Exception) { }

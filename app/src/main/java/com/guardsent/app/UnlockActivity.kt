@@ -174,7 +174,9 @@ class UnlockActivity : FragmentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || screenReadyNotified || completed || isFinishing) return
+        if (!hasFocus || completed || isFinishing) return
+        WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
+        if (screenReadyNotified) return
         val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
         if (GuardState.machine.blockedPackage() != target ||
             GuardState.machine.blockedSession() != expectedBlockSession
@@ -242,7 +244,9 @@ class UnlockActivity : FragmentActivity() {
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     promptActive = false
                     // The app stays blocked. Explain how to retry after cancellation or failure.
-                    promptStatus.text = "Autenticação não concluída. Tente novamente ou use o PIN do celular."
+                    if (!isFinishing && !isDestroyed && ::promptStatus.isInitialized) {
+                        promptStatus.text = "Autenticação não concluída. Tente novamente ou use o PIN do celular."
+                    }
                 }
             }
         )
@@ -264,7 +268,9 @@ class UnlockActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
-        if (!completed && !isChangingConfigurations) {
+        if (!completed && !isChangingConfigurations && expectedBlockSession >= 0 &&
+            GuardState.machine.blockedSession() == expectedBlockSession &&
+            GuardState.machine.blockedPackage() == intent.getStringExtra(EXTRA_PACKAGE)) {
             startService(Intent(this, UsageGuardService::class.java).apply {
                 action = UsageGuardService.ACTION_AUTH_CANCELLED
                 putExtra(EXTRA_PACKAGE, intent.getStringExtra(EXTRA_PACKAGE))

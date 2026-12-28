@@ -8,6 +8,7 @@ on:
       - 'gradle/**'
       - '*.gradle.kts'
       - '.github/workflows/android-device-tests.yml'
+      - 'scripts/run-device-tests.sh'
   pull_request:
     branches: [main]
     paths:
@@ -54,7 +55,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          script: bash scripts/run-device-tests.sh
       - name: Upload device diagnostics
         if: always()
         uses: actions/upload-artifact@v4

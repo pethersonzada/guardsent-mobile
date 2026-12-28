@@ -6,17 +6,11 @@ on:
       version_name:
         description: 'Versão experimental, por exemplo 0.3.15-beta.2'
         required: true
-        default: '0.3.15-beta.2'
         type: string
       version_code:
         description: 'Código Android superior ao da versão instalada'
         required: true
-        default: '21'
         type: string
-  push:
-    branches:
-      - main
-      - correcao-31-diagnostico-sobreposicao
 
 permissions:
   contents: read
@@ -36,13 +30,8 @@ jobs:
           java-version: '17'
       - name: Validate test version
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then
-            test_version_name='0.3.15-beta.1'
-            test_version_code='20'
-          else
-            test_version_name="$INPUT_TEST_VERSION_NAME"
-            test_version_code="$INPUT_TEST_VERSION_CODE"
-          fi
+          test_version_name="$INPUT_TEST_VERSION_NAME"
+          test_version_code="$INPUT_TEST_VERSION_CODE"
           [[ ${#test_version_name} -le 100 ]]
           [[ "$test_version_name" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
           [[ "$test_version_code" =~ ^[1-9][0-9]{0,8}$ ]]
@@ -80,11 +69,13 @@ jobs:
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.guardsent.app'"
           printf '%s\n' "$BADGING" | grep -F "versionCode='$TEST_VERSION_CODE'"
           printf '%s\n' "$BADGING" | grep -F "versionName='$TEST_VERSION_NAME'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK" > signing-report.txt
-          sha256sum "$APK" > guardsent-test.apk.sha256
           cp "$APK" guardsent-test.apk
+          sha256sum guardsent-test.apk > guardsent-test.apk.sha256
+          sha256sum -c guardsent-test.apk.sha256
       - name: Upload private test artifact
         uses: actions/upload-artifact@v4
         with:

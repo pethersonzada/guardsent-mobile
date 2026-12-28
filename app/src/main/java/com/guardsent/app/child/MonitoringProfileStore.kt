@@ -12,6 +12,7 @@ internal class MonitoringProfileStore(context: Context) {
 
     @Synchronized fun read(): List<MonitoringProfile> {
         val encoded = preferences.getString("profiles_v1", null) ?: return emptyList()
+        require(encoded.isNotBlank()) { "Arquivo de perfis vazio ou inválido" }
         return MonitoringProfileCodec.decode(encoded)
     }
 
@@ -19,14 +20,18 @@ internal class MonitoringProfileStore(context: Context) {
         val current = try { read() } catch (_: Exception) { return false }
         if (!MonitoringProfilePolicy.canSave(current, profile)) return false
         val updated = current.filterNot { it.id == profile.id } + profile
-        return preferences.edit().putString("profiles_v1", MonitoringProfileCodec.encode(updated)).commit()
+        return try {
+            preferences.edit().putString("profiles_v1", MonitoringProfileCodec.encode(updated)).commit()
+        } catch (_: RuntimeException) { false }
     }
 
     @Synchronized fun delete(id: String): Boolean {
         val current = try { read() } catch (_: Exception) { return false }
         if (current.none { it.id == id }) return false
-        return preferences.edit().putString("profiles_v1",
-            MonitoringProfileCodec.encode(current.filterNot { it.id == id })).commit()
+        return try {
+            preferences.edit().putString("profiles_v1",
+                MonitoringProfileCodec.encode(current.filterNot { it.id == id })).commit()
+        } catch (_: RuntimeException) { false }
     }
 }
 

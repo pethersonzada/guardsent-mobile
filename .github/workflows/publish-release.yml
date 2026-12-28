@@ -12,15 +12,15 @@ on:
         description: 'Canal da release'
         type: choice
         required: true
-        default: stable
-        options: [stable, experimental]
+        default: experimental
+        options: [experimental]
       version_name:
-        description: 'Versão (obrigatória no experimental, ex. 0.3.15-beta.1)'
-        required: false
+        description: 'Versão experimental (ex. 0.3.15-beta.4)'
+        required: true
         type: string
       version_code:
-        description: 'VersionCode (obrigatório no experimental)'
-        required: false
+        description: 'VersionCode crescente'
+        required: true
         type: string
 
 permissions:
@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   publish:
-    if: inputs.confirmation == 'PUBLICAR' && ((github.ref == 'refs/heads/main') || (github.ref == 'refs/heads/correcao-31-diagnostico-sobreposicao' && inputs.channel == 'experimental' && inputs.version_name == '0.3.15-beta.1' && inputs.version_code == '20'))
+    if: inputs.confirmation == 'PUBLICAR' && github.ref == 'refs/heads/estabilizacao-beta-4' && inputs.channel == 'experimental' && inputs.version_name == '0.3.15-beta.4' && inputs.version_code == '23'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -51,13 +51,11 @@ jobs:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
           INPUT_VERSION_CODE: ${{ inputs.version_code }}
         run: |
-          if [[ "$GITHUB_REF" != 'refs/heads/main' ]]; then
-            test "$GITHUB_REF" = 'refs/heads/correcao-31-diagnostico-sobreposicao'
-            test "$RELEASE_CHANNEL" = experimental
-            test "$INPUT_VERSION_NAME" = '0.3.15-beta.1'
-            test "$INPUT_VERSION_CODE" = '20'
-          fi
+          test "$GITHUB_REF" = 'refs/heads/estabilizacao-beta-4'
           test "$PUBLICATION_CONFIRMATION" = 'PUBLICAR'
+          test "$RELEASE_CHANNEL" = experimental
+          test "$INPUT_VERSION_NAME" = '0.3.15-beta.4'
+          test "$INPUT_VERSION_CODE" = '23'
           case "$RELEASE_CHANNEL" in
             stable)
               if [[ -n "$INPUT_VERSION_NAME" || -n "$INPUT_VERSION_CODE" ]]; then
@@ -196,10 +194,8 @@ jobs:
           ACTOR="$(gh api user --jq .login)"
           test "$ACTOR" = "pethersonzada" || { echo "Release token belongs to $ACTOR, expected pethersonzada"; exit 1; }
           TAG="v${{ steps.release.outputs.version_name }}"
-          flags=(--latest)
-          if [[ "$RELEASE_CHANNEL" == experimental ]]; then
-            flags=(--prerelease --latest=false)
-          fi
+          test "$RELEASE_CHANNEL" = experimental
+          flags=(--prerelease --latest=false)
           gh release create "$TAG" "${flags[@]}" \
             "guardsent-$TAG.apk" \
             "guardsent-$TAG.apk.sha256" \

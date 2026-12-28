@@ -149,6 +149,8 @@ class UsageGuardService : Service() {
                     Settings.canDrawOverlays(this@UsageGuardService)
             } catch (_: SecurityException) {
                 false
+            } catch (_: IllegalStateException) {
+                false
             }
             if (!permissionsAvailable) {
                 if (!permissionHealthDegraded) {
@@ -271,6 +273,14 @@ class UsageGuardService : Service() {
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
+            } catch (_: IllegalStateException) {
+                // The usage-event provider can become unavailable during profile changes.
+                if (!permissionHealthDegraded) {
+                    permissionHealthDegraded = true
+                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
+                    invalidateTemporaryAccess()
+                    publishOverlayHealth()
+                }
             }
             handler.postDelayed(this, 750L)
         }
@@ -338,11 +348,25 @@ class UsageGuardService : Service() {
                 authVisibleSession = -1L
                 awaitingAuthWindow = false
                 handler.removeCallbacks(authWindowTimeout)
-                if (hasUsageAccess(this) && Settings.canDrawOverlays(this)) showOverlay()
+                val canRestoreOverlay = try {
+                    hasUsageAccess(this) && Settings.canDrawOverlays(this)
+                } catch (_: SecurityException) {
+                    false
+                } catch (_: IllegalStateException) {
+                    false
+                }
+                if (canRestoreOverlay) showOverlay()
             }
             return START_NOT_STICKY
         }
-        if (!hasUsageAccess(this) || !Settings.canDrawOverlays(this)) {
+        val permitted = try {
+            hasUsageAccess(this) && Settings.canDrawOverlays(this)
+        } catch (_: SecurityException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
+        if (!permitted) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -492,7 +516,8 @@ class UsageGuardService : Service() {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.OPAQUE
         )
         try {

@@ -339,5 +339,6 @@ internal class ChildRuntime private constructor(private val context: Context) {
                 .setContentTitle("Modo criança").setContentText(message)
                 .setContentIntent(open).setAutoCancel(true).build())
         } catch (_: SecurityException) { /* Permission may have changed while publishing. */ }
+        catch (_: IllegalStateException) { /* Notification service can be unavailable during transition. */ }
     }
 }

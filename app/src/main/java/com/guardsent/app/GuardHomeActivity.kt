@@ -135,7 +135,7 @@ internal fun filterHomeApps(apps: List<LaunchableApp>, hidden: Set<String>, quer
     apps.filter { it.packageName !in hidden && (query.isBlank() || it.label.contains(query.trim(), ignoreCase = true)) }
 
 /** Optional system HOME destination. No authentication state or package contents are accepted from intents. */
-class GuardHomeActivity : ComponentActivity() {
+class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
     private var apps by mutableStateOf<List<LaunchableApp>>(emptyList())
     private var hidden by mutableStateOf<Set<String>>(emptySet())
     private var revision by mutableIntStateOf(0)
@@ -150,6 +150,8 @@ class GuardHomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         setContent {
             val childState by childRuntime.state.collectAsState()
             val monitoring by GuardState.connected.collectAsState()
@@ -167,13 +169,7 @@ class GuardHomeActivity : ComponentActivity() {
                         monitoring = monitoring,
                         openApp = ::openApp,
                         openGuardsent = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) },
-                        changeHome = {
-                            try {
-                                startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-                            } catch (_: ActivityNotFoundException) {
-                                startActivity(Intent(Settings.ACTION_SETTINGS))
-                            }
-                        }
+                        changeHome = ::authenticateHomeChange
                     )
                 }
             }
@@ -221,6 +217,39 @@ class GuardHomeActivity : ComponentActivity() {
         super.onStop()
     }
 
+    private fun authenticateHomeChange() {
+        if (childRuntime.needsManagement()) return
+        val authenticators = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (androidx.biometric.BiometricManager.from(this).canAuthenticate(authenticators) !=
+            androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+            android.widget.Toast.makeText(this, "Configure uma credencial do dispositivo.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val prompt = androidx.biometric.BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                    if (childRuntime.needsManagement() || isFinishing || isDestroyed) return
+                    try {
+                        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                    } catch (_: ActivityNotFoundException) {
+                        android.widget.Toast.makeText(this@GuardHomeActivity, "Seleção de tela inicial indisponível.", android.widget.Toast.LENGTH_SHORT).show()
+                    } catch (_: SecurityException) {
+                        android.widget.Toast.makeText(this@GuardHomeActivity, "Seleção de tela inicial indisponível.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            })
+        try {
+            prompt.authenticate(androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Trocar tela inicial")
+                .setAllowedAuthenticators(authenticators).build())
+        } catch (_: IllegalStateException) {
+            android.widget.Toast.makeText(this, "Tente novamente quando a tela estiver ativa.", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (_: IllegalArgumentException) {
+            android.widget.Toast.makeText(this, "Autenticação indisponível. Verifique a segurança do dispositivo.", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun refresh(resetSearch: Boolean) {
         hidden = HiddenAppsStore.effectiveHidden(this)
         recovery = recoveryPackages(this)
@@ -262,7 +291,7 @@ internal fun GuardHomeScreen(
     var search by remember { mutableStateOf("") }
     var launchError by remember { mutableStateOf(false) }
     val visible = remember(apps, hidden, search) { filterHomeApps(apps, hidden, search) }
-    Scaffold { padding ->
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = androidx.compose.ui.graphics.Color.White) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -272,7 +301,8 @@ internal fun GuardHomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Aplicativos", modifier = Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium)
+                    color = androidx.compose.ui.graphics.Color.White,
+                    style = MaterialTheme.typography.headlineMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(color = androidx.compose.ui.graphics.Color.Black, blurRadius = 6f)))
                 TextButton(onClick = openGuardsent) { Text(if (childSessionNeedsManagement(childState)) "Gerenciar sessão" else "Guardsent") }
             }
             if (childSessionNeedsManagement(childState)) {
@@ -297,6 +327,9 @@ internal fun GuardHomeScreen(
                 label = { Text("Pesquisar aplicativos") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 singleLine = true,
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             )
             if (launchError) Text("Não foi possível abrir o aplicativo.", color = MaterialTheme.colorScheme.error)
@@ -320,8 +353,9 @@ internal fun GuardHomeScreen(
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             HomeAppIcon(app.packageName, 48)
-                            Text(app.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(app.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(
+                                shadow = androidx.compose.ui.graphics.Shadow(color = androidx.compose.ui.graphics.Color.Black, blurRadius = 5f)),
+                                color = androidx.compose.ui.graphics.Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -404,6 +438,7 @@ internal fun HiddenAppsScreen(
                             Text("${saved.size} selecionado(s). Ative a Guardsent Home para ocultar os ícones.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text(if (roleHeld) "Você pode voltar ao launcher anterior nas configurações do Android."
+                            else if (saved.isNotEmpty()) "Ocultação inativa: a Guardsent Home não é a tela inicial padrão. Seus aplicativos podem aparecer no launcher atual."
                             else "A troca de tela inicial é opcional e pode ser desfeita nas configurações do Android.",
                             style = MaterialTheme.typography.bodyMedium)
                         Button(
@@ -453,8 +488,6 @@ internal fun HiddenAppsScreen(
                     HomeAppIcon(app.packageName, 40)
                     Column(Modifier.weight(1f)) {
                         Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                        Text(app.packageName, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Checkbox(checked = app.packageName in pending, onCheckedChange = null)
                 }

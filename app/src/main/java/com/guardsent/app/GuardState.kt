@@ -33,7 +33,7 @@ object GuardState {
         }
         selectedMutable.value = restored
         machine.updateProtected(restored)
-        val limits = RelockRulesStore(prefs).read()
+        val limits = RelockRulesStore(prefs).read().filterKeys { it in restored }
         relockMutable.value = limits
         machine.updateRelockMinutes(limits)
         preferences = prefs
@@ -44,18 +44,34 @@ object GuardState {
         val next = selectedMutable.value.toMutableSet()
         if (!next.add(packageName)) next.remove(packageName)
         val prefs = preferences ?: return
-        if (!prefs.edit().putStringSet("protected_packages", next.toSet()).commit()) return
+        val editor = prefs.edit().putStringSet("protected_packages", next.toSet())
+        val removed = packageName !in next
+        if (removed) editor.remove(RelockRulesStore.PREFIX + packageName)
+        if (!editor.commit()) return
         selectedMutable.value = next
         machine.updateProtected(next)
+        if (removed && packageName in relockMutable.value) {
+            val retained = relockMutable.value - packageName
+            relockMutable.value = retained
+            machine.updateRelockMinutes(retained)
+        }
     }
 
     /** Persist a complete selection atomically, without partially applying changes. */
     @Synchronized fun replaceSelected(packages: Set<String>): Boolean {
         val next = filterSelectablePackages(packages)
         val prefs = preferences ?: return false
-        if (!prefs.edit().putStringSet("protected_packages", next).commit()) return false
+        val editor = prefs.edit().putStringSet("protected_packages", next)
+        val staleRules = relockMutable.value.keys - next
+        staleRules.forEach { editor.remove(RelockRulesStore.PREFIX + it) }
+        if (!editor.commit()) return false
         selectedMutable.value = next
         machine.updateProtected(next)
+        if (staleRules.isNotEmpty()) {
+            val retained = relockMutable.value.filterKeys { it in next }
+            relockMutable.value = retained
+            machine.updateRelockMinutes(retained)
+        }
         return true
     }
 
