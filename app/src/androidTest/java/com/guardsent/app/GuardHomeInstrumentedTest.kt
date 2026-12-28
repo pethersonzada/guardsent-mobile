@@ -42,7 +42,7 @@ class GuardHomeInstrumentedTest {
             compose.onNodeWithText("Guardsent").assertIsDisplayed()
             compose.onNodeWithText("Trocar tela inicial").assertIsDisplayed()
             compose.onNode(hasSetTextAction()).performTextInput("gu4rd-test-no-match-913c")
-            compose.onNodeWithText("Nenhum aplicativo encontrado.").assertIsDisplayed()
+            compose.onNodeWithText("Nenhum aplicativo encontrado. Tente outra busca.").assertIsDisplayed()
         }
     }
 
