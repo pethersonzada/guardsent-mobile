@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'MIGRAR_TODAS'
+    # Historical destructive migration is retired; releases must not be replaced.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
