@@ -613,4 +613,18 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
         assertTrue(m.blockedSession() != oldSession)
     }
+    @Test fun consecutiveMonitorRestartsRejectEveryOldAuthenticationSession() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        val first = m.blockedSession()
+        m.reset()
+        m.onForeground(pkg)
+        val second = m.blockedSession()
+        m.reset()
+        m.onForeground(pkg)
+        assertFalse(m.releaseAfterAuthentication(pkg, first))
+        assertFalse(m.releaseAfterAuthentication(pkg, second))
+        assertTrue(m.isBlockedSession(pkg, m.blockedSession()))
+    }
 }
