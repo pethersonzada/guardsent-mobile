@@ -169,4 +169,22 @@ class ForegroundEventCursorTest {
         assertEquals(30_000_000L - 21_600_000L, initialReconciliationQueryStart(30_000_000L))
     }
 
+    @Test fun emptyBatchKeepsCursorAndBoundaryForNextQuery() {
+        val cursor = ForegroundEventCursor()
+        val first = event(100L, "app.first")
+        val second = event(100L, "app.second")
+        assertEquals(listOf(first), cursor.consume(listOf(first)))
+        assertTrue(cursor.consume(emptyList()).isEmpty())
+        assertEquals(100L, cursor.lastTimestamp)
+        assertEquals(listOf(second), cursor.consume(listOf(first, second)))
+    }
+
+    @Test fun orderedBatchRetainsOriginalOrderWithEqualTimestamps() {
+        val cursor = ForegroundEventCursor()
+        val a = event(100L, "app.a")
+        val b = event(100L, "app.b")
+        val c = event(101L, "app.c")
+        assertEquals(listOf(a, b, c), cursor.consume(listOf(a, b, c)))
+    }
+
 }
