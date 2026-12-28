@@ -564,4 +564,13 @@ class GuardMachineTest {
         assertEquals(pkg, m.blockedPackage())
     }
 
+    @Test fun cancelledPromptKeepsSameBlockedSessionUntilNewForeground() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        val session = m.blockedSession()
+        assertTrue(m.isBlockedSession(pkg, session))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertEquals(session, m.blockedSession())
+    }
 }
