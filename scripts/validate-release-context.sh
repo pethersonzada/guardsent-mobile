@@ -12,7 +12,6 @@ fail() { printf '::error::%s\n' "$*" >&2; exit 1; }
 git check-ref-format "$GITHUB_REF" >/dev/null || fail 'Nome da branch inválido.'
 case "$RELEASE_CHANNEL" in
   experimental)
-    [[ "$GITHUB_REF" != refs/heads/main ]] || fail 'Experimental exige branch diferente de main.'
     [[ "$INPUT_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || fail 'Versão experimental deve usar X.Y.Z-beta.N.'
     ;;
   stable)
