@@ -627,4 +627,14 @@ class GuardMachineTest {
         assertFalse(m.releaseAfterAuthentication(pkg, second))
         assertTrue(m.isBlockedSession(pkg, m.blockedSession()))
     }
+    @Test fun obsoleteHomeRequestAfterMonitorRestartDoesNotDismissAnotherProtectedApp() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        m.onForeground("com.test.first")
+        val oldSession = m.blockedSession()
+        m.reset()
+        m.onForeground("com.test.second")
+        assertFalse(m.returnHomeIfBlocked("com.test.first", oldSession))
+        assertEquals("com.test.second", m.blockedPackage())
+    }
 }
