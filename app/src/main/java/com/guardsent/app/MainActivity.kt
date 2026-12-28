@@ -74,6 +74,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.asImageBitmap
@@ -591,10 +592,6 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             if (selected.isEmpty()) "Nenhum selecionado" else "${selected.size} selecionado(s). Toque na engrenagem de cada aplicativo para ajustar o bloqueio.",
                             onClick = { navigate("aplicativos") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        SettingsEntry(Icons.Outlined.Timer, "Reautenticação por aplicativo",
-                            "Abra Aplicativos protegidos e toque na engrenagem de cada aplicativo para escolher quando bloquear novamente.",
-                            onClick = { navigate("aplicativos") })
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Shield, "Estado da proteção",
                             when {
                                 !ready -> "Permissões essenciais pendentes"
@@ -882,6 +879,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         Text("Não foi possível carregar os aplicativos.", color = MaterialTheme.colorScheme.error)
                         androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
                     }
+                    if (!catalogLoading && !catalogFailed && filteredApps.isEmpty()) {
+                        Text(if (appSearch.isBlank()) "Nenhum aplicativo disponível para proteção."
+                            else "Nenhum aplicativo encontrado. Tente outra busca.",
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     LazyColumn(Modifier.weight(1f)) {
                         items(filteredApps, key = { it.packageName }) { app ->
                             androidx.compose.material3.Surface(
@@ -967,7 +971,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             ) {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Icon(if (protectionActive) Icons.Outlined.Shield else Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(28.dp), tint = if (protectionActive) Color(0xFF16803C) else Color(0xFFDC2626))
+                                        Icon(if (protectionActive) Icons.Outlined.Shield else Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 when {
@@ -1267,7 +1271,9 @@ private fun PermissionActionRow(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        androidx.compose.material3.TextButton(onClick = onClick) {
+        androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.semantics {
+            contentDescription = "Abrir configurações: $title"
+        }) {
             Text("Abrir configurações")
         }
     }

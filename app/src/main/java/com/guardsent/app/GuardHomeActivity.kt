@@ -332,10 +332,17 @@ internal fun GuardHomeScreen(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             )
-            if (launchError) Text("Não foi possível abrir o aplicativo.", color = MaterialTheme.colorScheme.error)
+            if (launchError) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                Text("Não foi possível abrir o aplicativo. Tente novamente.",
+                    modifier = Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
             if (visible.isEmpty()) {
-                Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado.",
-                    modifier = Modifier.weight(1f).padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(modifier = Modifier.weight(1f).fillMaxWidth(), color = androidx.compose.ui.graphics.Color.Transparent) {
+                    Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                        modifier = Modifier.padding(top = 16.dp), color = androidx.compose.ui.graphics.Color.White,
+                        style = MaterialTheme.typography.bodyLarge.copy(shadow = androidx.compose.ui.graphics.Shadow(color = androidx.compose.ui.graphics.Color.Black, blurRadius = 6f)))
+                }
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 92.dp),
@@ -474,7 +481,9 @@ internal fun HiddenAppsScreen(
                     Text("Selecionados: ${pending.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = onClear, enabled = pending.isNotEmpty()) { Text("Mostrar todos") }
                 }
-                if (filtered.isEmpty()) Text("Nenhum aplicativo encontrado.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (filtered.isEmpty()) Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                    modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(filtered, key = { it.packageName }) { app ->
                 Row(

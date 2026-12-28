@@ -647,7 +647,9 @@ internal fun ChildSessionSetupScreen(
                         modifier = Modifier.padding(vertical = 6.dp))
                     OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Pesquisar aplicativos") }, singleLine = true)
-                    if (filtered.isEmpty()) Text("Nenhum aplicativo disponível.", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (filtered.isEmpty()) Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                        modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(filtered, key = { it.packageName }) { app ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -1107,7 +1109,7 @@ internal fun ChildSessionActiveScreen(
                     editingApps = true
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Alterar aplicativos permitidos") }
                 if (!session.unlimited) {
-                    Text("Adicionar tempo", style = MaterialTheme.typography.bodyMedium)
+                    Text("Adicionar tempo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     listOf(listOf(5, 15), listOf(30, 60)).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { amount ->
