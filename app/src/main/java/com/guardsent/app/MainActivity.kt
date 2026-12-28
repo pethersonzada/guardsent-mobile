@@ -320,11 +320,14 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         notificationSettingsError = false
         // Some OEM Settings implementations reject the notification-specific intent.
         // Try the app details page before showing a recoverable error.
+        // Galaxy A15 reports a crash after the OEM notification-specific page
+        // launches successfully, which synchronous exception handling cannot catch.
+        // Open the standard app details page first; users can enter Notifications there.
         val destinations = listOf(
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                android.net.Uri.parse("package:${context.packageName}"))
+                android.net.Uri.parse("package:${context.packageName}")),
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         )
         var opened = false
         for (destination in destinations) {
