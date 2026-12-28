@@ -603,4 +603,14 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
         assertEquals(pkg, m.blockedPackage())
     }
+    @Test fun changingProtectedSelectionRejectsPendingAuthentication() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        val oldSession = m.blockedSession()
+        m.updateProtected(setOf(pkg, "com.test.other"))
+        assertFalse(m.releaseAfterAuthentication(pkg, oldSession))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertTrue(m.blockedSession() != oldSession)
+    }
 }
