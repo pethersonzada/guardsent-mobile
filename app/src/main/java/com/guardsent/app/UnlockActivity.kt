@@ -267,11 +267,18 @@ class UnlockActivity : FragmentActivity() {
                     }
                     if (GuardState.machine.releaseAfterAuthentication(target, expectedBlockSession)) {
                         completed = true
-                        startService(Intent(this@UnlockActivity, UsageGuardService::class.java).apply {
-                            action = UsageGuardService.ACTION_AUTHENTICATED
-                            putExtra(EXTRA_PACKAGE, target)
-                            putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
-                        })
+                        try {
+                            startService(Intent(this@UnlockActivity, UsageGuardService::class.java).apply {
+                                action = UsageGuardService.ACTION_AUTHENTICATED
+                                putExtra(EXTRA_PACKAGE, target)
+                                putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
+                            })
+                        } catch (_: IllegalStateException) {
+                            // Authentication was already validated by the session machine.
+                            // The monitor will reconcile the state on its next poll.
+                        } catch (_: SecurityException) {
+                            // Service delivery failure must not crash an authenticated screen.
+                        }
                         // Return to the existing task rather than launching the target's
                         // main Activity again. This preserves shares and deep links.
                         finishAndRemoveTask()
