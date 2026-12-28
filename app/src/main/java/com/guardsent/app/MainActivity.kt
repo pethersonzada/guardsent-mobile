@@ -318,18 +318,31 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     var permissionSettingsError by rememberSaveable { mutableStateOf(false) }
     fun openNotificationSettings() {
         notificationSettingsError = false
-        try {
-            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-        } catch (_: android.content.ActivityNotFoundException) {
-            notificationSettingsError = true
-        } catch (_: SecurityException) {
-            notificationSettingsError = true
-        } catch (_: IllegalArgumentException) {
-            notificationSettingsError = true
-        } catch (_: IllegalStateException) {
-            notificationSettingsError = true
+        // Some OEM Settings implementations reject the notification-specific intent.
+        // Try the app details page before showing a recoverable error.
+        val destinations = listOf(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}"))
+        )
+        var opened = false
+        for (destination in destinations) {
+            if (opened) break
+            try {
+                context.startActivity(destination)
+                opened = true
+            } catch (_: android.content.ActivityNotFoundException) {
+                // Fall back to the next Settings destination.
+            } catch (_: SecurityException) {
+                // OEM policy can reject the specific destination.
+            } catch (_: IllegalArgumentException) {
+                // Invalid or unsupported Settings intent.
+            } catch (_: IllegalStateException) {
+                // Activity no longer in a state that can launch Settings.
+            }
         }
+        notificationSettingsError = !opened
     }
     fun openPermissionSettings(intent: Intent) {
         permissionSettingsError = false
