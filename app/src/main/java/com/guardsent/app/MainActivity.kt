@@ -115,6 +115,7 @@ class MainActivity : FragmentActivity() {
     private val authenticationAvailable = mutableStateOf(false)
     private val active = mutableStateOf(false)
     private val notificationsAllowed = mutableStateOf(false)
+    private val childNotificationsAllowed = mutableStateOf(false)
     private lateinit var updateController: UpdateController
     private lateinit var childRuntime: ChildRuntime
 
@@ -123,6 +124,7 @@ class MainActivity : FragmentActivity() {
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
         active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
         notificationsAllowed.value = monitoringNotificationsAvailable(this)
+        childNotificationsAllowed.value = notificationsAvailable(this, ChildRuntime.CHANNEL)
         if (::updateController.isInitialized) updateController.onResume()
         window.decorView.post { requestAuthentication() }
     }
@@ -131,6 +133,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
         notificationsAllowed.value = monitoringNotificationsAvailable(this)
+        childNotificationsAllowed.value = notificationsAvailable(this, ChildRuntime.CHANNEL)
         GuardState.initialize(this)
         childRuntime = ChildRuntime.get(this)
         updateController = UpdateController(this)
@@ -151,7 +154,7 @@ class MainActivity : FragmentActivity() {
                 }
             } else if (authenticated.value) {
                 stateHolder.SaveableStateProvider("guardsent") {
-                    GuardsentApp(active.value, updateController, notificationsAllowed.value)
+                    GuardsentApp(active.value, updateController, notificationsAllowed.value, childNotificationsAllowed.value)
                 }
             } else {
                 val appearance = getSharedPreferences("appearance", Context.MODE_PRIVATE)
@@ -272,11 +275,26 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean) {
+internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean, childNotificationsAllowed: Boolean) {
     val context = LocalContext.current
     val notificationGranted = notificationsAllowed
     var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
     var permissionSettingsError by rememberSaveable { mutableStateOf(false) }
+    fun openNotificationSettings() {
+        notificationSettingsError = false
+        try {
+            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        } catch (_: android.content.ActivityNotFoundException) {
+            notificationSettingsError = true
+        } catch (_: SecurityException) {
+            notificationSettingsError = true
+        } catch (_: IllegalArgumentException) {
+            notificationSettingsError = true
+        } catch (_: IllegalStateException) {
+            notificationSettingsError = true
+        }
+    }
     fun openPermissionSettings(intent: Intent) {
         permissionSettingsError = false
         try {
@@ -767,8 +785,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         }
                     }
                     Text("Permissões", style = MaterialTheme.typography.titleLarge)
-                    val grantedCount = listOf(usageGranted, overlayGranted, notificationGranted).count { it }
-                    Text("$grantedCount de 3 permissões concedidas",
+                    val grantedCount = listOf(usageGranted, overlayGranted).count { it }
+                    Text("$grantedCount de 2 permissões essenciais concedidas",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!ready) {
@@ -798,24 +816,20 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     )
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         PermissionActionRow(
-                            title = "Notificações",
-                            subtitle = "Permite avisos sobre o estado do monitoramento",
+                            title = "Avisos de monitoramento",
+                            subtitle = "Permite avisos sobre o estado do monitoramento. Confira também os canais de notificação.",
                             granted = notificationGranted,
-                            onClick = {
-                                notificationSettingsError = false
-                                try {
-                                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                                } catch (_: android.content.ActivityNotFoundException) {
-                                    notificationSettingsError = true
-                                } catch (_: SecurityException) {
-                                    notificationSettingsError = true
-                                } catch (_: IllegalArgumentException) {
-                                    notificationSettingsError = true
-                                } catch (_: IllegalStateException) {
-                                    notificationSettingsError = true
-                                }
-                            }
+                            grantedLabel = "Disponíveis",
+                            pendingLabel = "Indisponíveis",
+                            onClick = { openNotificationSettings() }
+                        )
+                        PermissionActionRow(
+                            title = "Avisos do modo criança",
+                            subtitle = "Avisos sobre o tempo da sessão. Ative o canal Tempo do modo criança nas notificações do Android.",
+                            granted = childNotificationsAllowed,
+                            grantedLabel = "Disponíveis",
+                            pendingLabel = "Indisponíveis",
+                            onClick = { openNotificationSettings() }
                         )
                         if (notificationSettingsError) {
                             Text("Não foi possível abrir as notificações diretamente. Tente os detalhes do aplicativo.",
@@ -1247,6 +1261,8 @@ private fun PermissionActionRow(
     title: String,
     subtitle: String,
     granted: Boolean,
+    grantedLabel: String = "Concedida",
+    pendingLabel: String = "Pendente",
     onClick: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1257,7 +1273,7 @@ private fun PermissionActionRow(
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Text(
-                if (granted) "Concedido" else "Pendente",
+                if (granted) grantedLabel else pendingLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             )
