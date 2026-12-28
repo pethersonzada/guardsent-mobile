@@ -312,7 +312,7 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 /** Prefer the generic Settings screen to avoid OEM notification-page crashes. */
 internal fun notificationSettingsDestinations(packageName: String): List<Intent> = listOf(
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        android.net.Uri.parse("package:$" + "{packageName}")),
+        android.net.Uri.parse("package:" + packageName)),
     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
 )
