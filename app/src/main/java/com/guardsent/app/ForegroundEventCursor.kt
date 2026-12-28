@@ -63,3 +63,7 @@ internal fun reconciliationQueryStart(now: Long, normalStart: Long, lastResume: 
     val maximumReplay = 6L * 60 * 60 * 1000
     return minOf(normalStart, maxOf(0L, now - maximumReplay, lastResume))
 }
+
+/** At service startup there is no cursor; reconstruct the latest active window. */
+internal fun initialReconciliationQueryStart(now: Long): Long =
+    maxOf(0L, now - 6L * 60 * 60 * 1000)

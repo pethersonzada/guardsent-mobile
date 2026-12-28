@@ -145,4 +145,28 @@ class ForegroundEventCursorTest {
         assertEquals(null, lastActiveActivity(events.filter { it.timestamp >= start }))
     }
 
+    @Test fun startupReplaysAnActiveAppOpenedBeforeTheNormalWindow() {
+        val now = 1_000_000L
+        val events = listOf(ActivityTransition(100_000L, "com.example.protected", "Main", true))
+        val start = initialReconciliationQueryStart(now)
+        val machine = GuardMachine("com.guardsent.app")
+        machine.updateProtected(setOf("com.example.protected"))
+        val current = lastActiveActivity(events.filter { it.timestamp >= start })
+        assertEquals(GuardMachine.Decision.SHOW, machine.onForeground(current?.packageName))
+    }
+
+    @Test fun startupDoesNotBlockAnAppThatAlreadyPaused() {
+        val events = listOf(
+            ActivityTransition(100_000L, "com.example.protected", "Main", true),
+            ActivityTransition(200_000L, "com.example.protected", "Main", false)
+        )
+        val start = initialReconciliationQueryStart(1_000_000L)
+        assertEquals(null, lastActiveActivity(events.filter { it.timestamp >= start }))
+    }
+
+    @Test fun startupWindowIsBoundedAndNeverNegative() {
+        assertEquals(0L, initialReconciliationQueryStart(1_000L))
+        assertEquals(30_000_000L - 21_600_000L, initialReconciliationQueryStart(30_000_000L))
+    }
+
 }

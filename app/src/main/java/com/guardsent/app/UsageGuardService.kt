@@ -108,6 +108,7 @@ class UsageGuardService : Service() {
     private var authVisibleSession = -1L
     private var receiverRegistered = false
     private var screenWasUnavailable = false
+    private var initialReconciliationPending = true
     private var lastPollElapsed: Long? = null
     private var lastForegroundPackage: String? = null
     private val eventCursor = ForegroundEventCursor()
@@ -189,7 +190,7 @@ class UsageGuardService : Service() {
                 // A long pause (e.g. suspend or delayed service) can conceal transitions.
                 // Never preserve a temporary release over an unobserved gap.
                 val gap = previousPoll != null && (elapsed < previousPoll || elapsed - previousPoll > 3_000L)
-                val reconcile = screenWasUnavailable || gap || clockReset || permissionRecoveryStart != null
+                val reconcile = initialReconciliationPending || screenWasUnavailable || gap || clockReset || permissionRecoveryStart != null
                 screenWasUnavailable = false
                 if (reconcile) invalidateTemporaryAccess()
 
@@ -197,7 +198,11 @@ class UsageGuardService : Service() {
                 // 15-second window can miss an app that stayed open during recovery.
                 val recoveryStart = permissionRecoveryStart
                 val normalStart = eventCursor.queryStart(now, 15_000L)
-                val reconcileStart = if (reconcile) reconciliationQueryStart(now, normalStart, eventCursor.lastTimestamp) else normalStart
+                val reconcileStart = when {
+                    initialReconciliationPending -> initialReconciliationQueryStart(now)
+                    reconcile -> reconciliationQueryStart(now, normalStart, eventCursor.lastTimestamp)
+                    else -> normalStart
+                }
                 val start = recoveryQueryStart(now, reconcileStart, recoveryStart)
                 val events = usage.queryEvents(start, now)
                 val event = UsageEvents.Event()
@@ -223,6 +228,8 @@ class UsageGuardService : Service() {
                     }
                 }
                 val accepted = eventCursor.consume(batch)
+                // Keep the startup replay pending until a usage query has completed.
+                initialReconciliationPending = false
                 permissionRecoveryStart = null
                 if (permissionHealthDegraded) {
                     permissionHealthDegraded = false
