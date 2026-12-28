@@ -47,4 +47,32 @@ class ActivityTransitionTest {
     @Test fun noEventsCannotProveForeground() {
         assertNull(lastActiveActivity(emptyList()))
     }
+    @Test fun sameMillisecondResumeThenPauseDoesNotLeaveAppActive() {
+        assertNull(lastActiveActivity(listOf(
+            resume(100, "protected"), leave(100, "protected")
+        )))
+    }
+
+    @Test fun sameMillisecondPauseThenResumeKeepsLatestAppActive() {
+        assertEquals("protected", lastActiveActivity(listOf(
+            leave(100, "protected"), resume(100, "protected")
+        ))?.packageName)
+    }
+
+    @Test fun unrelatedActivityStopDoesNotClearResumedProtectedApp() {
+        assertEquals("protected", lastActiveActivity(listOf(
+            resume(100, "protected", "ShareTarget"),
+            leave(101, "protected", "OldScreen")
+        ))?.packageName)
+    }
+
+    @Test fun cancelledShareReturnsToPreviouslyResumedProtectedApp() {
+        assertEquals("protected", lastActiveActivity(listOf(
+            resume(100, "protected", "Main"),
+            resume(101, "chooser", "Chooser"),
+            leave(102, "chooser", "Chooser"),
+            resume(103, "protected", "Main")
+        ))?.packageName)
+    }
+
 }
