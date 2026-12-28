@@ -498,4 +498,27 @@ class GuardMachineTest {
         assertEquals(null, m.blockedPackage())
     }
 
+    @Test fun homeRequestKeepsLockUntilAnotherForegroundIsObserved() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val session = m.blockedSession()
+        assertTrue(m.isBlockedSession("com.test.protected", session))
+        // A rejected or ignored Android launch does not change the machine.
+        assertEquals("com.test.protected", m.blockedPackage())
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground("com.test.protected"))
+        assertEquals(GuardMachine.Decision.HIDE, m.onForeground("com.test.home"))
+        assertFalse(m.isBlockedSession("com.test.protected", session))
+        assertFalse(m.releaseAfterAuthentication("com.test.protected", session))
+    }
+
+    @Test fun staleHomeRequestCannotValidateNewBlockedSession() {
+        val m = machine()
+        m.onForeground("com.test.protected")
+        val oldSession = m.blockedSession()
+        m.onForeground("com.test.other")
+        m.onForeground("com.test.protected")
+        assertFalse(m.isBlockedSession("com.test.protected", oldSession))
+        assertEquals("com.test.protected", m.blockedPackage())
+    }
+
 }

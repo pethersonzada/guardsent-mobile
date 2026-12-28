@@ -509,14 +509,22 @@ class UsageGuardService : Service() {
             })
 
         addAction(action("Voltar ao início", false) {
-                // An obsolete overlay must not reset a newer blocked session.
-                if (!GuardState.machine.returnHomeIfBlocked(blockedPackage, blockedSession)) {
+                // Keep blocking until monitoring observes the actual HOME transition.
+                // A background launch can be rejected or silently ignored by Android.
+                if (!GuardState.machine.isBlockedSession(blockedPackage, blockedSession)) {
                     showOverlay()
                     return@action
                 }
-                hideOverlay()
-                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(home)
+                try {
+                    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(home)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (_: SecurityException) {
+                    android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (_: IllegalStateException) {
+                    android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+                }
             })
         // The overlay covers the app content; system bars belong to the underlying
         // app and may still be styled differently by Android.

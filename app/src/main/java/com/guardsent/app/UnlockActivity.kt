@@ -29,6 +29,7 @@ class UnlockActivity : FragmentActivity() {
     private var authenticationAvailable = false
     private var screenReadyNotified = false
     private var expectedBlockSession = -1L
+    private var returningHome = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -149,10 +150,7 @@ class UnlockActivity : FragmentActivity() {
                 gravity = Gravity.CENTER
             })
             addAction(action("Voltar ao início", false) {
-                    if (GuardState.machine.returnHomeIfBlocked(target, expectedBlockSession)) {
-                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                    }
-                    finishAndRemoveTask()
+                    returnToHome(target)
                 })
             return
         }
@@ -168,14 +166,36 @@ class UnlockActivity : FragmentActivity() {
         addAction(action("Desbloquear com biometria", true) { showPrompt() })
         addAction(action("Usar PIN do celular", false) { showPrompt(BiometricManager.Authenticators.DEVICE_CREDENTIAL) })
         addAction(action("Voltar ao início", false) {
-                // Explicitly invalidate the current lock session before navigating home.
-                // onDestroy's cancellation event must not resurrect this overlay.
-                if (GuardState.machine.returnHomeIfBlocked(target, expectedBlockSession)) {
-                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-                }
-                finishAndRemoveTask()
+                returnToHome(target)
             })
         // Wait until this Activity owns the screen before presenting Android biometrics.
+    }
+
+    private fun returnToHome(target: String) {
+        if (!GuardState.machine.isBlockedSession(target, expectedBlockSession)) {
+            finishAndRemoveTask()
+            return
+        }
+        try {
+            // Keep the lock session until the launcher is actually observed. If the
+            // system ignores the launch, this Activity stays in front of the target.
+            returningHome = true
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        } catch (_: android.content.ActivityNotFoundException) {
+            returningHome = false
+            android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            returningHome = false
+            android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (_: IllegalStateException) {
+            returningHome = false
+            android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (returningHome && !isChangingConfigurations) finishAndRemoveTask()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
