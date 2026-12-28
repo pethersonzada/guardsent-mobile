@@ -322,17 +322,7 @@ internal fun GuardHomeScreen(
                     }
                 }
             }
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it; launchError = false },
-                label = { Text("Pesquisar aplicativos") },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                singleLine = true,
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            )
+            AppSearchField(value = search, onValueChange = { search = it; launchError = false })
             if (launchError) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
                 Text("Não foi possível abrir o aplicativo. Tente novamente.",
                     modifier = Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer,
@@ -476,11 +466,7 @@ internal fun HiddenAppsScreen(
                 }
             }
             item {
-                OutlinedTextField(
-                    value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Pesquisar aplicativos") }, leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    singleLine = true
-                )
+                AppSearchField(value = search, onValueChange = { search = it })
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Selecionados: ${pending.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = onClear, enabled = pending.isNotEmpty()) { Text("Mostrar todos") }

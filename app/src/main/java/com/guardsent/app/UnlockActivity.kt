@@ -86,7 +86,7 @@ class UnlockActivity : FragmentActivity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             setBackgroundColor(Color.BLACK)
-            addView(content, ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT))
+            addView(content, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
         }
         setContentView(scroll)
         GuardState.initialize(this)

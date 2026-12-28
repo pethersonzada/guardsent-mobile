@@ -893,14 +893,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = appSearch,
-                        onValueChange = { appSearch = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Pesquisar aplicativos") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        singleLine = true
-                    )
+                    AppSearchField(value = appSearch, onValueChange = { appSearch = it })
                     Spacer(Modifier.height(8.dp))
                     if (catalogLoading || catalogFailed) {
                         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
@@ -1074,8 +1067,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                     Text(if (selected.isEmpty()) "Adicionar" else "Editar")
                                 }
                             }
-                            if (selected.isEmpty()) {
-                                Text("Selecione os aplicativos que precisam de proteção.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (catalogLoading) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                            } else if (catalogFailed) {
+                                StateNotice("Não foi possível carregar os aplicativos selecionados.", error = true)
+                                androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
+                            } else if (selected.isEmpty()) {
+                                StateNotice("Selecione os aplicativos que precisam de proteção.")
                             }
                         }
                         items(visibleApps, key = { it.packageName }) { app ->

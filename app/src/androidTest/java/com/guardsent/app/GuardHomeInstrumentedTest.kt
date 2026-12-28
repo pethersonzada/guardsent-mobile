@@ -7,6 +7,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,6 +46,8 @@ class GuardHomeInstrumentedTest {
             compose.onNodeWithText("Trocar tela inicial").assertIsDisplayed()
             compose.onNode(hasSetTextAction()).performTextInput("gu4rd-test-no-match-913c")
             compose.onNodeWithText("Nenhum aplicativo encontrado. Tente outra busca.").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Limpar pesquisa").performClick()
+            compose.onNodeWithText("Nenhum aplicativo encontrado. Tente outra busca.").assertDoesNotExist()
         }
     }
 

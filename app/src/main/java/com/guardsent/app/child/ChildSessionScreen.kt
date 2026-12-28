@@ -78,6 +78,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.guardsent.app.AdminProtectionHistory
 import com.guardsent.app.GuardsentDeviceAdminReceiver
 import com.guardsent.app.GuardState
+import com.guardsent.app.AppSearchField
 import com.guardsent.app.StateNotice
 import com.guardsent.app.HiddenAppsStore
 import com.guardsent.app.HomeAppIcon
@@ -656,8 +657,7 @@ internal fun ChildSessionSetupScreen(
                     Text("Bloqueios existentes continuam valendo. Telefone e recursos de recuperação permanecem acessíveis.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 6.dp))
-                    OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Pesquisar aplicativos") }, singleLine = true)
+                    AppSearchField(value = search, onValueChange = { search = it })
                     if (filtered.isEmpty()) StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
                         modifier = Modifier.padding(vertical = 8.dp))
                 }
@@ -963,6 +963,7 @@ internal fun ChildSessionActiveScreen(
     val activity = LocalActivity.current as? FragmentActivity
     var recoverPin by remember { mutableStateOf(false) }
     var recoveryNotice by remember { mutableStateOf("") }
+    var monitoringError by remember { mutableStateOf(false) }
     var pulse by remember { mutableLongStateOf(0L) }
     val needsClock = (observed as? ChildSessionResult.Running)?.session?.let { !it.expired && !it.unlimited } == true
     LaunchedEffect(needsClock) {
@@ -1117,10 +1118,13 @@ internal fun ChildSessionActiveScreen(
                         UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
                     } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }) {
                         OutlinedButton(onClick = {
-                            try { ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java)) }
-                            catch (_: Exception) { }
+                            try {
+                                ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java))
+                                monitoringError = false
+                            } catch (_: Exception) { monitoringError = true }
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Reativar monitoramento") }
                     }
+                    if (monitoringError) StateNotice("Não foi possível reativar o monitoramento. Revise as permissões e tente novamente.", error = true)
                 }
                 Text("Ações do responsável", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 if (session.expired) Text("O tempo terminou. Os aplicativos continuam restritos até adicionar tempo ou encerrar a sessão.")
