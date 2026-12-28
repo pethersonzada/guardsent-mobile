@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
+import androidx.lifecycle.ViewModel
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
@@ -63,12 +64,15 @@ internal class UpdateController(context: Context) {
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
     private var installJob: Job? = null
+    private var initialized = false
 
     init {
         store.observe(storeListener)
     }
 
     fun onAppOpened() {
+        if (initialized) return
+        initialized = true
         client.cleanupTemporaryFiles()
         UpdateWork.configure(
             appContext,
@@ -364,5 +368,22 @@ internal class UpdateController(context: Context) {
         private const val KEY_INTERVAL_DAYS = "interval_days"
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private const val TAG = "GuardsentUpdates"
+    }
+}
+
+/** Retains update jobs across Activity recreation without retaining an Activity. */
+internal class UpdateControllerHolder : ViewModel() {
+    private var instance: UpdateController? = null
+    val controller: UpdateController
+        get() = requireNotNull(instance) { "UpdateControllerHolder must be initialized first" }
+
+    fun initialize(context: Context): UpdateController {
+        return instance ?: UpdateController(context.applicationContext).also { instance = it }
+    }
+
+    override fun onCleared() {
+        instance?.close()
+        instance = null
+        super.onCleared()
     }
 }
