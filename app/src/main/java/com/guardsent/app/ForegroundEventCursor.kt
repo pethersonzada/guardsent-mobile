@@ -22,13 +22,21 @@ internal class ForegroundEventCursor {
     }
 
     fun consume(events: List<ForegroundEvent>): List<ForegroundEvent> {
+        if (events.isEmpty()) return emptyList()
         val previousTimestamp = lastTimestamp
         val previousCounts = boundaryCounts
         val occurrences = mutableMapOf<ForegroundEvent, Int>()
         val accepted = mutableListOf<ForegroundEvent>()
         // UsageStats supplies time-ordered events. Stable sorting also preserves
         // Android's relative order when different windows share a timestamp.
-        val ordered = events.sortedBy { it.timestamp }
+        var alreadyOrdered = true
+        for (index in 1 until events.size) {
+            if (events[index - 1].timestamp > events[index].timestamp) {
+                alreadyOrdered = false
+                break
+            }
+        }
+        val ordered = if (alreadyOrdered) events else events.sortedBy { it.timestamp }
         for (event in ordered) {
             if (previousTimestamp != null && event.timestamp < previousTimestamp) continue
             val occurrence = (occurrences[event] ?: 0) + 1
