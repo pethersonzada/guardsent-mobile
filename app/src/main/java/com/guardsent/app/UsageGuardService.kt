@@ -119,6 +119,8 @@ class UsageGuardService : Service() {
     private var lastPollElapsed: Long? = null
     private var lastForegroundPackage: String? = null
     private val eventCursor = ForegroundEventCursor()
+    // Reutilizado pelo loop serializado no Handler principal, sem alocação a cada consulta.
+    private val reusableUsageEvent = UsageEvents.Event()
     private val childRuntime by lazy { ChildRuntime.get(this) }
     private var childEligible = emptySet<String>()
     private var childCatalogAt = -1L
@@ -184,13 +186,15 @@ class UsageGuardService : Service() {
             try {
                 val elapsed = SystemClock.elapsedRealtime()
                 val previousPoll = lastPollElapsed
-                val parentalPolicyChanged = refreshParentalPolicy(elapsed)
                 lastPollElapsed = elapsed
                 if (power?.isInteractive != true || keyguard?.isKeyguardLocked != false) {
                     onScreenUnavailable()
                     handler.postDelayed(this, 750L)
                     return
                 }
+                // O catálogo de apps só é necessário durante o monitoramento ativo.
+                // Evita consultas ao PackageManager com a tela apagada ou bloqueada.
+                val parentalPolicyChanged = refreshParentalPolicy(elapsed)
                 val now = System.currentTimeMillis()
                 val clockReset = eventCursor.lastTimestamp?.let { now < it } == true
                 if (clockReset) eventCursor.reset()
@@ -212,9 +216,9 @@ class UsageGuardService : Service() {
                 }
                 val start = recoveryQueryStart(now, reconcileStart, recoveryStart)
                 val events = usage.queryEvents(start, now)
-                val event = UsageEvents.Event()
+                val event = reusableUsageEvent
                 val batch = mutableListOf<ForegroundEvent>()
-                val transitions = mutableListOf<ActivityTransition>()
+                val transitions = if (reconcile) mutableListOf<ActivityTransition>() else null
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
                     val resumed = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
@@ -228,7 +232,7 @@ class UsageGuardService : Service() {
                         event.className != MainActivity::class.java.name &&
                         event.className != GuardHomeActivity::class.java.name
                     ) continue
-                    transitions.add(ActivityTransition(event.timeStamp, foregroundPackage,
+                    transitions?.add(ActivityTransition(event.timeStamp, foregroundPackage,
                         event.className.orEmpty(), resumed))
                     if (resumed) {
                         batch.add(ForegroundEvent(event.timeStamp, foregroundPackage, event.className.orEmpty()))
@@ -246,7 +250,7 @@ class UsageGuardService : Service() {
                 if (reconcile) {
                     // Historical resumes can belong to apps that have already left.
                     // Reconcile only the final active activity, never replay old blocks.
-                    lastForegroundPackage = lastActiveActivity(transitions)?.packageName
+                    lastForegroundPackage = lastActiveActivity(transitions.orEmpty())?.packageName
                     action = GuardState.machine.onForeground(lastForegroundPackage)
                 } else {
                     for (foreground in accepted) {
