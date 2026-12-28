@@ -44,3 +44,25 @@ Nos cinco componentes acima, **não foi identificada funcionalidade ausente na `
 - `AndroidManifest.xml`: a `main` possui componentes e permissões adicionais para biometria, monitoramento, launcher e proteção. Restaurar o manifesto antigo removeria funcionalidades atuais.
 
 **Conclusão parcial:** nenhum dos quatro arquivos examinados contém melhoria antiga que justifique substituição integral. A análise da interface `MainActivity.kt` e do histórico detalhado de commits permanece pendente. Esta auditoria não executou testes locais.
+
+## Auditoria da interface e dos nove commits exclusivos
+
+A `MainActivity.kt` antiga possui 272 linhas e a atual possui 1661 linhas. Ambas utilizam `UpdateController`, `UpdateScreenState` e `android.text.format.DateFormat` para mostrar o horário da última verificação. A interface atual também apresenta central de recursos, modo criança e ocultação de aplicativos, ausentes da interface antiga. O controlador de atualizações agora é obtido por `ViewModelProvider`, em vez de instanciado diretamente na Activity. **Não restaurar a Activity antiga**.
+
+Os nove commits exclusivos recuperados pelo histórico, do mais recente para o mais antigo, são:
+
+1. `f0ce905`: tratamento conservador de erros da API de releases e documentação de publicação.
+2. `1f6b9d7`: sintaxe do workflow de publicação manual.
+3. `c4ee2f3`: cancelamento durante downloads em streaming.
+4. `8d86fd9`: validação de redirecionamentos e endurecimento da publicação manual.
+5. `bcc0b4a`: recuperação de chave de assinatura na documentação.
+6. `0511657`: documentação de permissões do atualizador.
+7. `3ccaf9a`: assinatura dos métodos de testes JUnit.
+8. `545f998`: formatação de data/hora de atualização.
+9. `adcfe76`: releases assinadas persistentes e atualizador interno.
+
+A versão atual contém os componentes e mecanismos correspondentes aos itens acima. As verificações realizadas foram de presença e estrutura de APIs, sem execução de testes e sem prova formal de equivalência de todos os ramos. Para garantir a recuperação de qualquer comportamento exclusivo, uma auditoria futura pode comparar cada patch com a implementação atual e adicionar testes específicos.
+
+## Encaminhamento
+
+Não há, nas áreas examinadas, uma implementação antiga claramente ausente que possa ser portada com segurança. Preservar o commit de referência, a documentação e as proteções atuais. Encerrar o PR documental após CI, sem declarar os nove commits antigos integrados ou republicar APK.
