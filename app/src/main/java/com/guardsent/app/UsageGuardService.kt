@@ -647,6 +647,10 @@ class UsageGuardService : Service() {
         } catch (_: SecurityException) {
             awaitingAuthWindow = false
             showOverlay()
+        } catch (_: IllegalStateException) {
+            // The background Activity launch may be rejected during lifecycle changes.
+            awaitingAuthWindow = false
+            showOverlay()
         }
     }
 
