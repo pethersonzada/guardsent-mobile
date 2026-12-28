@@ -16,6 +16,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -508,7 +510,23 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { dismissPermissionIntro() },
                 title = { Text("Ativar proteção") },
-                text = { Text("Para proteger seus aplicativos, configure o acesso de uso e a sobreposição. Os avisos de monitoramento também podem ser ativados nas permissões.") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Para proteger seus aplicativos, configure o acesso de uso e a sobreposição. Os avisos de monitoramento também podem ser ativados nas permissões.")
+                        LinearProgressIndicator(
+                            progress = { listOf(usageGranted, overlayGranted, notificationGranted).count { it } / 3f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        listOf("Dados de uso" to usageGranted, "Sobreposição" to overlayGranted,
+                            "Notificações" to notificationGranted).forEach { (label, granted) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text(if (granted) "Concedida" else "Pendente", style = MaterialTheme.typography.labelMedium,
+                                    color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
                         dismissPermissionIntro()
@@ -882,10 +900,17 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         singleLine = true
                     )
                     Spacer(Modifier.height(8.dp))
-                    if (catalogLoading) Text("Carregando aplicativos…", style = MaterialTheme.typography.bodyMedium)
-                    if (catalogFailed) {
-                        Text("Não foi possível carregar os aplicativos.", color = MaterialTheme.colorScheme.error)
-                        androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
+                    if (catalogLoading || catalogFailed) {
+                        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                            color = if (catalogFailed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(if (catalogLoading) "Carregando aplicativos…" else "Não foi possível carregar os aplicativos.",
+                                    color = if (catalogFailed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodyMedium)
+                                if (catalogLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                if (catalogFailed) androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
+                            }
+                        }
                     }
                     if (!catalogLoading && !catalogFailed && filteredApps.isEmpty()) {
                         Text(if (appSearch.isBlank()) "Nenhum aplicativo disponível para proteção."
@@ -1023,22 +1048,19 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(16.dp))
-                            androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                                SettingsEntry(Icons.Outlined.Apps, "Configurar bloqueios",
-                                    "Escolher aplicativos, sessões e regras", onClick = { navigate("bloqueios") })
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                SettingsEntry(Icons.Outlined.Timer, "Modo criança e perfis",
-                                    homeProfileSummary, onClick = { navigate("crianca") })
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
-                                    "Na tela inicial da Guardsent", onClick = { navigate("ocultar") })
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                SettingsEntry(Icons.Outlined.Shield, "Permissões",
-                                    if (ready && notificationGranted) "Concedidas" else "Revisar permissões",
-                                    onClick = { navigate("seguranca") })
+                            Spacer(Modifier.height(20.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                androidx.compose.material3.OutlinedButton(onClick = { navigate("bloqueios") }) { Text("Bloqueios") }
+                                androidx.compose.material3.OutlinedButton(onClick = { navigate("crianca") }) { Text("Modo criança") }
+                                androidx.compose.material3.OutlinedButton(onClick = { navigate("ocultar") }) { Text("Ocultar aplicativos") }
+                                androidx.compose.material3.OutlinedButton(onClick = { navigate("seguranca") }) { Text("Permissões") }
                             }
-                            Spacer(Modifier.height(24.dp))
+                            Text(homeProfileSummary, modifier = Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(20.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1214,6 +1236,21 @@ private fun AppearanceScreen(
         Text("Aparência", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
         Text("As alterações são aplicadas imediatamente.", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Surface(
+            modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(Icons.Outlined.Brush, contentDescription = null, modifier = Modifier.size(28.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Prévia da aparência", style = MaterialTheme.typography.titleMedium)
+                    Text("${appearanceModeLabel(theme)} · ${appearancePalette(palette).label}",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         Text("Modo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         androidx.compose.material3.Card(
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
@@ -1223,6 +1260,7 @@ private fun AppearanceScreen(
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                            .background(if (theme == value) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .selectable(selected = theme == value, onClick = { onThemeChange(value) }, role = Role.RadioButton)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1247,6 +1285,7 @@ private fun AppearanceScreen(
                     val preview = remember(dark, option) { guardsentColors(dark, option.accent) }
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 68.dp)
+                            .background(if (palette == option.id) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .selectable(selected = palette == option.id, onClick = { onPaletteChange(option.id) }, role = Role.RadioButton)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,

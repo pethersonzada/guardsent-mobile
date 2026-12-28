@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -147,11 +148,11 @@ private fun ProtectPinScreen() {
 }
 
 @Composable
-private fun SecretPinField(value: String, onChange: (String) -> Unit, label: String, enabled: Boolean = true) {
+private fun SecretPinField(value: String, onChange: (String) -> Unit, label: String, enabled: Boolean = true, isError: Boolean = false) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(it.filter { c -> c in '0'..'9' }.take(ParentPinPolicy.MAX_DIGITS)) },
-        label = { Text(label) }, singleLine = true, enabled = enabled,
+        label = { Text(label) }, singleLine = true, enabled = enabled, isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         visualTransformation = PasswordVisualTransformation(),
         modifier = Modifier.fillMaxWidth()
@@ -405,7 +406,8 @@ internal fun ChildSessionSetupScreen(
                             Text("Crie um PIN parental", style = MaterialTheme.typography.titleMedium)
                             Text("Use de 6 a 12 dígitos que a criança não conheça. Guarde o PIN: ele não é o PIN do Android.", style = MaterialTheme.typography.bodyMedium)
                             SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
-                            SecretPinField(confirmation, { confirmation = it; message = "" }, "Confirmar PIN", !busy)
+                            SecretPinField(confirmation, { confirmation = it; message = "" }, "Confirmar PIN", !busy,
+                                isError = confirmation.isNotEmpty() && pin != confirmation)
                             if (confirmation.isNotEmpty() && pin != confirmation) {
                                 Text("Os PINs ainda não coincidem.", color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall)
@@ -609,6 +611,8 @@ internal fun ChildSessionSetupScreen(
             if (canConfigure) {
                 item {
                     Text("Duração da sessão", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text("Escolha quanto tempo a sessão pode durar.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("30" to "30 min", "60" to "1 h", "120" to "2 h").forEach { (value, label) ->
                             FilterChip(selected = !unlimitedDuration && !customDuration && duration == value,
@@ -631,8 +635,10 @@ internal fun ChildSessionSetupScreen(
                     ChildTimeMode.entries.forEach { option ->
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                                .background(if (mode == option) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                                    MaterialTheme.shapes.medium)
                                 .selectable(selected = mode == option, onClick = { modeName = option.name }, role = Role.RadioButton)
-                                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                .padding(vertical = 8.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             RadioButton(selected = mode == option, onClick = null)
@@ -657,6 +663,8 @@ internal fun ChildSessionSetupScreen(
                 }
                 items(filtered, key = { it.packageName }) { app ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                        .background(if (app.packageName in selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                            MaterialTheme.shapes.small)
                         .toggleable(app.packageName in selected, role = Role.Checkbox, onValueChange = { checked ->
                             allowed = if (checked) allowed + app.packageName else allowed - app.packageName
                         }).padding(vertical = 8.dp, horizontal = 4.dp),
@@ -763,7 +771,10 @@ private fun CredentialDialog(
                         Text("Usar biometria")
                     }
                 }
-                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+                if (message.isNotBlank()) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
+                    Text(message, modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         },
         confirmButton = {
@@ -800,7 +811,8 @@ private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) 
                 Text("Ao alterar o PIN, o código de recuperação anterior e a biometria parental serão desativados.")
                 SecretPinField(old, { old = it }, "PIN atual", !busy)
                 SecretPinField(new, { new = it }, "Novo PIN", !busy)
-                SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
+                SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy,
+                    isError = confirmation.isNotEmpty() && new != confirmation)
                 if (confirmation.isNotEmpty() && new != confirmation) {
                     Text("Os PINs ainda não coincidem.", color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
