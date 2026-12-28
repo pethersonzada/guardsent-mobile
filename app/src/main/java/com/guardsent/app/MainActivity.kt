@@ -119,6 +119,8 @@ class MainActivity : FragmentActivity() {
     private val authenticated = mutableStateOf(false)
     private var authenticationPromptActive = false
     private val authenticationAvailable = mutableStateOf(false)
+    private val authenticationMessage = mutableStateOf("")
+    private val securitySettingsError = mutableStateOf(false)
     private val active = mutableStateOf(false)
     private val notificationsAllowed = mutableStateOf(false)
     private val permissionRevision = androidx.compose.runtime.mutableIntStateOf(0)
@@ -128,7 +130,8 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
-        active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
+        active.value = permissionGranted { UsageGuardService.hasUsageAccess(this) } &&
+            permissionGranted { Settings.canDrawOverlays(this) }
         notificationsAllowed.value = monitoringNotificationsAvailable(this)
         permissionRevision.intValue++
         if (::updateController.isInitialized) updateController.onResume()
@@ -137,7 +140,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
+        active.value = permissionGranted { UsageGuardService.hasUsageAccess(this) } &&
+            permissionGranted { Settings.canDrawOverlays(this) }
         notificationsAllowed.value = monitoringNotificationsAvailable(this)
         GuardState.initialize(this)
         childRuntime = ChildRuntime.get(this)
@@ -199,6 +203,14 @@ class MainActivity : FragmentActivity() {
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(Modifier.height(20.dp))
+                                if (authenticationMessage.value.isNotEmpty()) {
+                                    StateNotice(authenticationMessage.value, error = true)
+                                    Spacer(Modifier.height(12.dp))
+                                }
+                                if (securitySettingsError.value) {
+                                    StateNotice("Não foi possível abrir os ajustes de segurança do Android.", error = true)
+                                    Spacer(Modifier.height(12.dp))
+                                }
                                 if (authenticationAvailable.value) {
                                     Button(
                                         onClick = { requestAuthentication() },
@@ -210,9 +222,14 @@ class MainActivity : FragmentActivity() {
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(Modifier.height(12.dp))
-                                    Button(onClick = { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) {
-                                        Text("Configurar segurança")
-                                    }
+                                    Button(onClick = {
+                                        securitySettingsError.value = !permissionGranted {
+                                            try {
+                                                startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                                                true
+                                            } catch (_: android.content.ActivityNotFoundException) { false }
+                                        }
+                                    }) { Text("Configurar segurança") }
                                 }
                             }
                         }
@@ -234,16 +251,19 @@ class MainActivity : FragmentActivity() {
         if (authenticated.value || authenticationPromptActive || !authenticationAvailable.value || isFinishing || isDestroyed ||
             (::childRuntime.isInitialized && childRuntime.needsManagement())) return
         authenticationPromptActive = true
+        authenticationMessage.value = ""
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     authenticationPromptActive = false
+                    authenticationMessage.value = ""
                     authenticated.value = true
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     authenticationPromptActive = false
+                    authenticationMessage.value = "Autenticação não concluída. Tente novamente."
                 }
             })
         try {
@@ -252,8 +272,13 @@ class MainActivity : FragmentActivity() {
                 .setSubtitle("Use a biometria ou a senha do seu dispositivo")
                 .setAllowedAuthenticators(allowed)
                 .build())
-        } catch (_: IllegalArgumentException) { authenticationPromptActive = false }
-        catch (_: IllegalStateException) { authenticationPromptActive = false }
+        } catch (_: IllegalArgumentException) {
+            authenticationPromptActive = false
+            authenticationMessage.value = "Autenticação indisponível. Tente novamente."
+        } catch (_: IllegalStateException) {
+            authenticationPromptActive = false
+            authenticationMessage.value = "Autenticação indisponível. Tente novamente."
+        }
     }
 
     override fun onDestroy() {
@@ -410,8 +435,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             else -> "inicio"
         })
     }
-    val usageGranted = remember(permissionRevision) { UsageGuardService.hasUsageAccess(context) }
-    val overlayGranted = remember(permissionRevision) { Settings.canDrawOverlays(context) }
+    val usageGranted = remember(permissionRevision) { permissionGranted { UsageGuardService.hasUsageAccess(context) } }
+    val overlayGranted = remember(permissionRevision) { permissionGranted { Settings.canDrawOverlays(context) } }
     val ready = usageGranted && overlayGranted
     val protectionActive = ready && connected && selected.isNotEmpty()
     val selectedAppsTitle = if (protectionActive) "Aplicativos protegidos" else "Aplicativos selecionados"
