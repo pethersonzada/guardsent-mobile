@@ -7,7 +7,7 @@ set -euo pipefail
 tag="v$INPUT_VERSION_NAME"
 remote_tags="$(git ls-remote --tags origin "refs/tags/$tag")" || { echo '::error::Não foi possível verificar tags remotas.'; exit 1; }
 [[ -z "$remote_tags" ]] || { echo '::error::A tag solicitada já existe.'; exit 1; }
-history="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')"
+history="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 while IFS= read -r old_tag; do

@@ -140,6 +140,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Do not leave the selected applications or security settings in our own
+        // Recents preview. This does not control snapshots of other applications.
+        setRecentsScreenshotEnabled(false)
         active.value = permissionGranted { UsageGuardService.hasUsageAccess(this) } &&
             permissionGranted { Settings.canDrawOverlays(this) }
         notificationsAllowed.value = monitoringNotificationsAvailable(this)
