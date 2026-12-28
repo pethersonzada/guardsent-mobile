@@ -61,7 +61,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
             instance ?: synchronized(this) {
                 instance ?: ChildRuntime(context.applicationContext).also { instance = it }
             }
-        private const val CHANNEL = "guardsent_child_time"
+        internal const val CHANNEL = "guardsent_child_time"
         private const val NOTIFICATION_ID = 21
     }
 

@@ -14,10 +14,13 @@ internal fun notificationVisibilityAvailable(
 ): Boolean = appEnabled && !channelBlocked && !groupBlocked
 
 /** A missing channel has not been configured yet and is not itself blocked. */
-internal fun monitoringNotificationsAvailable(context: Context): Boolean = try {
+internal fun monitoringNotificationsAvailable(context: Context): Boolean =
+    notificationsAvailable(context, UsageGuardService.CHANNEL)
+
+internal fun notificationsAvailable(context: Context, channelId: String): Boolean = try {
     val manager = context.getSystemService(NotificationManager::class.java)
     if (manager == null) false else {
-        val channel = manager.getNotificationChannel(UsageGuardService.CHANNEL)
+        val channel = manager.getNotificationChannel(channelId)
         val groupBlocked = channel?.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked } == true
         notificationVisibilityAvailable(
             NotificationManagerCompat.from(context).areNotificationsEnabled() &&

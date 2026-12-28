@@ -221,13 +221,13 @@ internal fun ChildSessionSetupScreen(
     }
 
     var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
-    var notifications by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    var notifications by remember { mutableStateOf(com.guardsent.app.notificationsAvailable(context, ChildRuntime.CHANNEL)) }
     DisposableEffect(activity, context) {
         val owner = activity as? LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 roleHeld = isGuardsentHome(context)
-                notifications = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                notifications = com.guardsent.app.notificationsAvailable(context, ChildRuntime.CHANNEL)
             }
         }
         owner?.lifecycle?.addObserver(observer)
@@ -678,7 +678,7 @@ internal fun ChildSessionSetupScreen(
                             }
                         }
                     }
-                    if (!notifications) TextButton(onClick = onPermissions) { Text("Ativar avisos de tempo") }
+                    if (!notifications) TextButton(onClick = onPermissions) { Text("Revisar avisos de tempo") }
                 }
                 item {
                     Text("Aplicativos permitidos (${selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
