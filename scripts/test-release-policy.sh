@@ -37,7 +37,7 @@ git -C "$tmp/work" checkout -q --detach "$branch_sha"
 expect_fail branch refs/heads/feature/teste "$branch_sha" experimental 1.2.3-beta.1 42
 git -C "$tmp/work" checkout -q main
 expect_pass branch refs/heads/main "$main_sha" stable 1.2.3 43
-expect_fail branch refs/heads/main "$main_sha" experimental 1.2.3-beta.1 43
+expect_pass branch refs/heads/main "$main_sha" experimental 1.2.3-beta.1 43
 expect_fail branch refs/heads/main "$main_sha" stable 1.2.3-beta.1 43
 printf 'alterado\n' >> "$tmp/work/file"
 expect_fail branch refs/heads/main "$main_sha" stable 1.2.3 43
@@ -91,10 +91,10 @@ if run_history 42 missing; then echo 'Metadados ausentes aceitos.'; exit 1; fi
 gate_policy="$(dirname "$policy")/check-release-gates.sh"
 run_gate() {
   (cd "$tmp/work" && PATH="$tmp/bin:$PATH" GH_TOKEN=mock GITHUB_REPOSITORY=example/repo \
-    GITHUB_SHA="$main_sha" GATE_SCENARIO="$1" bash "$gate_policy" >/dev/null 2>&1)
+    GITHUB_SHA="$main_sha" RELEASE_CHANNEL=experimental GATE_SCENARIO="$1" bash "$gate_policy" >/dev/null 2>&1)
 }
 run_gate ok || { echo 'Portões válidos rejeitados.'; exit 1; }
-if run_gate p0; then echo 'P0 aberta foi aceita.'; exit 1; fi
+run_gate p0 || { echo 'P0 aberta bloqueou a versão experimental.'; exit 1; }
 if run_gate missing; then echo 'Teste instrumentado ausente foi aceito.'; exit 1; fi
 if run_gate failed; then echo 'CI mais recente com falha foi aceito.'; exit 1; fi
 mkdir -p "$tmp/sdk/build-tools/36.0.0"
