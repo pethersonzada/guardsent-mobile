@@ -29,6 +29,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
+      - name: Test release channel policy
+        run: bash scripts/test-release-policy.sh
       - name: Gradle version
         run: bash ./gradlew --version
       - name: Assemble debug

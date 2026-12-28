@@ -16,8 +16,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -74,9 +77,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -113,25 +119,34 @@ class MainActivity : FragmentActivity() {
     private val authenticated = mutableStateOf(false)
     private var authenticationPromptActive = false
     private val authenticationAvailable = mutableStateOf(false)
+    private val authenticationMessage = mutableStateOf("")
+    private val securitySettingsError = mutableStateOf(false)
     private val active = mutableStateOf(false)
     private val notificationsAllowed = mutableStateOf(false)
     private val childNotificationsAllowed = mutableStateOf(false)
+    private val permissionRevision = androidx.compose.runtime.mutableIntStateOf(0)
     private lateinit var updateController: UpdateController
     private lateinit var childRuntime: ChildRuntime
 
     override fun onResume() {
         super.onResume()
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
-        active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
+        active.value = permissionGranted { UsageGuardService.hasUsageAccess(this) } &&
+            permissionGranted { Settings.canDrawOverlays(this) }
         notificationsAllowed.value = monitoringNotificationsAvailable(this)
         childNotificationsAllowed.value = notificationsAvailable(this, ChildRuntime.CHANNEL)
+        permissionRevision.intValue++
         if (::updateController.isInitialized) updateController.onResume()
         window.decorView.post { requestAuthentication() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        active.value = UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
+        // Do not leave the selected applications or security settings in our own
+        // Recents preview. This does not control snapshots of other applications.
+        setRecentsScreenshotEnabled(false)
+        active.value = permissionGranted { UsageGuardService.hasUsageAccess(this) } &&
+            permissionGranted { Settings.canDrawOverlays(this) }
         notificationsAllowed.value = monitoringNotificationsAvailable(this)
         childNotificationsAllowed.value = notificationsAvailable(this, ChildRuntime.CHANNEL)
         GuardState.initialize(this)
@@ -154,7 +169,7 @@ class MainActivity : FragmentActivity() {
                 }
             } else if (authenticated.value) {
                 stateHolder.SaveableStateProvider("guardsent") {
-                    GuardsentApp(active.value, updateController, notificationsAllowed.value, childNotificationsAllowed.value)
+                    GuardsentApp(active.value, updateController, notificationsAllowed.value, childNotificationsAllowed.value, permissionRevision.intValue)
                 }
             } else {
                 val appearance = getSharedPreferences("appearance", Context.MODE_PRIVATE)
@@ -171,7 +186,7 @@ class MainActivity : FragmentActivity() {
                             contentAlignment = Alignment.TopCenter
                         ) {
                             Column(
-                                modifier = Modifier.widthIn(max = 420.dp).padding(top = 44.dp),
+                                modifier = Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(top = 44.dp, bottom = 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Icon(
@@ -194,10 +209,18 @@ class MainActivity : FragmentActivity() {
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(Modifier.height(20.dp))
+                                if (authenticationMessage.value.isNotEmpty()) {
+                                    StateNotice(authenticationMessage.value, error = true)
+                                    Spacer(Modifier.height(12.dp))
+                                }
+                                if (securitySettingsError.value) {
+                                    StateNotice("Não foi possível abrir os ajustes de segurança do Android.", error = true)
+                                    Spacer(Modifier.height(12.dp))
+                                }
                                 if (authenticationAvailable.value) {
                                     Button(
                                         onClick = { requestAuthentication() },
-                                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                                     ) { Text("Desbloquear Guardsent") }
                                 } else {
                                     Text(
@@ -205,9 +228,14 @@ class MainActivity : FragmentActivity() {
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(Modifier.height(12.dp))
-                                    Button(onClick = { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) {
-                                        Text("Configurar segurança")
-                                    }
+                                    Button(onClick = {
+                                        securitySettingsError.value = !permissionGranted {
+                                            try {
+                                                startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                                                true
+                                            } catch (_: android.content.ActivityNotFoundException) { false }
+                                        }
+                                    }) { Text("Configurar segurança") }
                                 }
                             }
                         }
@@ -229,16 +257,19 @@ class MainActivity : FragmentActivity() {
         if (authenticated.value || authenticationPromptActive || !authenticationAvailable.value || isFinishing || isDestroyed ||
             (::childRuntime.isInitialized && childRuntime.needsManagement())) return
         authenticationPromptActive = true
+        authenticationMessage.value = ""
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     authenticationPromptActive = false
+                    authenticationMessage.value = ""
                     authenticated.value = true
                 }
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     authenticationPromptActive = false
+                    authenticationMessage.value = "Autenticação não concluída. Tente novamente."
                 }
             })
         try {
@@ -247,8 +278,13 @@ class MainActivity : FragmentActivity() {
                 .setSubtitle("Use a biometria ou a senha do seu dispositivo")
                 .setAllowedAuthenticators(allowed)
                 .build())
-        } catch (_: IllegalArgumentException) { authenticationPromptActive = false }
-        catch (_: IllegalStateException) { authenticationPromptActive = false }
+        } catch (_: IllegalArgumentException) {
+            authenticationPromptActive = false
+            authenticationMessage.value = "Autenticação indisponível. Tente novamente."
+        } catch (_: IllegalStateException) {
+            authenticationPromptActive = false
+            authenticationMessage.value = "Autenticação indisponível. Tente novamente."
+        }
     }
 
     override fun onDestroy() {
@@ -275,7 +311,7 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean, childNotificationsAllowed: Boolean) {
+internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean, childNotificationsAllowed: Boolean, permissionRevision: Int = 0) {
     val context = LocalContext.current
     val notificationGranted = notificationsAllowed
     var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
@@ -304,6 +340,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         } catch (_: SecurityException) {
             permissionSettingsError = true
         } catch (_: IllegalArgumentException) {
+            permissionSettingsError = true
+        } catch (_: IllegalStateException) {
             permissionSettingsError = true
         }
     }
@@ -418,8 +456,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             else -> "inicio"
         })
     }
-    val usageGranted = UsageGuardService.hasUsageAccess(context)
-    val overlayGranted = Settings.canDrawOverlays(context)
+    val usageGranted = remember(permissionRevision) { permissionGranted { UsageGuardService.hasUsageAccess(context) } }
+    val overlayGranted = remember(permissionRevision) { permissionGranted { Settings.canDrawOverlays(context) } }
     val ready = usageGranted && overlayGranted
     val protectionActive = ready && connected && selected.isNotEmpty()
     val selectedAppsTitle = if (protectionActive) "Aplicativos protegidos" else "Aplicativos selecionados"
@@ -521,16 +559,53 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                 }
             )
         }
-        if ((!ready || !notificationGranted) && !dismissedPermissions && newRelease == null && page == "inicio") {
+        val guideStep = nextPermissionGuideStep(usageGranted, overlayGranted, notificationGranted)
+        LaunchedEffect(guideStep, dismissedPermissions) {
+            if (guideStep == PermissionGuideStep.COMPLETE && !dismissedPermissions) dismissPermissionIntro()
+        }
+        if (guideStep != PermissionGuideStep.COMPLETE && !dismissedPermissions && newRelease == null && page == "inicio") {
+            val stepIndex = when (guideStep) {
+                PermissionGuideStep.USAGE -> 1
+                PermissionGuideStep.OVERLAY -> 2
+                PermissionGuideStep.NOTIFICATIONS -> 3
+                PermissionGuideStep.COMPLETE -> 3
+            }
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { dismissPermissionIntro() },
                 title = { Text("Ativar proteção") },
-                text = { Text("Configure o acesso de uso, a sobreposição e os avisos de monitoramento. Você pode revisar cada permissão antes de concedê-la.") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Etapa $stepIndex de 3", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary)
+                        LinearProgressIndicator(progress = { (stepIndex - 1) / 3f }, modifier = Modifier.fillMaxWidth())
+                        Text(when (guideStep) {
+                            PermissionGuideStep.USAGE -> "Dados de uso"
+                            PermissionGuideStep.OVERLAY -> "Sobreposição"
+                            PermissionGuideStep.NOTIFICATIONS -> "Avisos de monitoramento"
+                            PermissionGuideStep.COMPLETE -> "Tudo pronto"
+                        }, style = MaterialTheme.typography.titleLarge)
+                        Text(when (guideStep) {
+                            PermissionGuideStep.USAGE -> "Permite identificar quando um aplicativo protegido é aberto."
+                            PermissionGuideStep.OVERLAY -> "Permite mostrar a proteção sobre o aplicativo aberto."
+                            PermissionGuideStep.NOTIFICATIONS -> "Ative notificações para receber avisos. O bloqueio funciona sem elas."
+                            PermissionGuideStep.COMPLETE -> "As permissões estão configuradas."
+                        }, style = MaterialTheme.typography.bodyMedium)
+                        Text("Ao voltar dos ajustes do Android, confira a próxima etapa aqui.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (permissionSettingsError) StateNotice("Não foi possível abrir a configuração. Tente novamente ou revise as permissões nos Ajustes do Android.", error = true)
+                    }
+                },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
-                        dismissPermissionIntro()
-                        navigate("seguranca")
-                    }) { Text("Configurar") }
+                        val intent = when (guideStep) {
+                            PermissionGuideStep.USAGE -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                            PermissionGuideStep.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))
+                            PermissionGuideStep.NOTIFICATIONS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            PermissionGuideStep.COMPLETE -> null
+                        }
+                        if (intent != null) openPermissionSettings(intent)
+                    }) { Text("Abrir configurações") }
                 },
                 dismissButton = {
                     androidx.compose.material3.TextButton(onClick = { dismissPermissionIntro() }) { Text("Depois") }
@@ -593,7 +668,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     onDownload = updates::startDownload,
                     onCancelDownload = updates::cancelDownload,
                     onInstall = { updates.install(context as Activity) },
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
+                    modifier = Modifier.fillMaxSize().padding(padding)
                 )
                 "bloqueios" -> Column(
                     Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
@@ -607,10 +682,6 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
                         SettingsEntry(Icons.Outlined.Apps, "Aplicativos protegidos",
                             if (selected.isEmpty()) "Nenhum selecionado" else "${selected.size} selecionado(s). Toque na engrenagem de cada aplicativo para ajustar o bloqueio.",
-                            onClick = { navigate("aplicativos") })
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        SettingsEntry(Icons.Outlined.Timer, "Reautenticação por aplicativo",
-                            "Abra Aplicativos protegidos e toque na engrenagem de cada aplicativo para escolher quando bloquear novamente.",
                             onClick = { navigate("aplicativos") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Shield, "Estado da proteção",
@@ -680,6 +751,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("Ajustes", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    Text("Proteção e preferências", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     androidx.compose.material3.Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
@@ -696,7 +768,12 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
                             "Tela inicial opcional da Guardsent", onClick = { navigate("ocultar") })
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    }
+                    Text("Preferências", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                    ) {
                         SettingsEntry(Icons.Outlined.Brush, "Aparência",
                             "${appearanceModeLabel(theme)} · ${activePalette.label}",
                             onClick = { navigate("aparencia") })
@@ -769,32 +846,27 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("Segurança e permissões", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Biometria e PIN do dispositivo", style = MaterialTheme.typography.titleLarge)
-                            Text("Use sua biometria ou senha do Android para acessar a Guardsent.")
-                        }
-                    }
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Outlined.Shield, contentDescription = null)
-                            Text("Desinstalação e limites de proteção", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                            Text("A Guardsent exige autenticação para acessar suas configurações, mas não pode exigir biometria ou PIN antes de ser desinstalada pelo Android.")
-                            Text("Quem tem acesso às configurações do dispositivo pode remover a Guardsent ou revogar suas permissões. Nesses casos, o monitoramento deixa de funcionar.")
-                            Text("Para supervisão familiar, configure os recursos oficiais de controle parental do Android. A Guardsent não interfere na tela de desinstalação do sistema.", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    Text("Permissões", style = MaterialTheme.typography.titleLarge)
+                    Text("Permissões", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     val grantedCount = listOf(usageGranted, overlayGranted).count { it }
                     Text("$grantedCount de 2 permissões essenciais concedidas",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LinearProgressIndicator(progress = { grantedCount / 2f }, modifier = Modifier.fillMaxWidth())
                     if (!ready) {
                         Text("Conceda acesso de uso e sobreposição para ativar o bloqueio.",
                             style = MaterialTheme.typography.bodySmall)
                     } else if (!notificationGranted) {
                         Text("O bloqueio está disponível. Autorize notificações para receber avisos.",
                             style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (guideStep != PermissionGuideStep.COMPLETE) {
+                        androidx.compose.material3.OutlinedButton(onClick = {
+                            dismissedPermissions = false
+                            onboarding.edit().putBoolean("permissions_reviewed", false).apply()
+                            navigate("inicio")
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Retomar guia de permissões")
+                        }
                     }
                     if (permissionSettingsError) {
                         Text("Não foi possível abrir a configuração. Revise as permissões nos Ajustes do Android.",
@@ -817,7 +889,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         PermissionActionRow(
                             title = "Avisos de monitoramento",
-                            subtitle = "Permite avisos sobre o estado do monitoramento. Confira também os canais de notificação.",
+                            subtitle = "Avisos sobre o monitoramento. Confira também os canais de notificação.",
                             granted = notificationGranted,
                             grantedLabel = "Disponíveis",
                             pendingLabel = "Indisponíveis",
@@ -825,7 +897,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         )
                         PermissionActionRow(
                             title = "Avisos do modo criança",
-                            subtitle = "Avisos sobre o tempo da sessão. Ative o canal Tempo do modo criança nas notificações do Android.",
+                            subtitle = "Avisos sobre o tempo da sessão. Confira o canal Tempo do modo criança.",
                             granted = childNotificationsAllowed,
                             grantedLabel = "Disponíveis",
                             pendingLabel = "Indisponíveis",
@@ -846,10 +918,28 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             }) { Text("Abrir detalhes do Guardsent") }
                         }
                     }
+                    Text("Segurança do dispositivo", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Biometria e PIN do dispositivo", style = MaterialTheme.typography.titleLarge)
+                            Text("Use sua biometria ou senha do Android para acessar a Guardsent.")
+                        }
+                    }
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.Shield, contentDescription = null)
+                            Text("Desinstalação e limites de proteção", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                            Text("A Guardsent exige autenticação para acessar suas configurações, mas não pode exigir biometria ou PIN antes de ser desinstalada pelo Android.")
+                            Text("Quem tem acesso às configurações do dispositivo pode remover a Guardsent ou revogar suas permissões. Nesses casos, o monitoramento deixa de funcionar.")
+                            Text("Para supervisão familiar, configure os recursos oficiais de controle parental do Android. A Guardsent não interfere na tela de desinstalação do sistema.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
                 "aplicativos" -> Column(
                     Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                 ) {
+                    LazyColumn(Modifier.weight(1f)) {
+                        item {
                     Spacer(Modifier.height(12.dp))
                     Text("Bloquear aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     Text(
@@ -882,31 +972,43 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = appSearch,
-                        onValueChange = { appSearch = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Pesquisar aplicativos") },
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        singleLine = true
-                    )
+                    AppSearchField(value = appSearch, onValueChange = { appSearch = it })
                     Spacer(Modifier.height(8.dp))
-                    if (catalogLoading) Text("Carregando aplicativos…", style = MaterialTheme.typography.bodyMedium)
-                    if (catalogFailed) {
-                        Text("Não foi possível carregar os aplicativos.", color = MaterialTheme.colorScheme.error)
-                        androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
+                    if (catalogLoading || catalogFailed) {
+                        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                            color = if (catalogFailed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(if (catalogLoading) "Carregando aplicativos…" else "Não foi possível carregar os aplicativos.",
+                                    color = if (catalogFailed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodyMedium)
+                                if (catalogLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                if (catalogFailed) androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
+                            }
+                        }
                     }
-                    LazyColumn(Modifier.weight(1f)) {
+                    if (!catalogLoading && !catalogFailed && filteredApps.isEmpty()) {
+                        StateNotice(if (appSearch.isBlank()) "Nenhum aplicativo disponível para proteção."
+                            else "Nenhum aplicativo encontrado. Tente outra busca.", modifier = Modifier.padding(vertical = 8.dp))
+                    }
+                        }
                         items(filteredApps, key = { it.packageName }) { app ->
                             androidx.compose.material3.Surface(
-                                onClick = { pendingApps = if (app.packageName in pendingApps) pendingApps - app.packageName else pendingApps + app.packageName },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = MaterialTheme.shapes.small
+                                shape = MaterialTheme.shapes.small,
+                                color = if (app.packageName in pendingApps) MaterialTheme.colorScheme.secondaryContainer
+                                    else Color.Transparent
                             ) {
                             androidx.compose.foundation.layout.Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 8.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
                                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                             ) {
+                                Row(
+                                    modifier = Modifier.weight(1f).heightIn(min = 64.dp).toggleable(
+                                        value = app.packageName in pendingApps, role = Role.Checkbox,
+                                        onValueChange = { checked -> pendingApps = if (checked) pendingApps + app.packageName else pendingApps - app.packageName }
+                                    ).padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                 val iconBitmap = remember(app.packageName) {
                                     try {
                                         val drawable = context.packageManager.getApplicationIcon(app.packageName)
@@ -924,22 +1026,20 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 Column(Modifier.weight(1f)) {
                                     Text(app.label, style = MaterialTheme.typography.bodyLarge)
                                 }
+                                Checkbox(checked = app.packageName in pendingApps, onCheckedChange = null)
+                                }
                                 if (app.packageName in selected && app.packageName in pendingApps && pendingApps == selected) {
                                     IconButton(onClick = { configuredApp = app }) {
                                         Icon(Icons.Outlined.Settings, contentDescription = "Configurar proteção de ${app.label}")
                                     }
                                 }
-                                Checkbox(
-                                    checked = app.packageName in pendingApps,
-                                    onCheckedChange = null
-                                )
                             }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                     if (selectionError) {
-                        Text("Não foi possível salvar. Tente novamente.", color = MaterialTheme.colorScheme.error)
+                        StateNotice("Não foi possível salvar. Tente novamente.", error = true)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -981,7 +1081,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             ) {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Icon(if (protectionActive) Icons.Outlined.Shield else Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(28.dp), tint = if (protectionActive) Color(0xFF16803C) else Color(0xFFDC2626))
+                                        Icon(if (protectionActive) Icons.Outlined.Shield else Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 when {
@@ -1023,22 +1123,19 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(16.dp))
-                            androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                                SettingsEntry(Icons.Outlined.Apps, "Configurar bloqueios",
-                                    "Escolher aplicativos, sessões e regras", onClick = { navigate("bloqueios") })
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                SettingsEntry(Icons.Outlined.Timer, "Modo criança e perfis",
-                                    homeProfileSummary, onClick = { navigate("crianca") })
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
-                                    "Na tela inicial da Guardsent", onClick = { navigate("ocultar") })
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                SettingsEntry(Icons.Outlined.Shield, "Permissões",
-                                    if (ready && notificationGranted) "Concedidas" else "Revisar permissões",
-                                    onClick = { navigate("seguranca") })
+                            Spacer(Modifier.height(20.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                androidx.compose.material3.OutlinedButton(onClick = { navigate("bloqueios") }) { Text("Bloqueios") }
+                                androidx.compose.material3.OutlinedButton(onClick = { navigate("crianca") }) { Text("Modo criança") }
+                                androidx.compose.material3.OutlinedButton(onClick = { navigate("ocultar") }) { Text("Ocultar aplicativos") }
+                                androidx.compose.material3.OutlinedButton(onClick = { navigate("seguranca") }) { Text("Permissões") }
                             }
-                            Spacer(Modifier.height(24.dp))
+                            Text(homeProfileSummary, modifier = Modifier.padding(top = 8.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(20.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1049,8 +1146,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                     Text(if (selected.isEmpty()) "Adicionar" else "Editar")
                                 }
                             }
-                            if (selected.isEmpty()) {
-                                Text("Selecione os aplicativos que precisam de proteção.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (catalogLoading) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                            } else if (catalogFailed) {
+                                StateNotice("Não foi possível carregar os aplicativos selecionados.", error = true)
+                                androidx.compose.material3.TextButton(onClick = { catalogRetry++ }) { Text("Tentar novamente") }
+                            } else if (selected.isEmpty()) {
+                                StateNotice("Selecione os aplicativos que precisam de proteção.")
                             }
                         }
                         items(visibleApps, key = { it.packageName }) { app ->
@@ -1181,7 +1283,13 @@ private fun SettingsEntry(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.size(44.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(24.dp))
+                }
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1206,6 +1314,23 @@ private fun AppearanceScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("Aparência", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+        Text("As alterações são aplicadas imediatamente.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Surface(
+            modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(Icons.Outlined.Brush, contentDescription = null, modifier = Modifier.size(28.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Prévia da aparência", style = MaterialTheme.typography.titleMedium)
+                    Text("${appearanceModeLabel(theme)} · ${appearancePalette(palette).label}",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
         Text("Modo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         androidx.compose.material3.Card(
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
@@ -1215,6 +1340,7 @@ private fun AppearanceScreen(
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                            .background(if (theme == value) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .selectable(selected = theme == value, onClick = { onThemeChange(value) }, role = Role.RadioButton)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1228,6 +1354,8 @@ private fun AppearanceScreen(
             }
         }
         Text("Paleta de cores", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Text("Escolha a cor usada nos destaques e controles.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         androidx.compose.material3.Card(
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
         ) {
@@ -1237,6 +1365,7 @@ private fun AppearanceScreen(
                     val preview = remember(dark, option) { guardsentColors(dark, option.accent) }
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 68.dp)
+                            .background(if (palette == option.id) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .selectable(selected = palette == option.id, onClick = { onPaletteChange(option.id) }, role = Role.RadioButton)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1265,7 +1394,12 @@ private fun PermissionActionRow(
     pendingLabel: String = "Pendente",
     onClick: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1283,9 +1417,12 @@ private fun PermissionActionRow(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        androidx.compose.material3.TextButton(onClick = onClick) {
+        androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.semantics {
+            contentDescription = "Abrir configurações: $title"
+        }) {
             Text("Abrir configurações")
         }
+    }
     }
 }
 
@@ -1310,48 +1447,38 @@ private fun UpdateSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Atualizações", style = MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(24.dp))
-            Surface(shape = androidx.compose.foundation.shape.CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(64.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(if (updateAvailable) Icons.Outlined.Update else Icons.Outlined.Shield,
-                        contentDescription = null, modifier = Modifier.size(32.dp))
+            Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(48.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(if (updateAvailable) Icons.Outlined.Update else Icons.Outlined.Shield,
+                                contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(when {
+                            state.checking -> "Verificando atualizações"
+                            state.downloading -> "Baixando atualização"
+                            state.preparingInstall -> "Preparando instalação"
+                            state.error != null -> "Não foi possível concluir a atualização"
+                            updateAvailable -> "Atualização disponível"
+                            state.lastCheckedAt > 0L -> "Seu Guardsent está atualizado"
+                            else -> "Verifique se há atualizações"
+                        }, style = MaterialTheme.typography.titleLarge)
+                        Text("Versão instalada: ${state.installedVersionName}",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            Text(when {
-                state.checking -> "Verificando atualizações"
-                state.downloading -> "Baixando atualização"
-                state.preparingInstall -> "Preparando instalação"
-                state.error != null -> "Não foi possível concluir a atualização"
-                updateAvailable -> "Atualização disponível"
-                state.lastCheckedAt > 0L -> "Seu Guardsent está atualizado"
-                else -> "Verifique se há atualizações"
-            }, style = MaterialTheme.typography.headlineMedium)
-            Text("Versão instalada: ${state.installedVersionName}",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.checking || state.preparingInstall) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             if (state.error != null) {
-                Text("Falha: ${state.error}", color = MaterialTheme.colorScheme.error)
-            }
-            Button(onClick = {
-                when {
-                    state.checking || state.downloading || state.preparingInstall -> Unit
-                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> onCheck()
-                    updateAvailable && state.downloadedFile != null -> onInstall()
-                    updateAvailable -> onDownload()
-                    else -> onCheck()
-                }
-            }, enabled = !busy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Text(when {
-                    state.checking -> "Verificando…"
-                    state.preparingInstall -> "Validando…"
-                    state.downloading -> "Baixando…"
-                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> "Tentar novamente"
-                    updateAvailable && state.downloadedFile != null -> "Instalar atualização"
-                    updateAvailable -> "Baixar e instalar"
-                    else -> "Verificar atualizações"
-                })
+                StateNotice("Falha: ${state.error}", error = true)
             }
             if (state.downloading) {
                 if (state.totalBytes > 0L) {
@@ -1363,15 +1490,16 @@ private fun UpdateSettingsScreen(
                 }
                 androidx.compose.material3.TextButton(onClick = onCancelDownload) { Text("Cancelar download") }
             }
-            Spacer(Modifier.height(24.dp))
             androidx.compose.material3.TextButton(
                 onClick = { preferencesExpanded = !preferencesExpanded },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().semantics {
+                    stateDescription = if (preferencesExpanded) "Expandido" else "Recolhido"
+                }
             ) {
                 Text("Preferências de atualização", modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Start)
-                Icon(Icons.Outlined.ChevronRight,
-                    contentDescription = if (preferencesExpanded) "Recolher" else "Expandir")
+                Icon(Icons.Outlined.ChevronRight, modifier = Modifier.rotate(if (preferencesExpanded) 90f else 0f),
+                    contentDescription = null)
             }
             if (preferencesExpanded) {
         var confirmExperimental by remember { mutableStateOf(false) }
@@ -1419,7 +1547,7 @@ private fun UpdateSettingsScreen(
                 state.downloading -> "Baixando atualização…"
                 state.error != null -> "Falha: ${state.error}"
                 state.downloadedFile != null -> "Atualização validada, pronta para instalar"
-                state.available != null -> "Versão ${state.available.versionName} disponível"
+                updateAvailable && state.available != null -> "Versão ${state.available.versionName} disponível"
                 state.lastCheckedAt <= 0L -> "Nenhuma verificação realizada"
                 else -> "Nenhuma atualização disponível"
             },
@@ -1452,13 +1580,37 @@ private fun UpdateSettingsScreen(
             }
         state.available?.takeIf { updateAvailable }?.let { release ->
             HorizontalDivider()
-            Text("Versão disponível: ${release.versionName} (${UpdateChannel.fromTag(release.tagName)?.label})")
+            Text("Versão disponível: ${release.versionName} · ${UpdateChannel.fromTag(release.tagName)?.label ?: state.channel.label}")
             Text("Novidades", style = MaterialTheme.typography.titleMedium)
             Text(release.changelog.ifBlank { "Sem changelog publicado." })
 
         }
         }
 
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Button(onClick = {
+                when {
+                    state.checking || state.downloading || state.preparingInstall -> Unit
+                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> onCheck()
+                    updateAvailable && state.downloadedFile != null -> onInstall()
+                    updateAvailable -> onDownload()
+                    else -> onCheck()
+                }
+            }, enabled = !busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(when {
+                    state.checking -> "Verificando…"
+                    state.preparingInstall -> "Validando…"
+                    state.downloading -> "Baixando…"
+                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> "Tentar novamente"
+                    updateAvailable && state.downloadedFile != null -> "Instalar atualização"
+                    updateAvailable -> "Baixar e instalar"
+                    else -> "Verificar atualizações"
+                })
+            }
+            }
+        }
 
     }
 }

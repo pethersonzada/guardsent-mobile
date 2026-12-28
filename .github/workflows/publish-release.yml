@@ -13,9 +13,9 @@ on:
         type: choice
         required: true
         default: experimental
-        options: [experimental]
+        options: [experimental, stable]
       version_name:
-        description: 'Versão experimental (ex. 0.3.15-beta.4)'
+        description: 'Versão do canal (ex.: 0.3.15-beta.4 ou 0.3.15)'
         required: true
         type: string
       version_code:
@@ -25,6 +25,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  issues: read
 
 concurrency:
   group: guardsent-release-publication
@@ -32,9 +34,12 @@ concurrency:
 
 jobs:
   publish:
-    if: inputs.confirmation == 'PUBLICAR' && github.ref == 'refs/heads/estabilizacao-beta-4' && inputs.channel == 'experimental' && inputs.version_name == '0.3.15-beta.4' && inputs.version_code == '23'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      RELEASE_CHANNEL: ${{ inputs.channel }}
+      INPUT_VERSION_NAME: ${{ inputs.version_name }}
+      INPUT_VERSION_CODE: ${{ inputs.version_code }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,50 +49,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Explicit publication confirmation
+      - name: Validar confirmação, origem, canal e versão
         env:
           PUBLICATION_CONFIRMATION: ${{ inputs.confirmation }}
-          RELEASE_CHANNEL: ${{ inputs.channel }}
-          INPUT_VERSION_NAME: ${{ inputs.version_name }}
-          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test "$GITHUB_REF" = 'refs/heads/estabilizacao-beta-4'
-          test "$PUBLICATION_CONFIRMATION" = 'PUBLICAR'
-          test "$RELEASE_CHANNEL" = experimental
-          test "$INPUT_VERSION_NAME" = '0.3.15-beta.4'
-          test "$INPUT_VERSION_CODE" = '23'
-          case "$RELEASE_CHANNEL" in
-            stable)
-              if [[ -n "$INPUT_VERSION_NAME" || -n "$INPUT_VERSION_CODE" ]]; then
-                [[ "$INPUT_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-                [[ "$INPUT_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
-              fi
-              ;;
-            experimental)
-              [[ "$INPUT_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
-              [[ "$INPUT_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
-              ;;
-            *) exit 1 ;;
-          esac
-          if [[ -n "$INPUT_VERSION_CODE" ]]; then
-            test "$INPUT_VERSION_CODE" -le 2100000000
-          fi
-          printf 'RELEASE_CHANNEL=%s\nINPUT_VERSION_NAME=%s\nINPUT_VERSION_CODE=%s\n' "$RELEASE_CHANNEL" "$INPUT_VERSION_NAME" "$INPUT_VERSION_CODE" >> "$GITHUB_ENV"
-      - name: Require signing secrets
-        env:
-          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: |
-          set +x
-          test -n "$SIGNING_KEYSTORE_BASE64"
-          test -n "$SIGNING_STORE_PASSWORD"
-          test -n "$SIGNING_KEY_ALIAS"
-          test -n "$SIGNING_KEY_PASSWORD"
-          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/guardsent-release.jks"
-          test -s "$RUNNER_TEMP/guardsent-release.jks"
-          echo "SIGNING_STORE_FILE=$RUNNER_TEMP/guardsent-release.jks" >> "$GITHUB_ENV"
+          test "$PUBLICATION_CONFIRMATION" = PUBLICAR || { echo '::error::Confirmação inválida.'; exit 1; }
+          bash scripts/validate-release-context.sh
+          bash scripts/check-release-history.sh
+          bash scripts/check-release-gates.sh
       - name: Install Android SDK packages
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
@@ -97,17 +67,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run unit tests and Android Lint
         run: bash ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace
+      - name: Require signing secrets
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set +x
+          umask 077
+          bash scripts/validate-release-context.sh
+          test -n "$SIGNING_KEYSTORE_BASE64"
+          test -n "$SIGNING_STORE_PASSWORD"
+          test -n "$SIGNING_KEY_ALIAS"
+          test -n "$SIGNING_KEY_PASSWORD"
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/guardsent-release.jks"
+          test -s "$RUNNER_TEMP/guardsent-release.jks"
+          echo "SIGNING_STORE_FILE=$RUNNER_TEMP/guardsent-release.jks" >> "$GITHUB_ENV"
       - name: Build signed release APK
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          args=()
-          if [[ -n "$INPUT_VERSION_NAME" ]]; then
-            args+=("-PversionName=$INPUT_VERSION_NAME" "-PversionCode=$INPUT_VERSION_CODE")
-          fi
-          bash ./gradlew :app:assembleRelease --stacktrace "${args[@]}"
+          bash scripts/validate-release-context.sh
+          bash scripts/check-release-gates.sh
+          bash ./gradlew :app:assembleRelease --stacktrace "-PversionName=$INPUT_VERSION_NAME" "-PversionCode=$INPUT_VERSION_CODE"
       - name: Verify package and signing certificate
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -153,57 +139,45 @@ jobs:
           if [[ ! -s CHANGELOG.md ]]; then
             printf 'Distribuição %s da revisão %s.\n' "$TAG" "$GITHUB_SHA" > CHANGELOG.md
           fi
-          printf '{"packageName":"com.guardsent.app","versionCode":%s,"versionName":"%s","apkFile":"%s","checksumFile":"%s.sha256"}\n' \
-            "$VERSION_CODE" "$VERSION_NAME" "$APK_NAME" "$APK_NAME" > release-metadata.json
-          # Every published code is reserved across both channels.
-          RELEASE_TAGS="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')"
-          HIGHEST_CODE=0
-          HIGHEST_TAG=""
-          mkdir -p "$RUNNER_TEMP/release-history"
-          while IFS= read -r OLD_TAG; do
-            [[ -n "$OLD_TAG" ]] || continue
-            [[ "$OLD_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[1-9][0-9]*)?$ ]] || exit 1
-            DIR="$RUNNER_TEMP/release-history/$OLD_TAG"
-            mkdir -p "$DIR"
-            gh release download "$OLD_TAG" --pattern release-metadata.json --dir "$DIR"
-            OLD_CODE="$(jq -er '.versionCode | select(type == "number" and . > 0 and floor == .)' "$DIR/release-metadata.json")"
-            test "$VERSION_CODE" -gt "$OLD_CODE"
-            if [[ "$OLD_CODE" -gt "$HIGHEST_CODE" ]]; then
-              HIGHEST_CODE="$OLD_CODE"
-              HIGHEST_TAG="$OLD_TAG"
-            fi
-          done <<< "$RELEASE_TAGS"
-          if [[ -n "$HIGHEST_TAG" ]]; then
-            DIR="$RUNNER_TEMP/release-history/$HIGHEST_TAG"
-            gh release download "$HIGHEST_TAG" --pattern "guardsent-$HIGHEST_TAG.apk" --dir "$DIR"
-            PREVIOUS_APK="$DIR/guardsent-$HIGHEST_TAG.apk"
-            test -s "$PREVIOUS_APK"
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$PREVIOUS_APK" > "$DIR/cert.txt"
-            PREVIOUS_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' "$DIR/cert.txt" | sort)"
-            CURRENT_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' apk-signature.txt | sort)"
-            test -n "$PREVIOUS_CERT"
-            test "$CURRENT_CERT" = "$PREVIOUS_CERT"
-          fi
+          jq -n --arg packageName 'com.guardsent.app' --argjson versionCode "$VERSION_CODE" \
+            --arg versionName "$VERSION_NAME" --arg apkFile "$APK_NAME" --arg checksumFile "$APK_NAME.sha256" \
+            --arg channel "$RELEASE_CHANNEL" --arg sourceRef "$GITHUB_REF" --arg sourceCommit "$GITHUB_SHA" \
+            '{packageName:$packageName,versionCode:$versionCode,versionName:$versionName,apkFile:$apkFile,checksumFile:$checksumFile,channel:$channel,sourceRef:$sourceRef,sourceCommit:$sourceCommit}' > release-metadata.json
+          sha256sum -c "$APK_NAME.sha256"
+          bash scripts/check-release-history.sh
+          bash scripts/verify-signing-certificate.sh "$APK_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GUARDSENT_RELEASE_TOKEN }}
         run: |
-          test -n "$GH_TOKEN" || { echo "Missing GUARDSENT_RELEASE_TOKEN"; exit 1; }
-          ACTOR="$(gh api user --jq .login)"
-          test "$ACTOR" = "pethersonzada" || { echo "Release token belongs to $ACTOR, expected pethersonzada"; exit 1; }
-          TAG="v${{ steps.release.outputs.version_name }}"
-          test "$RELEASE_CHANNEL" = experimental
-          flags=(--prerelease --latest=false)
-          gh release create "$TAG" "${flags[@]}" \
-            "guardsent-$TAG.apk" \
-            "guardsent-$TAG.apk.sha256" \
-            release-metadata.json \
-            CHANGELOG.md \
-            --title "Guardsent $TAG" \
-            --notes-file CHANGELOG.md \
-            --target "$GITHUB_SHA"
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo '::error::Token de publicação ausente.'; exit 1; }
+          test "$(gh api user --jq .login)" = pethersonzada || { echo '::error::Token não pertence a pethersonzada.'; exit 1; }
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = false || { echo '::error::A release deve ser pública.'; exit 1; }
+          bash scripts/validate-release-context.sh
+          bash scripts/check-release-history.sh
+          bash scripts/check-release-gates.sh
+          TAG="v$INPUT_VERSION_NAME"
+          APK_NAME="guardsent-$TAG.apk"
+          sha256sum -c "$APK_NAME.sha256"
+          # Creating the ref is atomic: never reuse or overwrite an existing tag.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          flags=()
+          if [[ "$RELEASE_CHANNEL" == experimental ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$TAG" --verify-tag "${flags[@]}" \
+            "$APK_NAME" "$APK_NAME.sha256" release-metadata.json CHANGELOG.md \
+            --title "Guardsent $TAG" --notes-file CHANGELOG.md
+          actual_prerelease="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .prerelease)"
+          if [[ "$RELEASE_CHANNEL" == experimental ]]; then test "$actual_prerelease" = true; else test "$actual_prerelease" = false; fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/published"
+          gh release download "$TAG" --pattern "$APK_NAME" --pattern "$APK_NAME.sha256" --pattern release-metadata.json --dir "$RUNNER_TEMP/published"
+          cmp "$APK_NAME" "$RUNNER_TEMP/published/$APK_NAME"
+          cmp release-metadata.json "$RUNNER_TEMP/published/release-metadata.json"
+          (cd "$RUNNER_TEMP/published" && sha256sum -c "$APK_NAME.sha256")
 
       - name: Remove temporary signing material
         if: always()

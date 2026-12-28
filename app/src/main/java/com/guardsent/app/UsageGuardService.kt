@@ -31,6 +31,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.graphics.drawable.GradientDrawable
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.guardsent.app.child.ChildRuntime
 
@@ -107,6 +108,7 @@ class UsageGuardService : Service() {
     private var authVisibleSession = -1L
     private var receiverRegistered = false
     private var screenWasUnavailable = false
+    private var initialReconciliationPending = true
     private var lastPollElapsed: Long? = null
     private var lastForegroundPackage: String? = null
     private val eventCursor = ForegroundEventCursor()
@@ -155,7 +157,9 @@ class UsageGuardService : Service() {
             if (!permissionsAvailable) {
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
-                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
+                    permissionRecoveryStart = System.currentTimeMillis().let { now ->
+                        reconciliationQueryStart(now, maxOf(0L, now - 15_000L), eventCursor.lastTimestamp)
+                    }
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
@@ -186,14 +190,20 @@ class UsageGuardService : Service() {
                 // A long pause (e.g. suspend or delayed service) can conceal transitions.
                 // Never preserve a temporary release over an unobserved gap.
                 val gap = previousPoll != null && (elapsed < previousPoll || elapsed - previousPoll > 3_000L)
-                val reconcile = screenWasUnavailable || gap || clockReset || permissionRecoveryStart != null
+                val reconcile = initialReconciliationPending || screenWasUnavailable || gap || clockReset || permissionRecoveryStart != null
                 screenWasUnavailable = false
                 if (reconcile) invalidateTemporaryAccess()
 
                 // Include transitions missed while permissions were revoked. A fixed
                 // 15-second window can miss an app that stayed open during recovery.
                 val recoveryStart = permissionRecoveryStart
-                val start = recoveryQueryStart(now, eventCursor.queryStart(now, 15_000L), recoveryStart)
+                val normalStart = eventCursor.queryStart(now, 15_000L)
+                val reconcileStart = when {
+                    initialReconciliationPending -> initialReconciliationQueryStart(now)
+                    reconcile -> reconciliationQueryStart(now, normalStart, eventCursor.lastTimestamp)
+                    else -> normalStart
+                }
+                val start = recoveryQueryStart(now, reconcileStart, recoveryStart)
                 val events = usage.queryEvents(start, now)
                 val event = UsageEvents.Event()
                 val batch = mutableListOf<ForegroundEvent>()
@@ -218,6 +228,8 @@ class UsageGuardService : Service() {
                     }
                 }
                 val accepted = eventCursor.consume(batch)
+                // Keep the startup replay pending until a usage query has completed.
+                initialReconciliationPending = false
                 permissionRecoveryStart = null
                 if (permissionHealthDegraded) {
                     permissionHealthDegraded = false
@@ -269,7 +281,9 @@ class UsageGuardService : Service() {
                 // queryEvents. Do not silently discard the foreground warning.
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
-                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
+                    permissionRecoveryStart = System.currentTimeMillis().let { now ->
+                        reconciliationQueryStart(now, maxOf(0L, now - 15_000L), eventCursor.lastTimestamp)
+                    }
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
@@ -277,7 +291,9 @@ class UsageGuardService : Service() {
                 // The usage-event provider can become unavailable during profile changes.
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
-                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
+                    permissionRecoveryStart = System.currentTimeMillis().let { now ->
+                        reconciliationQueryStart(now, maxOf(0L, now - 15_000L), eventCursor.lastTimestamp)
+                    }
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
@@ -418,7 +434,21 @@ class UsageGuardService : Service() {
             val params = view.layoutParams as? WindowManager.LayoutParams ?: return
             if (params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) {
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
-                try { windowManager.updateViewLayout(view, params) } catch (_: IllegalArgumentException) { }
+                try {
+                    windowManager.updateViewLayout(view, params)
+                } catch (_: IllegalArgumentException) {
+                    overlayHealth.attachmentFailed(blockedPackage, blockedSession)
+                    publishOverlayHealth()
+                    hideOverlay()
+                } catch (_: SecurityException) {
+                    overlayHealth.attachmentFailed(blockedPackage, blockedSession)
+                    publishOverlayHealth()
+                    hideOverlay()
+                } catch (_: IllegalStateException) {
+                    overlayHealth.attachmentFailed(blockedPackage, blockedSession)
+                    publishOverlayHealth()
+                    hideOverlay()
+                }
             }
             return
         }
@@ -449,7 +479,7 @@ class UsageGuardService : Service() {
             }
         fun addAction(view: TextView) {
             layout.addView(view, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) })
         }
         blockedPackage.let { target ->
@@ -500,14 +530,22 @@ class UsageGuardService : Service() {
             })
 
         addAction(action("Voltar ao início", false) {
-                // An obsolete overlay must not reset a newer blocked session.
-                if (!GuardState.machine.returnHomeIfBlocked(blockedPackage, blockedSession)) {
+                // Keep blocking until monitoring observes the actual HOME transition.
+                // A background launch can be rejected or silently ignored by Android.
+                if (!GuardState.machine.isBlockedSession(blockedPackage, blockedSession)) {
                     showOverlay()
                     return@action
                 }
-                hideOverlay()
-                val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(home)
+                try {
+                    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    startActivity(home)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (_: SecurityException) {
+                    android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+                } catch (_: IllegalStateException) {
+                    android.widget.Toast.makeText(this, "Não foi possível abrir a tela inicial.", android.widget.Toast.LENGTH_SHORT).show()
+                }
             })
         // The overlay covers the app content; system bars belong to the underlying
         // app and may still be styled differently by Android.
@@ -520,9 +558,18 @@ class UsageGuardService : Service() {
                 WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.OPAQUE
         )
+        // Keep every action reachable at large font scales while retaining an opaque,
+        // full-screen secure window over the protected application.
+        val overlayRoot = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.BLACK)
+            addView(layout, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         try {
-            windowManager.addView(layout, params)
-            overlay = layout
+            windowManager.addView(overlayRoot, params)
+            overlay = overlayRoot
             overlayPackage = blockedPackage
             overlaySession = blockedSession
             overlayHealth.attached(blockedPackage, blockedSession)
@@ -602,7 +649,23 @@ class UsageGuardService : Service() {
         params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         try {
             windowManager.updateViewLayout(view, params)
-        } catch (_: IllegalArgumentException) { }
+        } catch (_: IllegalArgumentException) {
+            // Keep the blocked session and let the next poll retry focus restoration.
+            awaitingAuthWindow = false
+            handler.removeCallbacks(authWindowTimeout)
+            overlayPackage?.let { overlayHealth.attachmentFailed(it, overlaySession) }
+            publishOverlayHealth()
+        } catch (_: SecurityException) {
+            awaitingAuthWindow = false
+            handler.removeCallbacks(authWindowTimeout)
+            overlayPackage?.let { overlayHealth.attachmentFailed(it, overlaySession) }
+            publishOverlayHealth()
+        } catch (_: IllegalStateException) {
+            awaitingAuthWindow = false
+            handler.removeCallbacks(authWindowTimeout)
+            overlayPackage?.let { overlayHealth.attachmentFailed(it, overlaySession) }
+            publishOverlayHealth()
+        }
     }
 
     private fun hideOverlay() {
@@ -617,7 +680,15 @@ class UsageGuardService : Service() {
         overlay = null
         overlayPackage = null
         overlaySession = -1L
-        try { windowManager.removeViewImmediate(view) } catch (_: IllegalArgumentException) { }
+        try {
+            windowManager.removeViewImmediate(view)
+        } catch (_: IllegalArgumentException) {
+            // The view was already detached by WindowManager.
+        } catch (_: SecurityException) {
+            // A revoked overlay permission must not crash the monitoring service.
+        } catch (_: IllegalStateException) {
+            // Window teardown can race with the host activity or display removal.
+        }
     }
 
     override fun onDestroy() {

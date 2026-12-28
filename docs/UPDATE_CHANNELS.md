@@ -10,11 +10,18 @@ A distribuição continua pelo GitHub Releases, com o mesmo package `com.guardse
 
 ## Publicação
 
-Use o workflow **Publish signed Android release** na main, com confirmação `PUBLICAR`.
+Use **Actions → Publish signed Android release → Run workflow** e confirme com `PUBLICAR`. Escolha a branch no seletor e informe canal, VersionName e VersionCode. Não publique enquanto houver P0 sem correção ou validação suficiente.
 
-Para uma versão experimental, selecione `experimental` e informe VersionName (por exemplo, `0.3.15-beta.1`) e VersionCode inteiro superior a todos os publicados. O workflow cria uma prerelease, sem promover a versão experimental a Latest. A release estável pode usar os valores do Gradle ou um par de valores explicitamente informado. O VersionCode é global entre os canais.
+- **Experimental:** escolha uma branch diferente de `main`, canal `experimental` e versão `X.Y.Z-beta.N`. A publicação é uma pré-release pública e não se torna Latest.
+- **Estável:** escolha `main`, canal `stable` e versão `X.Y.Z`. A publicação é uma release estável pública.
 
-O workflow não cria commits. O token pessoal de publicação deve pertencer a `pethersonzada`; a verificação do login ocorre antes de criar a release. As chaves de assinatura não mudam.
+O mesmo workflow assina e publica. O fluxo antigo de APK assinado privado foi removido. Antes da assinatura e novamente antes da publicação, o workflow verifica o canal, a branch remota, o SHA do checkout e a versão. Uma atualização da branch durante a execução cancela o processo; execute novamente no novo commit. O VersionCode é global e deve superar o de todas as releases e rascunhos com metadados. Antes de assinar e publicar, o workflow exige CI e testes instrumentados aprovados para o mesmo commit e nenhuma issue P0 aberta; falhas de consulta bloqueiam a publicação. Versões, tags ou códigos já utilizados não podem ser reaproveitados.
+
+São necessários os quatro Secrets de assinatura já existentes e o token de publicação `GUARDSENT_RELEASE_TOKEN`, pertencente a `pethersonzada`. O workflow verifica package, versão, assinatura, certificado contra a release anterior, SHA-256, tipo da release, tag, commit e cópia publicada. O arquivo `release-metadata.json` registra canal, ref e commit de origem. Nenhum workflow cria commits. Nunca exponha os valores dos Secrets.
+
+A tag é criada atomicamente antes da release. Se o processo falhar depois dessa etapa, a tag pode permanecer sem release: investigue antes de qualquer limpeza manual. A geração automática de uma nova chave e a exclusão ou substituição automática de tags e releases existentes estão desativadas. A trava de concorrência cobre execuções deste workflow; publicações externas simultâneas exigem coordenação do mantenedor.
+
+Essas regras entrarão em vigor na `main` somente após integração autorizada do PR. Uma validação local da matriz de canais está disponível com `bash scripts/test-release-policy.sh`.
 
 ## Homologação
 

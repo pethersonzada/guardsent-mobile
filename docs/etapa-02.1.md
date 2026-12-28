@@ -29,7 +29,7 @@ Use sempre o mesmo keystore, alias e credenciais. A chave não pode ser regenera
 
 ### Publicar uma release
 
-Depois de configurar e verificar os Secrets e fazer merge autorizado para `main`, abra **Actions → Publish signed Android release → Run workflow** no navegador móvel e confirme a execução. O workflow executa testes unitários, Lint, assina o APK, verifica pacote e assinatura, cria SHA-256, metadados e changelog, e publica esses arquivos como assets do GitHub Release. A publicação não acontece por push/CI. A tag `v<versionName>` deve ser única; um versionCode crescente precisa estar no commit de `main`.
+Depois de configurar e verificar os Secrets, siga a política de branch, versão e canal em [Canais de atualização](UPDATE_CHANNELS.md). O workflow manual valida a origem antes de assinar e publicar; ele não cria commits nem substitui tags existentes.
 
 ## Atualizador integrado
 

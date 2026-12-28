@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -321,21 +322,21 @@ internal fun GuardHomeScreen(
                     }
                 }
             }
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it; launchError = false },
-                label = { Text("Pesquisar aplicativos") },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                singleLine = true,
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (launchError) Text("Não foi possível abrir o aplicativo.", color = MaterialTheme.colorScheme.error)
+            AppSearchField(value = search, onValueChange = { search = it; launchError = false })
+            if (launchError) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                Text("Não foi possível abrir o aplicativo. Tente novamente.",
+                    modifier = Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodyMedium)
+            }
             if (visible.isEmpty()) {
-                Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado.",
-                    modifier = Modifier.weight(1f).padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
+                        Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center)
+                    }
+                }
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 92.dp),
@@ -465,16 +466,13 @@ internal fun HiddenAppsScreen(
                 }
             }
             item {
-                OutlinedTextField(
-                    value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Pesquisar aplicativos") }, leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    singleLine = true
-                )
+                AppSearchField(value = search, onValueChange = { search = it })
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Selecionados: ${pending.size}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = onClear, enabled = pending.isNotEmpty()) { Text("Mostrar todos") }
                 }
-                if (filtered.isEmpty()) Text("Nenhum aplicativo encontrado.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (filtered.isEmpty()) StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                    modifier = Modifier.padding(vertical = 8.dp))
             }
             items(filtered, key = { it.packageName }) { app ->
                 Row(
@@ -494,7 +492,7 @@ internal fun HiddenAppsScreen(
                 HorizontalDivider()
             }
         }
-        if (error) Text("Não foi possível salvar. Tente novamente.", color = MaterialTheme.colorScheme.error)
+        if (error) StateNotice("Não foi possível salvar. Tente novamente.", error = true)
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = pending != saved) { Text("Descartar") }
             Button(onClick = onSave, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = pending != saved) { Text("Salvar") }

@@ -99,4 +99,74 @@ class ForegroundEventCursorTest {
         assertEquals(0L, recoveryQueryStart(10_000L, 0L, 0L))
     }
 
+    @Test fun screenRecoveryIncludesLastResumeOlderThanNormalWindow() {
+        val now = 1_000_000L
+        val lastResume = 100_000L
+        val start = reconciliationQueryStart(now, now - 15_000L, lastResume)
+        assertEquals(lastResume, start)
+        val events = listOf(ActivityTransition(lastResume, "app.protected", "Main", true))
+        assertEquals("app.protected", lastActiveActivity(events.filter { it.timestamp >= start })?.packageName)
+    }
+
+    @Test fun reconciliationKeepsHistoryBoundedAndRejectsFutureTimestamp() {
+        val now = 30_000_000L
+        assertEquals(now - 21_600_000L, reconciliationQueryStart(now, now - 15_000L, 1L))
+        assertEquals(now - 15_000L, reconciliationQueryStart(now, now - 15_000L, now + 1L))
+        assertEquals(now - 15_000L, reconciliationQueryStart(now, now - 15_000L, null))
+    }
+
+    @Test fun permissionLossAnchorKeepsEarlierKnownResumeForRecovery() {
+        val lostAt = 1_000_000L
+        val anchor = reconciliationQueryStart(lostAt, lostAt - 15_000L, 100_000L)
+        val restoredAt = 1_120_000L
+        assertEquals(100_000L, recoveryQueryStart(restoredAt, restoredAt - 15_000L, anchor))
+    }
+
+    @Test fun recoveredOldResumeBlocksAndInvalidatesPreviousAuthentication() {
+        val machine = GuardMachine("com.guardsent.app")
+        machine.updateProtected(setOf("com.example.protected"))
+        machine.onForeground("com.example.protected")
+        val oldSession = machine.blockedSession()
+        machine.reset()
+        val now = 1_000_000L
+        val start = reconciliationQueryStart(now, now - 15_000L, 100_000L)
+        val events = listOf(ActivityTransition(100_000L, "com.example.protected", "Main", true))
+        val current = lastActiveActivity(events.filter { it.timestamp >= start })
+        assertEquals(GuardMachine.Decision.SHOW, machine.onForeground(current?.packageName))
+        assertEquals(false, machine.releaseAfterAuthentication("com.example.protected", oldSession))
+    }
+
+    @Test fun recoveryDoesNotBlockAnAppThatWasPausedAfterItsLastResume() {
+        val start = reconciliationQueryStart(1_000_000L, 985_000L, 100_000L)
+        val events = listOf(
+            ActivityTransition(100_000L, "com.example.protected", "Main", true),
+            ActivityTransition(200_000L, "com.example.protected", "Main", false)
+        )
+        assertEquals(null, lastActiveActivity(events.filter { it.timestamp >= start }))
+    }
+
+    @Test fun startupReplaysAnActiveAppOpenedBeforeTheNormalWindow() {
+        val now = 1_000_000L
+        val events = listOf(ActivityTransition(100_000L, "com.example.protected", "Main", true))
+        val start = initialReconciliationQueryStart(now)
+        val machine = GuardMachine("com.guardsent.app")
+        machine.updateProtected(setOf("com.example.protected"))
+        val current = lastActiveActivity(events.filter { it.timestamp >= start })
+        assertEquals(GuardMachine.Decision.SHOW, machine.onForeground(current?.packageName))
+    }
+
+    @Test fun startupDoesNotBlockAnAppThatAlreadyPaused() {
+        val events = listOf(
+            ActivityTransition(100_000L, "com.example.protected", "Main", true),
+            ActivityTransition(200_000L, "com.example.protected", "Main", false)
+        )
+        val start = initialReconciliationQueryStart(1_000_000L)
+        assertEquals(null, lastActiveActivity(events.filter { it.timestamp >= start }))
+    }
+
+    @Test fun startupWindowIsBoundedAndNeverNegative() {
+        assertEquals(0L, initialReconciliationQueryStart(1_000L))
+        assertEquals(30_000_000L - 21_600_000L, initialReconciliationQueryStart(30_000_000L))
+    }
+
 }

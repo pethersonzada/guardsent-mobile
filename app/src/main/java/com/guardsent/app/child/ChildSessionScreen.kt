@@ -1,9 +1,11 @@
 package com.guardsent.app.child
 
+import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.app.role.RoleManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -12,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -75,6 +78,8 @@ import androidx.lifecycle.LifecycleOwner
 import com.guardsent.app.AdminProtectionHistory
 import com.guardsent.app.GuardsentDeviceAdminReceiver
 import com.guardsent.app.GuardState
+import com.guardsent.app.AppSearchField
+import com.guardsent.app.StateNotice
 import com.guardsent.app.HiddenAppsStore
 import com.guardsent.app.HomeAppIcon
 import com.guardsent.app.LaunchableApp
@@ -145,11 +150,11 @@ private fun ProtectPinScreen() {
 }
 
 @Composable
-private fun SecretPinField(value: String, onChange: (String) -> Unit, label: String, enabled: Boolean = true) {
+private fun SecretPinField(value: String, onChange: (String) -> Unit, label: String, enabled: Boolean = true, isError: Boolean = false) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(it.filter { c -> c in '0'..'9' }.take(ParentPinPolicy.MAX_DIGITS)) },
-        label = { Text(label) }, singleLine = true, enabled = enabled,
+        label = { Text(label) }, singleLine = true, enabled = enabled, isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         visualTransformation = PasswordVisualTransformation(),
         modifier = Modifier.fillMaxWidth()
@@ -239,6 +244,8 @@ internal fun ChildSessionSetupScreen(
     var changePin by remember { mutableStateOf(false) }
     var showAdvancedProtection by rememberSaveable { mutableStateOf(false) }
     var showParentCredentials by rememberSaveable { mutableStateOf(false) }
+    var showSessionEditor by rememberSaveable { mutableStateOf(false) }
+    var showProfileForm by rememberSaveable { mutableStateOf(false) }
     var createRecovery by remember { mutableStateOf(false) }
     var revokeRecovery by remember { mutableStateOf(false) }
     var recoverPin by remember { mutableStateOf(false) }
@@ -291,6 +298,7 @@ internal fun ChildSessionSetupScreen(
     }
     LaunchedEffect(Unit) { reloadProfiles() }
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
+    val editorVisible = showSessionEditor || (!loadingProfiles && !profileLoadFailed && savedProfiles.isEmpty())
     BackHandler(enabled = busy) { }
 
     if (changePin) ChangeParentPinDialog(runtime = runtime, onDismiss = { changePin = false })
@@ -403,7 +411,12 @@ internal fun ChildSessionSetupScreen(
                             Text("Crie um PIN parental", style = MaterialTheme.typography.titleMedium)
                             Text("Use de 6 a 12 dígitos que a criança não conheça. Guarde o PIN: ele não é o PIN do Android.", style = MaterialTheme.typography.bodyMedium)
                             SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
-                            SecretPinField(confirmation, { confirmation = it; message = "" }, "Confirmar PIN", !busy)
+                            SecretPinField(confirmation, { confirmation = it; message = "" }, "Confirmar PIN", !busy,
+                                isError = confirmation.isNotEmpty() && pin != confirmation)
+                            if (confirmation.isNotEmpty() && pin != confirmation) {
+                                Text("Os PINs ainda não coincidem.", color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                             Button(onClick = {
                                 if (busy || pin != confirmation) return@Button
                                 val entered = pin.toCharArray()
@@ -419,7 +432,117 @@ internal fun ChildSessionSetupScreen(
                 }
             } else if (pinStatus == ParentPinStatus.UNAVAILABLE) {
                 item { Text("PIN parental indisponível. A Guardsent não substituirá uma credencial existente sem autenticação.", color = MaterialTheme.colorScheme.error) }
-            } else {
+            }
+
+
+            if (notice.isNotBlank()) item { Text(notice, color = MaterialTheme.colorScheme.primary) }
+            if (message.isNotBlank()) item { StateNotice(message, error = true) }
+            if (pinStatus == ParentPinStatus.CONFIGURED && !canConfigure) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Prepare a sessão", style = MaterialTheme.typography.titleMedium)
+                            if (!roleHeld) {
+                                Text("Escolha a Guardsent Home como tela inicial para aplicar a lista de aplicativos permitidos.", style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = {
+                                    try {
+                                        val intent = if (roleManager?.isRoleAvailable(RoleManager.ROLE_HOME) == true)
+                                            roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME) else Intent(Settings.ACTION_HOME_SETTINGS)
+                                        chooseHome.launch(intent)
+                                    } catch (_: Exception) { message = "Não foi possível abrir o seletor de tela inicial." }
+                                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Escolher tela inicial") }
+                            }
+                            if (!ready) {
+                                Text("O monitoramento precisa das permissões de uso e sobreposição.", style = MaterialTheme.typography.bodyMedium)
+                                OutlinedButton(onClick = onPermissions, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Configurar permissões") }
+                            } else if (!monitoring) {
+                                OutlinedButton(onClick = {
+                                    try { onStartMonitoring() } catch (_: Exception) { message = "Não foi possível iniciar o monitoramento." }
+                                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ativar monitoramento") }
+                            }
+                        }
+                    }
+                }
+            }
+            if (pinStatus == ParentPinStatus.CONFIGURED) {
+                item {
+                    Text("Perfis salvos", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() })
+                    if (loadingProfiles) {
+                        Text("Carregando perfis salvos…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                    } else if (profileLoadFailed) {
+                        StateNotice("Não foi possível carregar os perfis salvos. Nenhuma alteração será permitida até a leitura funcionar. Os dados existentes foram preservados.", error = true)
+                        TextButton(onClick = { scope.launch { reloadProfiles() } }) { Text("Tentar novamente") }
+                    } else if (savedProfiles.isEmpty()) {
+                        StateNotice("Nenhum perfil salvo. Configure a sessão abaixo para criar um.")
+                    }
+                    if (!profileLoadFailed && !loadingProfiles) savedProfiles.forEach { profile ->
+                        Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${profile.minimumAge}–${profile.maximumAge} anos · " + (profile.durationMinutes?.let { "$it min" } ?: "Sem limite"), style = MaterialTheme.typography.bodyMedium)
+                        Button(
+                            onClick = {
+                                if (MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
+                                    message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
+                                else profileToStart = profile
+                            },
+                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed && profile.allowedPackages.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text("Iniciar sessão") }
+                        OutlinedButton(
+                            onClick = {
+                                profileName = profile.name
+                                editingProfileId = profile.id
+                                showSessionEditor = true
+                                showProfileForm = true
+                                minimumAge = profile.minimumAge.toString()
+                                maximumAge = profile.maximumAge.toString()
+                                allowed = profile.allowedPackages
+                                unavailableProfileApps = MonitoringProfilePolicy.unavailablePackages(profile, availablePackages)
+                                modeName = profile.timeMode.name
+                                duration = MonitoringProfilePolicy.durationInput(profile)
+                                unlimitedDuration = profile.durationMinutes == null
+                                if (profile.durationMinutes != null) {
+                                    customDuration = profile.durationMinutes !in setOf(30, 60, 120)
+                                } else {
+                                    customDuration = false
+                                }
+                            },
+                            enabled = canConfigure && !loadingProfiles && !profileLoadFailed,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Text("Editar perfil")
+                        }
+                        TextButton(
+                            onClick = { profileToDelete = profile },
+                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Excluir perfil", color = MaterialTheme.colorScheme.error) }
+                        }
+                        }
+                    }
+                    if (unavailableProfileApps.isNotEmpty()) {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Text("${unavailableProfileApps.size} aplicativo(s) do perfil estão ocultos ou indisponíveis e não serão permitidos nesta sessão.")
+                                TextButton(onClick = {
+                                    allowed = allowed.intersect(availablePackages)
+                                    unavailableProfileApps = emptySet()
+                                }) { Text("Entendi, usar aplicativos disponíveis") }
+                            }
+                        }
+                    }
+                    if (canConfigure && !loadingProfiles && !profileLoadFailed && savedProfiles.isNotEmpty()) {
+                        OutlinedButton(onClick = { showSessionEditor = !editorVisible; editingProfileId = null; showProfileForm = false },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text(if (editorVisible) "Fechar configuração" else "Configurar sessão personalizada")
+                        }
+                    }
+                }
+            }
+            if (pinStatus == ParentPinStatus.CONFIGURED) {
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -464,104 +587,19 @@ internal fun ChildSessionSetupScreen(
                     }
                 }
             }
-
-            if (notice.isNotBlank()) item { Text(notice, color = MaterialTheme.colorScheme.primary) }
-            if (message.isNotBlank()) item { Text(message, color = MaterialTheme.colorScheme.error) }
-            if (pinStatus == ParentPinStatus.CONFIGURED && !canConfigure) {
+            if (canConfigure && editorVisible) {
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Prepare a sessão", style = MaterialTheme.typography.titleMedium)
-                            if (!roleHeld) {
-                                Text("Escolha a Guardsent Home como tela inicial para aplicar a lista de aplicativos permitidos.", style = MaterialTheme.typography.bodyMedium)
-                                OutlinedButton(onClick = {
-                                    try {
-                                        val intent = if (roleManager?.isRoleAvailable(RoleManager.ROLE_HOME) == true)
-                                            roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME) else Intent(Settings.ACTION_HOME_SETTINGS)
-                                        chooseHome.launch(intent)
-                                    } catch (_: Exception) { message = "Não foi possível abrir o seletor de tela inicial." }
-                                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Escolher tela inicial") }
-                            }
-                            if (!ready) {
-                                Text("O monitoramento precisa das permissões de uso e sobreposição.", style = MaterialTheme.typography.bodyMedium)
-                                OutlinedButton(onClick = onPermissions, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Configurar permissões") }
-                            } else if (!monitoring) {
-                                OutlinedButton(onClick = {
-                                    try { onStartMonitoring() } catch (_: Exception) { message = "Não foi possível iniciar o monitoramento." }
-                                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ativar monitoramento") }
-                            }
-                        }
-                    }
+                    Text("Configurar sessão", style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() })
                 }
             }
-            if (pinStatus == ParentPinStatus.CONFIGURED) {
+            if (pinStatus == ParentPinStatus.CONFIGURED && canConfigure && editorVisible && !loadingProfiles && !profileLoadFailed) {
                 item {
-                    Text("Perfis salvos", style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.semantics { heading() })
-                    if (loadingProfiles) {
-                        Text("Carregando perfis salvos…")
-                    } else if (profileLoadFailed) {
-                        Text("Não foi possível carregar os perfis salvos. Nenhuma alteração será permitida até a leitura funcionar. Os dados existentes foram preservados.")
-                        TextButton(onClick = { scope.launch { reloadProfiles() } }) { Text("Tentar novamente") }
-                    } else if (savedProfiles.isEmpty()) {
-                        Text("Nenhum perfil salvo. Configure as regras abaixo para criar um.")
+                    TextButton(onClick = { showProfileForm = !showProfileForm },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (showProfileForm) "Ocultar dados do perfil" else "Salvar esta configuração como perfil")
                     }
-                    if (!profileLoadFailed && !loadingProfiles) savedProfiles.forEach { profile ->
-                        Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(profile.name, style = MaterialTheme.typography.titleMedium)
-                        Text("${profile.minimumAge}–${profile.maximumAge} anos · " + (profile.durationMinutes?.let { "$it min" } ?: "Sem limite"), style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(
-                            onClick = {
-                                profileName = profile.name
-                                editingProfileId = profile.id
-                                minimumAge = profile.minimumAge.toString()
-                                maximumAge = profile.maximumAge.toString()
-                                allowed = profile.allowedPackages
-                                unavailableProfileApps = MonitoringProfilePolicy.unavailablePackages(profile, availablePackages)
-                                modeName = profile.timeMode.name
-                                duration = MonitoringProfilePolicy.durationInput(profile)
-                                unlimitedDuration = profile.durationMinutes == null
-                                if (profile.durationMinutes != null) {
-                                    customDuration = profile.durationMinutes !in setOf(30, 60, 120)
-                                } else {
-                                    customDuration = false
-                                }
-                            },
-                            enabled = canConfigure && !loadingProfiles && !profileLoadFailed,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) {
-                            Text("Editar perfil")
-                        }
-                        Button(
-                            onClick = {
-                                if (MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
-                                    message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
-                                else profileToStart = profile
-                            },
-                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed && profile.allowedPackages.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        ) { Text("Iniciar sessão") }
-                        TextButton(
-                            onClick = { profileToDelete = profile },
-                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed,
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("Excluir perfil", color = MaterialTheme.colorScheme.error) }
-                        }
-                        }
-                    }
-                    if (unavailableProfileApps.isNotEmpty()) {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text("${unavailableProfileApps.size} aplicativo(s) do perfil estão ocultos ou indisponíveis e não serão permitidos nesta sessão.")
-                                TextButton(onClick = {
-                                    allowed = allowed.intersect(availablePackages)
-                                    unavailableProfileApps = emptySet()
-                                }) { Text("Entendi, usar aplicativos disponíveis") }
-                            }
-                        }
-                    }
-                    if (canConfigure && !loadingProfiles && !profileLoadFailed) {
+                    if (showProfileForm) {
                         if (editingProfileId != null) {
                             Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = { editingProfileId = null; profileName = "" }) {
@@ -600,9 +638,11 @@ internal fun ChildSessionSetupScreen(
                     }
                 }
             }
-            if (canConfigure) {
+            if (canConfigure && editorVisible) {
                 item {
                     Text("Duração da sessão", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                    Text("Escolha quanto tempo a sessão pode durar.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf("30" to "30 min", "60" to "1 h", "120" to "2 h").forEach { (value, label) ->
                             FilterChip(selected = !unlimitedDuration && !customDuration && duration == value,
@@ -625,8 +665,10 @@ internal fun ChildSessionSetupScreen(
                     ChildTimeMode.entries.forEach { option ->
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                                .background(if (mode == option) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                                    MaterialTheme.shapes.medium)
                                 .selectable(selected = mode == option, onClick = { modeName = option.name }, role = Role.RadioButton)
-                                .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                                .padding(vertical = 8.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             RadioButton(selected = mode == option, onClick = null)
@@ -643,12 +685,14 @@ internal fun ChildSessionSetupScreen(
                     Text("Bloqueios existentes continuam valendo. Telefone e recursos de recuperação permanecem acessíveis.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 6.dp))
-                    OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Pesquisar aplicativos") }, singleLine = true)
-                    if (filtered.isEmpty()) Text("Nenhum aplicativo disponível.", modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AppSearchField(value = search, onValueChange = { search = it })
+                    if (filtered.isEmpty()) StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                        modifier = Modifier.padding(vertical = 8.dp))
                 }
                 items(filtered, key = { it.packageName }) { app ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                        .background(if (app.packageName in selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                            MaterialTheme.shapes.small)
                         .toggleable(app.packageName in selected, role = Role.Checkbox, onValueChange = { checked ->
                             allowed = if (checked) allowed + app.packageName else allowed - app.packageName
                         }).padding(vertical = 8.dp, horizontal = 4.dp),
@@ -712,7 +756,7 @@ internal fun ChildSessionSetupScreen(
                 }
             }
         }
-        if (canConfigure) Button(
+        if (canConfigure && editorVisible) Button(
             onClick = { confirmStart = true },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp),
             enabled = selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()
@@ -755,7 +799,7 @@ private fun CredentialDialog(
                         Text("Usar biometria")
                     }
                 }
-                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+                if (message.isNotBlank()) StateNotice(message, error = true)
             }
         },
         confirmButton = {
@@ -792,7 +836,12 @@ private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) 
                 Text("Ao alterar o PIN, o código de recuperação anterior e a biometria parental serão desativados.")
                 SecretPinField(old, { old = it }, "PIN atual", !busy)
                 SecretPinField(new, { new = it }, "Novo PIN", !busy)
-                SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
+                SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy,
+                    isError = confirmation.isNotEmpty() && new != confirmation)
+                if (confirmation.isNotEmpty() && new != confirmation) {
+                    Text("Os PINs ainda não coincidem.", color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
             }
         },
@@ -942,6 +991,7 @@ internal fun ChildSessionActiveScreen(
     val activity = LocalActivity.current as? FragmentActivity
     var recoverPin by remember { mutableStateOf(false) }
     var recoveryNotice by remember { mutableStateOf("") }
+    var monitoringError by remember { mutableStateOf(false) }
     var pulse by remember { mutableLongStateOf(0L) }
     val needsClock = (observed as? ChildSessionResult.Running)?.session?.let { !it.expired && !it.unlimited } == true
     LaunchedEffect(needsClock) {
@@ -1083,16 +1133,26 @@ internal fun ChildSessionActiveScreen(
                     }
                 }
                 if (!monitored || !isGuardsentHome(context)) {
-                    Text("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.",
+                            modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
                     if (!connected && try {
                         UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
                     } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }) {
                         OutlinedButton(onClick = {
-                            try { ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java)) }
-                            catch (_: Exception) { }
+                            try {
+                                ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java))
+                                monitoringError = false
+                            } catch (_: Exception) { monitoringError = true }
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Reativar monitoramento") }
                     }
+                    if (monitoringError) StateNotice("Não foi possível reativar o monitoramento. Revise as permissões e tente novamente.", error = true)
                 }
                 Text("Ações do responsável", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 if (session.expired) Text("O tempo terminou. Os aplicativos continuam restritos até adicionar tempo ou encerrar a sessão.")
@@ -1105,7 +1165,7 @@ internal fun ChildSessionActiveScreen(
                     editingApps = true
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Alterar aplicativos permitidos") }
                 if (!session.unlimited) {
-                    Text("Adicionar tempo", style = MaterialTheme.typography.bodyMedium)
+                    Text("Adicionar tempo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     listOf(listOf(5, 15), listOf(30, 60)).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { amount ->
