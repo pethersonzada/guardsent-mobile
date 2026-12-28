@@ -22,6 +22,7 @@ internal class ForegroundEventCursor {
     }
 
     fun consume(events: List<ForegroundEvent>): List<ForegroundEvent> {
+        if (events.isEmpty()) return emptyList()
         val previousTimestamp = lastTimestamp
         val previousCounts = boundaryCounts
         val occurrences = mutableMapOf<ForegroundEvent, Int>()
