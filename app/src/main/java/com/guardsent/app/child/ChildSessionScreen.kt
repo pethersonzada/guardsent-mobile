@@ -542,6 +542,51 @@ internal fun ChildSessionSetupScreen(
                     }
                 }
             }
+            if (pinStatus == ParentPinStatus.CONFIGURED) {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { showParentCredentials = !showParentCredentials }) {
+                            Text(if (showParentCredentials) "Ocultar" else "Gerenciar")
+                        }
+                    }
+                }
+                if (showParentCredentials) item {
+                    TextButton(onClick = { changePin = true }) { Text("Alterar PIN") }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Biometria parental", style = MaterialTheme.typography.titleMedium)
+                            Text(if (biometricEnabled) "Ativa. Qualquer biometria forte cadastrada pode autorizar o gerenciamento."
+                                else "Desativada. O gerenciamento exige o PIN parental.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (biometricAvailable) OutlinedButton(onClick = { biometricChange = true; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(if (biometricEnabled) "Reconfigurar biometria" else "Ativar biometria")
+                            } else Text("Biometria forte indisponível neste aparelho. Use o PIN parental.", style = MaterialTheme.typography.bodySmall)
+                            if (biometricEnabled) TextButton(onClick = { biometricChange = false; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Exigir apenas PIN") }
+                        }
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Recuperação do PIN", style = MaterialTheme.typography.titleMedium)
+                            Text(if (recoveryConfigured) "Código ativo, de uso único." else
+                                "Gere um código de uso único e guarde-o fora deste aparelho.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = { createRecovery = true; notice = "" },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(if (recoveryConfigured) "Substituir código" else "Gerar código")
+                            }
+                            if (recoveryConfigured) {
+                                TextButton(onClick = { recoverPin = true; notice = "" },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Esqueci meu PIN") }
+                                TextButton(onClick = { revokeRecovery = true; notice = "" },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Desativar recuperação") }
+                            }
+                        }
+                    }
+                }
+            }
             if (canConfigure && editorVisible) {
                 item {
                     Text("Configurar sessão", style = MaterialTheme.typography.titleLarge,
@@ -663,51 +708,6 @@ internal fun ChildSessionSetupScreen(
             item {
                     Text("A restrição usa a Guardsent Home e o monitoramento. As configurações e rotas de recuperação do Android continuam acessíveis; não é um bloqueio administrativo do dispositivo.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (pinStatus == ParentPinStatus.CONFIGURED) {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { showParentCredentials = !showParentCredentials }) {
-                            Text(if (showParentCredentials) "Ocultar" else "Gerenciar")
-                        }
-                    }
-                }
-                if (showParentCredentials) item {
-                    TextButton(onClick = { changePin = true }) { Text("Alterar PIN") }
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Biometria parental", style = MaterialTheme.typography.titleMedium)
-                            Text(if (biometricEnabled) "Ativa. Qualquer biometria forte cadastrada pode autorizar o gerenciamento."
-                                else "Desativada. O gerenciamento exige o PIN parental.",
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (biometricAvailable) OutlinedButton(onClick = { biometricChange = true; notice = "" },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                Text(if (biometricEnabled) "Reconfigurar biometria" else "Ativar biometria")
-                            } else Text("Biometria forte indisponível neste aparelho. Use o PIN parental.", style = MaterialTheme.typography.bodySmall)
-                            if (biometricEnabled) TextButton(onClick = { biometricChange = false; notice = "" },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Exigir apenas PIN") }
-                        }
-                    }
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Recuperação do PIN", style = MaterialTheme.typography.titleMedium)
-                            Text(if (recoveryConfigured) "Código ativo, de uso único." else
-                                "Gere um código de uso único e guarde-o fora deste aparelho.",
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedButton(onClick = { createRecovery = true; notice = "" },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                Text(if (recoveryConfigured) "Substituir código" else "Gerar código")
-                            }
-                            if (recoveryConfigured) {
-                                TextButton(onClick = { recoverPin = true; notice = "" },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Esqueci meu PIN") }
-                                TextButton(onClick = { revokeRecovery = true; notice = "" },
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Desativar recuperação") }
-                            }
-                        }
-                    }
                 }
             }
             item {

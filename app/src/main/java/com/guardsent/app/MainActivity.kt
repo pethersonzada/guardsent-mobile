@@ -895,6 +895,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                 "aplicativos" -> Column(
                     Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
                 ) {
+                    LazyColumn(Modifier.weight(1f)) {
+                        item {
                     Spacer(Modifier.height(12.dp))
                     Text("Bloquear aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     Text(
@@ -945,7 +947,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         StateNotice(if (appSearch.isBlank()) "Nenhum aplicativo disponível para proteção."
                             else "Nenhum aplicativo encontrado. Tente outra busca.", modifier = Modifier.padding(vertical = 8.dp))
                     }
-                    LazyColumn(Modifier.weight(1f)) {
+                        }
                         items(filteredApps, key = { it.packageName }) { app ->
                             androidx.compose.material3.Surface(
                                 modifier = Modifier.fillMaxWidth(),
