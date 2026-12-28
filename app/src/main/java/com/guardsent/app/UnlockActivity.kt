@@ -212,11 +212,23 @@ class UnlockActivity : FragmentActivity() {
         }
         screenReadyNotified = true
         // Keep the overlay until the authentication window has actually gained focus.
-        startService(Intent(this, UsageGuardService::class.java).apply {
-            action = UsageGuardService.ACTION_AUTH_SCREEN_VISIBLE
-            putExtra(EXTRA_PACKAGE, target)
-            putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
-        })
+        try {
+            startService(Intent(this, UsageGuardService::class.java).apply {
+                action = UsageGuardService.ACTION_AUTH_SCREEN_VISIBLE
+                putExtra(EXTRA_PACKAGE, target)
+                putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
+            })
+        } catch (_: IllegalStateException) {
+            // The foreground monitor may be stopped while this Activity gains focus.
+            // Do not authenticate without the service observing the lock window.
+            screenReadyNotified = false
+            finish()
+            return
+        } catch (_: SecurityException) {
+            screenReadyNotified = false
+            finish()
+            return
+        }
         if (authenticationAvailable && !autoPromptAttempted) {
             autoPromptAttempted = true
             window.decorView.post { showPrompt() }
