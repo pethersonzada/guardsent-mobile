@@ -650,11 +650,11 @@ class UsageGuardService : Service() {
         try {
             windowManager.updateViewLayout(view, params)
         } catch (_: IllegalArgumentException) {
-            // The existing overlay remains attached; restore the normal focus state
-            // when the authentication launch times out.
+            // Keep the blocked session and let the next poll retry focus restoration.
             awaitingAuthWindow = false
             handler.removeCallbacks(authWindowTimeout)
-            showOverlay()
+            overlayPackage?.let { overlayHealth.attachmentFailed(it, overlaySession) }
+            publishOverlayHealth()
         } catch (_: SecurityException) {
             awaitingAuthWindow = false
             handler.removeCallbacks(authWindowTimeout)
