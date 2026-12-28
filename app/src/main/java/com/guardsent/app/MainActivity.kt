@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -1402,25 +1403,36 @@ private fun UpdateSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Atualizações", style = MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.semantics { heading() })
-            Surface(shape = androidx.compose.foundation.shape.CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(64.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(if (updateAvailable) Icons.Outlined.Update else Icons.Outlined.Shield,
-                        contentDescription = null, modifier = Modifier.size(32.dp))
+            Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = androidx.compose.foundation.shape.CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(48.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(if (updateAvailable) Icons.Outlined.Update else Icons.Outlined.Shield,
+                                contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(24.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(when {
+                            state.checking -> "Verificando atualizações"
+                            state.downloading -> "Baixando atualização"
+                            state.preparingInstall -> "Preparando instalação"
+                            state.error != null -> "Não foi possível concluir a atualização"
+                            updateAvailable -> "Atualização disponível"
+                            state.lastCheckedAt > 0L -> "Seu Guardsent está atualizado"
+                            else -> "Verifique se há atualizações"
+                        }, style = MaterialTheme.typography.titleLarge)
+                        Text("Versão instalada: ${state.installedVersionName}",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            Text(when {
-                state.checking -> "Verificando atualizações"
-                state.downloading -> "Baixando atualização"
-                state.preparingInstall -> "Preparando instalação"
-                state.error != null -> "Não foi possível concluir a atualização"
-                updateAvailable -> "Atualização disponível"
-                state.lastCheckedAt > 0L -> "Seu Guardsent está atualizado"
-                else -> "Verifique se há atualizações"
-            }, style = MaterialTheme.typography.headlineMedium)
-            Text("Versão instalada: ${state.installedVersionName}",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.checking || state.preparingInstall) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             if (state.error != null) {
                 StateNotice("Falha: ${state.error}", error = true)
             }
@@ -1442,8 +1454,8 @@ private fun UpdateSettingsScreen(
             ) {
                 Text("Preferências de atualização", modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Start)
-                Icon(Icons.Outlined.ChevronRight,
-                    contentDescription = if (preferencesExpanded) "Recolher" else "Expandir")
+                Icon(Icons.Outlined.ChevronRight, modifier = Modifier.rotate(if (preferencesExpanded) 90f else 0f),
+                    contentDescription = null)
             }
             if (preferencesExpanded) {
         var confirmExperimental by remember { mutableStateOf(false) }
@@ -1491,7 +1503,7 @@ private fun UpdateSettingsScreen(
                 state.downloading -> "Baixando atualização…"
                 state.error != null -> "Falha: ${state.error}"
                 state.downloadedFile != null -> "Atualização validada, pronta para instalar"
-                state.available != null -> "Versão ${state.available.versionName} disponível"
+                updateAvailable && state.available != null -> "Versão ${state.available.versionName} disponível"
                 state.lastCheckedAt <= 0L -> "Nenhuma verificação realizada"
                 else -> "Nenhuma atualização disponível"
             },
@@ -1524,7 +1536,7 @@ private fun UpdateSettingsScreen(
             }
         state.available?.takeIf { updateAvailable }?.let { release ->
             HorizontalDivider()
-            Text("Versão disponível: ${release.versionName} (${UpdateChannel.fromTag(release.tagName)?.label})")
+            Text("Versão disponível: ${release.versionName} · ${UpdateChannel.fromTag(release.tagName)?.label ?: state.channel.label}")
             Text("Novidades", style = MaterialTheme.typography.titleMedium)
             Text(release.changelog.ifBlank { "Sem changelog publicado." })
 

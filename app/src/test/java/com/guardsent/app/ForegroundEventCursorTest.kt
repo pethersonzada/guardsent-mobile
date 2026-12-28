@@ -122,4 +122,27 @@ class ForegroundEventCursorTest {
         assertEquals(100_000L, recoveryQueryStart(restoredAt, restoredAt - 15_000L, anchor))
     }
 
+    @Test fun recoveredOldResumeBlocksAndInvalidatesPreviousAuthentication() {
+        val machine = GuardMachine("com.guardsent.app")
+        machine.updateProtected(setOf("com.example.protected"))
+        machine.onForeground("com.example.protected")
+        val oldSession = machine.blockedSession()
+        machine.reset()
+        val now = 1_000_000L
+        val start = reconciliationQueryStart(now, now - 15_000L, 100_000L)
+        val events = listOf(ActivityTransition(100_000L, "com.example.protected", "Main", true))
+        val current = lastActiveActivity(events.filter { it.timestamp >= start })
+        assertEquals(GuardMachine.Decision.SHOW, machine.onForeground(current?.packageName))
+        assertEquals(false, machine.releaseAfterAuthentication("com.example.protected", oldSession))
+    }
+
+    @Test fun recoveryDoesNotBlockAnAppThatWasPausedAfterItsLastResume() {
+        val start = reconciliationQueryStart(1_000_000L, 985_000L, 100_000L)
+        val events = listOf(
+            ActivityTransition(100_000L, "com.example.protected", "Main", true),
+            ActivityTransition(200_000L, "com.example.protected", "Main", false)
+        )
+        assertEquals(null, lastActiveActivity(events.filter { it.timestamp >= start }))
+    }
+
 }
