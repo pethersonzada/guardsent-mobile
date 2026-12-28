@@ -19,3 +19,19 @@ Comparação: https://github.com/pethersonzada/guardsent-mobile/compare/main...f
 Não substituir arquivos atuais por versões antigas: isso pode reverter correções de segurança, validação de releases e publicação. As funcionalidades de atualização, configuração e testes já estão representadas na `main`; o trabalho restante é identificar algum comportamento específico que ainda não esteja coberto, com teste de regressão antes de portar.
 
 Esta documentação preserva a referência e o inventário; não afirma que os 9 commits antigos foram reintegrados ou que todas as diferenças funcionais foram auditadas. Não publicar release com base nesta auditoria.
+
+## Comparação funcional dos componentes de atualização (28/12/2026)
+
+Comparação direta do conteúdo no commit antigo `f0ce905` e na `main` após o PR #82:
+
+- **Validação de APK (`UpdateSecurity.kt`)**: ambas as versões verificam origem oficial, SHA-256, identificador de pacote, incremento de `versionCode` e compatibilidade de assinatura. Não foi identificada função exclusiva da versão antiga a recuperar neste componente.
+- **Cliente de releases (`ReleaseClient.kt`)**: a implementação atual adiciona seleção de canal de atualização e `Mutex` para serializar downloads. O código antigo consulta apenas o endpoint de última release. Preservar a implementação atual.
+- **Controle de instalação (`UpdateController.kt`)**: a implementação atual inclui recuperação de APK previamente baixado, `installJob`, proteção contra operações simultâneas e troca de canal. A versão antiga apaga APKs ao abrir o aplicativo. Não restaurar esse comportamento.
+- **Persistência (`UpdateStore.kt`)**: a versão atual mantém seleção de canal, revisão de seleção e operações sincronizadas; a antiga não possui essas proteções. Preservar a versão atual.
+- **Trabalho em segundo plano (`UpdateWork.kt`)**: ambas possuem `UpdateWorker` e agendamento de verificações. Não foi identificada funcionalidade exclusiva a portar a partir da comparação das APIs.
+
+### Resultado e limites
+
+Nos cinco componentes acima, **não foi identificada funcionalidade ausente na `main` que justifique restaurar a implementação antiga**. Esta conclusão se refere às interfaces e fluxos inspecionados, não equivale a teste de regressão nem a equivalência semântica de todos os ramos internos.
+
+**Pendente:** comparar em detalhe os fluxos de interface (`MainActivity.kt`), manifesto, configuração Gradle, workflows e documentação; verificar se algum comportamento exclusivo ainda é desejável. Antes de qualquer porte, adicionar testes específicos. Não recuperar workflows antigos de publicação que possam gerar releases fora da política de pré-releases públicas.
