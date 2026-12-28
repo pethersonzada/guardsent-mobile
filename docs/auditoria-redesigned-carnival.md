@@ -35,3 +35,12 @@ Comparação direta do conteúdo no commit antigo `f0ce905` e na `main` após o 
 Nos cinco componentes acima, **não foi identificada funcionalidade ausente na `main` que justifique restaurar a implementação antiga**. Esta conclusão se refere às interfaces e fluxos inspecionados, não equivale a teste de regressão nem a equivalência semântica de todos os ramos internos.
 
 **Pendente:** comparar em detalhe os fluxos de interface (`MainActivity.kt`), manifesto, configuração Gradle, workflows e documentação; verificar se algum comportamento exclusivo ainda é desejável. Antes de qualquer porte, adicionar testes específicos. Não recuperar workflows antigos de publicação que possam gerar releases fora da política de pré-releases públicas.
+
+## Auditoria adicional de configuração e publicação
+
+- `.github/workflows/android-ci.yml`: a `main` mantém compilação, testes, lint e análise de APK, e adiciona `scripts/test-release-policy.sh`. Não restaurar o workflow antigo.
+- `.github/workflows/publish-release.yml`: a `main` acrescenta seleção de canal, validação de versão e histórico, verificação de gates e grupo de concorrência para publicação. A versão antiga tem menos barreiras. Não restaurar.
+- `app/build.gradle.kts`: mesmo `applicationId`, `compileSdk` e `targetSdk`; a versão antiga usa valores padrão `versionCode=2` e `versionName=0.2.0`, inferiores aos valores atuais. Não reverter.
+- `AndroidManifest.xml`: a `main` possui componentes e permissões adicionais para biometria, monitoramento, launcher e proteção. Restaurar o manifesto antigo removeria funcionalidades atuais.
+
+**Conclusão parcial:** nenhum dos quatro arquivos examinados contém melhoria antiga que justifique substituição integral. A análise da interface `MainActivity.kt` e do histórico detalhado de commits permanece pendente. Esta auditoria não executou testes locais.
