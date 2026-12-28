@@ -1095,8 +1095,15 @@ internal fun ChildSessionActiveScreen(
                     }
                 }
                 if (!monitored || !isGuardsentHome(context)) {
-                    Text("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.",
+                            modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
                     if (!connected && try {
                         UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
                     } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }) {

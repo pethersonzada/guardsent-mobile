@@ -576,7 +576,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     onDownload = updates::startDownload,
                     onCancelDownload = updates::cancelDownload,
                     onInstall = { updates.install(context as Activity) },
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
+                    modifier = Modifier.fillMaxSize().padding(padding)
                 )
                 "bloqueios" -> Column(
                     Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
@@ -676,7 +676,12 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.VisibilityOff, "Ocultar aplicativos",
                             "Tela inicial opcional da Guardsent", onClick = { navigate("ocultar") })
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    }
+                    Text("Preferências", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                    ) {
                         SettingsEntry(Icons.Outlined.Brush, "Aparência",
                             "${appearanceModeLabel(theme)} · ${activePalette.label}",
                             onClick = { navigate("aparencia") })
@@ -749,21 +754,6 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text("Segurança e permissões", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Biometria e PIN do dispositivo", style = MaterialTheme.typography.titleLarge)
-                            Text("Use sua biometria ou senha do Android para acessar a Guardsent.")
-                        }
-                    }
-                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Outlined.Shield, contentDescription = null)
-                            Text("Desinstalação e limites de proteção", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                            Text("A Guardsent exige autenticação para acessar suas configurações, mas não pode exigir biometria ou PIN antes de ser desinstalada pelo Android.")
-                            Text("Quem tem acesso às configurações do dispositivo pode remover a Guardsent ou revogar suas permissões. Nesses casos, o monitoramento deixa de funcionar.")
-                            Text("Para supervisão familiar, configure os recursos oficiais de controle parental do Android. A Guardsent não interfere na tela de desinstalação do sistema.", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
                     Text("Permissões", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     val grantedCount = listOf(usageGranted, overlayGranted, notificationGranted).count { it }
                     Text("$grantedCount de 3 permissões concedidas",
@@ -831,6 +821,22 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             }) { Text("Abrir detalhes do Guardsent") }
                         }
                     }
+                    Text("Segurança do dispositivo", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Biometria e PIN do dispositivo", style = MaterialTheme.typography.titleLarge)
+                            Text("Use sua biometria ou senha do Android para acessar a Guardsent.")
+                        }
+                    }
+                    androidx.compose.material3.OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.Shield, contentDescription = null)
+                            Text("Desinstalação e limites de proteção", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                            Text("A Guardsent exige autenticação para acessar suas configurações, mas não pode exigir biometria ou PIN antes de ser desinstalada pelo Android.")
+                            Text("Quem tem acesso às configurações do dispositivo pode remover a Guardsent ou revogar suas permissões. Nesses casos, o monitoramento deixa de funcionar.")
+                            Text("Para supervisão familiar, configure os recursos oficiais de controle parental do Android. A Guardsent não interfere na tela de desinstalação do sistema.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
                 "aplicativos" -> Column(
                     Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)
@@ -893,7 +899,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             androidx.compose.material3.Surface(
                                 onClick = { pendingApps = if (app.packageName in pendingApps) pendingApps - app.packageName else pendingApps + app.packageName },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = MaterialTheme.shapes.small
+                                shape = MaterialTheme.shapes.small,
+                                color = if (app.packageName in pendingApps) MaterialTheme.colorScheme.secondaryContainer
+                                    else Color.Transparent
                             ) {
                             androidx.compose.foundation.layout.Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 8.dp),
@@ -1173,7 +1181,13 @@ private fun SettingsEntry(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.size(44.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(24.dp))
+                }
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1259,7 +1273,12 @@ private fun PermissionActionRow(
     granted: Boolean,
     onClick: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1282,6 +1301,7 @@ private fun PermissionActionRow(
         }) {
             Text("Abrir configurações")
         }
+    }
     }
 }
 
@@ -1306,7 +1326,6 @@ private fun UpdateSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Atualizações", style = MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.semantics { heading() })
-            Spacer(Modifier.height(24.dp))
             Surface(shape = androidx.compose.foundation.shape.CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(64.dp)) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1329,26 +1348,6 @@ private fun UpdateSettingsScreen(
             if (state.error != null) {
                 Text("Falha: ${state.error}", color = MaterialTheme.colorScheme.error)
             }
-            Button(onClick = {
-                when {
-                    state.checking || state.downloading || state.preparingInstall -> Unit
-                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> onCheck()
-                    updateAvailable && state.downloadedFile != null -> onInstall()
-                    updateAvailable -> onDownload()
-                    else -> onCheck()
-                }
-            }, enabled = !busy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Text(when {
-                    state.checking -> "Verificando…"
-                    state.preparingInstall -> "Validando…"
-                    state.downloading -> "Baixando…"
-                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> "Tentar novamente"
-                    updateAvailable && state.downloadedFile != null -> "Instalar atualização"
-                    updateAvailable -> "Baixar e instalar"
-                    else -> "Verificar atualizações"
-                })
-            }
             if (state.downloading) {
                 if (state.totalBytes > 0L) {
                     LinearProgressIndicator(progress = { (state.downloadedBytes.toFloat() / state.totalBytes.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
@@ -1359,7 +1358,6 @@ private fun UpdateSettingsScreen(
                 }
                 androidx.compose.material3.TextButton(onClick = onCancelDownload) { Text("Cancelar download") }
             }
-            Spacer(Modifier.height(24.dp))
             androidx.compose.material3.TextButton(
                 onClick = { preferencesExpanded = !preferencesExpanded },
                 modifier = Modifier.fillMaxWidth()
@@ -1455,6 +1453,30 @@ private fun UpdateSettingsScreen(
         }
         }
 
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            Button(onClick = {
+                when {
+                    state.checking || state.downloading || state.preparingInstall -> Unit
+                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> onCheck()
+                    updateAvailable && state.downloadedFile != null -> onInstall()
+                    updateAvailable -> onDownload()
+                    else -> onCheck()
+                }
+            }, enabled = !busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Text(when {
+                    state.checking -> "Verificando…"
+                    state.preparingInstall -> "Validando…"
+                    state.downloading -> "Baixando…"
+                    state.error != null && (state.errorStage == "check" || !updateAvailable) -> "Tentar novamente"
+                    updateAvailable && state.downloadedFile != null -> "Instalar atualização"
+                    updateAvailable -> "Baixar e instalar"
+                    else -> "Verificar atualizações"
+                })
+            }
+            }
+        }
 
     }
 }

@@ -338,10 +338,13 @@ internal fun GuardHomeScreen(
                     style = MaterialTheme.typography.bodyMedium)
             }
             if (visible.isEmpty()) {
-                Surface(modifier = Modifier.weight(1f).fillMaxWidth(), color = androidx.compose.ui.graphics.Color.Transparent) {
-                    Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
-                        modifier = Modifier.padding(top = 16.dp), color = androidx.compose.ui.graphics.Color.White,
-                        style = MaterialTheme.typography.bodyLarge.copy(shadow = androidx.compose.ui.graphics.Shadow(color = androidx.compose.ui.graphics.Color.Black, blurRadius = 6f)))
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
+                        Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center)
+                    }
                 }
             } else {
                 LazyVerticalGrid(
