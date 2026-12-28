@@ -218,7 +218,7 @@ class UsageGuardService : Service() {
                 val events = usage.queryEvents(start, now)
                 val event = reusableUsageEvent
                 val batch = mutableListOf<ForegroundEvent>()
-                val transitions = mutableListOf<ActivityTransition>()
+                val transitions = if (reconcile) mutableListOf<ActivityTransition>() else null
                 while (events.hasNextEvent()) {
                     events.getNextEvent(event)
                     val resumed = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED
@@ -232,10 +232,8 @@ class UsageGuardService : Service() {
                         event.className != MainActivity::class.java.name &&
                         event.className != GuardHomeActivity::class.java.name
                     ) continue
-                    if (reconcile) {
-                        transitions.add(ActivityTransition(event.timeStamp, foregroundPackage,
-                            event.className.orEmpty(), resumed))
-                    }
+                    transitions?.add(ActivityTransition(event.timeStamp, foregroundPackage,
+                        event.className.orEmpty(), resumed))
                     if (resumed) {
                         batch.add(ForegroundEvent(event.timeStamp, foregroundPackage, event.className.orEmpty()))
                     }
@@ -252,7 +250,7 @@ class UsageGuardService : Service() {
                 if (reconcile) {
                     // Historical resumes can belong to apps that have already left.
                     // Reconcile only the final active activity, never replay old blocks.
-                    lastForegroundPackage = lastActiveActivity(transitions)?.packageName
+                    lastForegroundPackage = lastActiveActivity(transitions.orEmpty())?.packageName
                     action = GuardState.machine.onForeground(lastForegroundPackage)
                 } else {
                     for (foreground in accepted) {
