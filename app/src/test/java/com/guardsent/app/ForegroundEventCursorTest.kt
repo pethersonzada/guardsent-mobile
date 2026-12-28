@@ -99,4 +99,27 @@ class ForegroundEventCursorTest {
         assertEquals(0L, recoveryQueryStart(10_000L, 0L, 0L))
     }
 
+    @Test fun screenRecoveryIncludesLastResumeOlderThanNormalWindow() {
+        val now = 1_000_000L
+        val lastResume = 100_000L
+        val start = reconciliationQueryStart(now, now - 15_000L, lastResume)
+        assertEquals(lastResume, start)
+        val events = listOf(ActivityTransition(lastResume, "app.protected", "Main", true))
+        assertEquals("app.protected", lastActiveActivity(events.filter { it.timestamp >= start })?.packageName)
+    }
+
+    @Test fun reconciliationKeepsHistoryBoundedAndRejectsFutureTimestamp() {
+        val now = 30_000_000L
+        assertEquals(now - 21_600_000L, reconciliationQueryStart(now, now - 15_000L, 1L))
+        assertEquals(now - 15_000L, reconciliationQueryStart(now, now - 15_000L, now + 1L))
+        assertEquals(now - 15_000L, reconciliationQueryStart(now, now - 15_000L, null))
+    }
+
+    @Test fun permissionLossAnchorKeepsEarlierKnownResumeForRecovery() {
+        val lostAt = 1_000_000L
+        val anchor = reconciliationQueryStart(lostAt, lostAt - 15_000L, 100_000L)
+        val restoredAt = 1_120_000L
+        assertEquals(100_000L, recoveryQueryStart(restoredAt, restoredAt - 15_000L, anchor))
+    }
+
 }

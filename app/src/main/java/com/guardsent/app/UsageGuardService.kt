@@ -155,7 +155,9 @@ class UsageGuardService : Service() {
             if (!permissionsAvailable) {
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
-                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
+                    permissionRecoveryStart = System.currentTimeMillis().let { now ->
+                        reconciliationQueryStart(now, maxOf(0L, now - 15_000L), eventCursor.lastTimestamp)
+                    }
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
@@ -193,7 +195,9 @@ class UsageGuardService : Service() {
                 // Include transitions missed while permissions were revoked. A fixed
                 // 15-second window can miss an app that stayed open during recovery.
                 val recoveryStart = permissionRecoveryStart
-                val start = recoveryQueryStart(now, eventCursor.queryStart(now, 15_000L), recoveryStart)
+                val normalStart = eventCursor.queryStart(now, 15_000L)
+                val reconcileStart = if (reconcile) reconciliationQueryStart(now, normalStart, eventCursor.lastTimestamp) else normalStart
+                val start = recoveryQueryStart(now, reconcileStart, recoveryStart)
                 val events = usage.queryEvents(start, now)
                 val event = UsageEvents.Event()
                 val batch = mutableListOf<ForegroundEvent>()
@@ -269,7 +273,9 @@ class UsageGuardService : Service() {
                 // queryEvents. Do not silently discard the foreground warning.
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
-                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
+                    permissionRecoveryStart = System.currentTimeMillis().let { now ->
+                        reconciliationQueryStart(now, maxOf(0L, now - 15_000L), eventCursor.lastTimestamp)
+                    }
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
@@ -277,7 +283,9 @@ class UsageGuardService : Service() {
                 // The usage-event provider can become unavailable during profile changes.
                 if (!permissionHealthDegraded) {
                     permissionHealthDegraded = true
-                    permissionRecoveryStart = maxOf(0L, System.currentTimeMillis() - 15_000L)
+                    permissionRecoveryStart = System.currentTimeMillis().let { now ->
+                        reconciliationQueryStart(now, maxOf(0L, now - 15_000L), eventCursor.lastTimestamp)
+                    }
                     invalidateTemporaryAccess()
                     publishOverlayHealth()
                 }
