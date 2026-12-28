@@ -594,4 +594,13 @@ class GuardMachineTest {
         assertEquals("com.test.second", m.blockedPackage())
         assertTrue(m.isBlockedSession("com.test.second", m.blockedSession()))
     }
+    @Test fun monitorRestartDoesNotRestorePreviousTemporaryUnlock() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        assertTrue(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+        m.reset()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertEquals(pkg, m.blockedPackage())
+    }
 }
