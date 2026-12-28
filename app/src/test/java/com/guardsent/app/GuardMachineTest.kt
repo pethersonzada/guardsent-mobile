@@ -647,4 +647,17 @@ class GuardMachineTest {
         assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
         assertFalse(m.releaseAfterAuthentication(pkg, m.blockedSession()))
     }
+    @Test fun recoveryClearsTimedReleaseEvenBeforeItsExpiration() {
+        var now = 1_000L
+        val m = GuardMachine("com.guardsent.app") { now }
+        val pkg = "com.test.protected"
+        m.updateProtected(setOf(pkg))
+        m.updateRelockMinutes(mapOf(pkg to 5))
+        m.onForeground(pkg)
+        assertTrue(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+        now += 1_000L
+        assertEquals(GuardMachine.Decision.IGNORE, m.onForeground(pkg))
+        m.reset()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+    }
 }
