@@ -1143,17 +1143,39 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 }
                             }
                             Spacer(Modifier.height(20.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                androidx.compose.material3.OutlinedButton(onClick = { navigate("bloqueios") }) { Text("Bloqueios") }
-                                androidx.compose.material3.OutlinedButton(onClick = { navigate("crianca") }) { Text("Modo criança") }
-                                androidx.compose.material3.OutlinedButton(onClick = { navigate("ocultar") }) { Text("Ocultar aplicativos") }
-                                androidx.compose.material3.OutlinedButton(onClick = { navigate("seguranca") }) { Text("Permissões") }
+                            Text("Central de recursos", modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.height(8.dp))
+                            val shortcuts = listOf(
+                                Triple("aplicativos", "Aplicativos", "${selected.size} selecionados"),
+                                Triple("bloqueios", "Bloqueios", "Gerenciar regras"),
+                                Triple("crianca", "Modo criança", "Sessões e limites"),
+                                Triple("crianca", "Perfis", homeProfileSummary),
+                                Triple("ocultar", "Ocultar apps", "Guardsent Home"),
+                                Triple("seguranca", "Permissões", if (ready) "Essenciais concedidas" else "Revisão necessária"),
+                                Triple("seguranca", "Monitoramento", if (connected) "Em execução" else "Desativado"),
+                                Triple("atualizacoes", "Atualizações", if (newRelease != null) "Nova versão disponível" else "Verificar versões"),
+                                Triple("aparencia", "Aparência", "Tema e cores"),
+                                Triple("configuracoes", "Configurações", "Todas as opções")
+                            )
+                            shortcuts.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    pair.forEach { (destination, title, description) ->
+                                        androidx.compose.material3.OutlinedCard(
+                                            onClick = { navigate(destination) },
+                                            modifier = Modifier.weight(1f).heightIn(min = 104.dp)
+                                        ) {
+                                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(title, style = MaterialTheme.typography.titleMedium)
+                                                Text(description, style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                            }
+                                        }
+                                    }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.height(10.dp))
                             }
-                            Text(homeProfileSummary, modifier = Modifier.padding(top = 8.dp),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(20.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
