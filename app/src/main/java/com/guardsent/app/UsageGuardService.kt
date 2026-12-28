@@ -31,6 +31,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.graphics.drawable.GradientDrawable
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.guardsent.app.child.ChildRuntime
 
@@ -457,7 +458,7 @@ class UsageGuardService : Service() {
             }
         fun addAction(view: TextView) {
             layout.addView(view, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) })
         }
         blockedPackage.let { target ->
@@ -528,9 +529,18 @@ class UsageGuardService : Service() {
                 WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.OPAQUE
         )
+        // Keep every action reachable at large font scales while retaining an opaque,
+        // full-screen secure window over the protected application.
+        val overlayRoot = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(Color.BLACK)
+            addView(layout, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
         try {
-            windowManager.addView(layout, params)
-            overlay = layout
+            windowManager.addView(overlayRoot, params)
+            overlay = overlayRoot
             overlayPackage = blockedPackage
             overlaySession = blockedSession
             overlayHealth.attached(blockedPackage, blockedSession)

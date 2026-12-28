@@ -268,12 +268,21 @@ internal class UpdateController(context: Context) {
         val release = _state.value.available ?: return
         if (!store.selection().channel.accepts(release.tagName)) return
         if (!activity.packageManager.canRequestPackageInstalls()) {
-            activity.startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${activity.packageName}")
+            try {
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${activity.packageName}")
+                    )
                 )
-            )
+                _state.value = _state.value.copy(error = null, errorStage = null)
+            } catch (_: ActivityNotFoundException) {
+                _state.value = _state.value.copy(error = "A configuração de instalação não está disponível neste aparelho.", errorStage = "install")
+            } catch (_: SecurityException) {
+                _state.value = _state.value.copy(error = "Não foi possível abrir a permissão de instalação.", errorStage = "install")
+            } catch (_: IllegalStateException) {
+                _state.value = _state.value.copy(error = "Não foi possível abrir a permissão de instalação.", errorStage = "install")
+            }
             return
         }
         installJob = scope.launch {
