@@ -244,6 +244,7 @@ internal fun ChildSessionSetupScreen(
     var changePin by remember { mutableStateOf(false) }
     var showAdvancedProtection by rememberSaveable { mutableStateOf(false) }
     var showParentCredentials by rememberSaveable { mutableStateOf(false) }
+    var showSessionEditor by rememberSaveable { mutableStateOf(false) }
     var createRecovery by remember { mutableStateOf(false) }
     var revokeRecovery by remember { mutableStateOf(false) }
     var recoverPin by remember { mutableStateOf(false) }
@@ -296,6 +297,7 @@ internal fun ChildSessionSetupScreen(
     }
     LaunchedEffect(Unit) { reloadProfiles() }
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
+    val editorVisible = showSessionEditor || (!loadingProfiles && !profileLoadFailed && savedProfiles.isEmpty())
     BackHandler(enabled = busy) { }
 
     if (changePin) ChangeParentPinDialog(runtime = runtime, onDismiss = { changePin = false })
@@ -509,12 +511,13 @@ internal fun ChildSessionSetupScreen(
                     Text("Perfis salvos", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() })
                     if (loadingProfiles) {
-                        Text("Carregando perfis salvos…")
+                        Text("Carregando perfis salvos…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                     } else if (profileLoadFailed) {
-                        Text("Não foi possível carregar os perfis salvos. Nenhuma alteração será permitida até a leitura funcionar. Os dados existentes foram preservados.")
+                        StateNotice("Não foi possível carregar os perfis salvos. Nenhuma alteração será permitida até a leitura funcionar. Os dados existentes foram preservados.", error = true)
                         TextButton(onClick = { scope.launch { reloadProfiles() } }) { Text("Tentar novamente") }
                     } else if (savedProfiles.isEmpty()) {
-                        Text("Nenhum perfil salvo. Configure as regras abaixo para criar um.")
+                        StateNotice("Nenhum perfil salvo. Configure a sessão abaixo para criar um.")
                     }
                     if (!profileLoadFailed && !loadingProfiles) savedProfiles.forEach { profile ->
                         Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -525,6 +528,7 @@ internal fun ChildSessionSetupScreen(
                             onClick = {
                                 profileName = profile.name
                                 editingProfileId = profile.id
+                                showSessionEditor = true
                                 minimumAge = profile.minimumAge.toString()
                                 maximumAge = profile.maximumAge.toString()
                                 allowed = profile.allowedPackages
@@ -572,6 +576,21 @@ internal fun ChildSessionSetupScreen(
                         }
                     }
                     if (canConfigure && !loadingProfiles && !profileLoadFailed) {
+                        OutlinedButton(onClick = { showSessionEditor = !editorVisible; editingProfileId = null },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = savedProfiles.isNotEmpty()) {
+                            Text(if (editorVisible) "Fechar configuração" else "Configurar sessão personalizada")
+                        }
+                    }
+                }
+            }
+            if (canConfigure && editorVisible) {
+                item {
+                    Text("Configurar sessão", style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() })
+                }
+            }
+            if (pinStatus == ParentPinStatus.CONFIGURED && canConfigure && editorVisible && !loadingProfiles && !profileLoadFailed) {
+                item {
                         if (editingProfileId != null) {
                             Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
                             TextButton(onClick = { editingProfileId = null; profileName = "" }) {
@@ -607,10 +626,9 @@ internal fun ChildSessionSetupScreen(
                                 !loadingProfiles && !profileLoadFailed,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
-                    }
                 }
             }
-            if (canConfigure) {
+            if (canConfigure && editorVisible) {
                 item {
                     Text("Duração da sessão", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     Text("Escolha quanto tempo a sessão pode durar.", style = MaterialTheme.typography.bodyMedium,
@@ -728,7 +746,7 @@ internal fun ChildSessionSetupScreen(
                 }
             }
         }
-        if (canConfigure) Button(
+        if (canConfigure && editorVisible) Button(
             onClick = { confirmStart = true },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 48.dp),
             enabled = selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()

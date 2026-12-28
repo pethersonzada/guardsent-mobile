@@ -120,6 +120,7 @@ class MainActivity : FragmentActivity() {
     private val authenticationAvailable = mutableStateOf(false)
     private val active = mutableStateOf(false)
     private val notificationsAllowed = mutableStateOf(false)
+    private val permissionRevision = androidx.compose.runtime.mutableIntStateOf(0)
     private lateinit var updateController: UpdateController
     private lateinit var childRuntime: ChildRuntime
 
@@ -128,6 +129,7 @@ class MainActivity : FragmentActivity() {
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
         active.value = UsageGuardService.hasUsageAccess(this) && android.provider.Settings.canDrawOverlays(this)
         notificationsAllowed.value = monitoringNotificationsAvailable(this)
+        permissionRevision.intValue++
         if (::updateController.isInitialized) updateController.onResume()
         window.decorView.post { requestAuthentication() }
     }
@@ -156,7 +158,7 @@ class MainActivity : FragmentActivity() {
                 }
             } else if (authenticated.value) {
                 stateHolder.SaveableStateProvider("guardsent") {
-                    GuardsentApp(active.value, updateController, notificationsAllowed.value)
+                    GuardsentApp(active.value, updateController, notificationsAllowed.value, permissionRevision.intValue)
                 }
             } else {
                 val appearance = getSharedPreferences("appearance", Context.MODE_PRIVATE)
@@ -277,7 +279,7 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean) {
+internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean, permissionRevision: Int = 0) {
     val context = LocalContext.current
     val notificationGranted = notificationsAllowed
     var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +293,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         } catch (_: SecurityException) {
             permissionSettingsError = true
         } catch (_: IllegalArgumentException) {
+            permissionSettingsError = true
+        } catch (_: IllegalStateException) {
             permissionSettingsError = true
         }
     }
@@ -405,8 +409,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             else -> "inicio"
         })
     }
-    val usageGranted = UsageGuardService.hasUsageAccess(context)
-    val overlayGranted = Settings.canDrawOverlays(context)
+    val usageGranted = remember(permissionRevision) { UsageGuardService.hasUsageAccess(context) }
+    val overlayGranted = remember(permissionRevision) { Settings.canDrawOverlays(context) }
     val ready = usageGranted && overlayGranted
     val protectionActive = ready && connected && selected.isNotEmpty()
     val selectedAppsTitle = if (protectionActive) "Aplicativos protegidos" else "Aplicativos selecionados"
@@ -508,32 +512,53 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                 }
             )
         }
-        if ((!ready || !notificationGranted) && !dismissedPermissions && newRelease == null && page == "inicio") {
+        val guideStep = nextPermissionGuideStep(usageGranted, overlayGranted, notificationGranted)
+        LaunchedEffect(guideStep, dismissedPermissions) {
+            if (guideStep == PermissionGuideStep.COMPLETE && !dismissedPermissions) dismissPermissionIntro()
+        }
+        if (guideStep != PermissionGuideStep.COMPLETE && !dismissedPermissions && newRelease == null && page == "inicio") {
+            val stepIndex = when (guideStep) {
+                PermissionGuideStep.USAGE -> 1
+                PermissionGuideStep.OVERLAY -> 2
+                PermissionGuideStep.NOTIFICATIONS -> 3
+                PermissionGuideStep.COMPLETE -> 3
+            }
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { dismissPermissionIntro() },
                 title = { Text("Ativar proteção") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Para proteger seus aplicativos, configure o acesso de uso e a sobreposição. Os avisos de monitoramento também podem ser ativados nas permissões.")
-                        LinearProgressIndicator(
-                            progress = { listOf(usageGranted, overlayGranted, notificationGranted).count { it } / 3f },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        listOf("Dados de uso" to usageGranted, "Sobreposição" to overlayGranted,
-                            "Notificações" to notificationGranted).forEach { (label, granted) ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                Text(if (granted) "Concedida" else "Pendente", style = MaterialTheme.typography.labelMedium,
-                                    color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        Text("Etapa $stepIndex de 3", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary)
+                        LinearProgressIndicator(progress = { (stepIndex - 1) / 3f }, modifier = Modifier.fillMaxWidth())
+                        Text(when (guideStep) {
+                            PermissionGuideStep.USAGE -> "Dados de uso"
+                            PermissionGuideStep.OVERLAY -> "Sobreposição"
+                            PermissionGuideStep.NOTIFICATIONS -> "Avisos de monitoramento"
+                            PermissionGuideStep.COMPLETE -> "Tudo pronto"
+                        }, style = MaterialTheme.typography.titleLarge)
+                        Text(when (guideStep) {
+                            PermissionGuideStep.USAGE -> "Permite identificar quando um aplicativo protegido é aberto."
+                            PermissionGuideStep.OVERLAY -> "Permite mostrar a proteção sobre o aplicativo aberto."
+                            PermissionGuideStep.NOTIFICATIONS -> "Ative notificações para receber avisos. O bloqueio funciona sem elas."
+                            PermissionGuideStep.COMPLETE -> "As permissões estão configuradas."
+                        }, style = MaterialTheme.typography.bodyMedium)
+                        Text("Ao voltar dos ajustes do Android, confira a próxima etapa aqui.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (permissionSettingsError) StateNotice("Não foi possível abrir a configuração. Tente novamente ou revise as permissões nos Ajustes do Android.", error = true)
                     }
                 },
                 confirmButton = {
                     androidx.compose.material3.TextButton(onClick = {
-                        dismissPermissionIntro()
-                        navigate("seguranca")
-                    }) { Text("Configurar") }
+                        val intent = when (guideStep) {
+                            PermissionGuideStep.USAGE -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                            PermissionGuideStep.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName))
+                            PermissionGuideStep.NOTIFICATIONS -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            PermissionGuideStep.COMPLETE -> null
+                        }
+                        if (intent != null) openPermissionSettings(intent)
+                    }) { Text("Abrir configurações") }
                 },
                 dismissButton = {
                     androidx.compose.material3.TextButton(onClick = { dismissPermissionIntro() }) { Text("Depois") }
