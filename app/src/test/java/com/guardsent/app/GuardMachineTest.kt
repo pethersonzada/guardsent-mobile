@@ -637,4 +637,14 @@ class GuardMachineTest {
         assertFalse(m.returnHomeIfBlocked("com.test.first", oldSession))
         assertEquals("com.test.second", m.blockedPackage())
     }
+    @Test fun parentalRestrictionChangeInvalidatesPendingAuthentication() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        val oldSession = m.blockedSession()
+        assertTrue(m.updateParentalRestricted(setOf(pkg)))
+        assertFalse(m.releaseAfterAuthentication(pkg, oldSession))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertFalse(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+    }
 }
