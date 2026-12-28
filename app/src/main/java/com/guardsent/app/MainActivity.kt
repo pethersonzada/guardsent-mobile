@@ -309,6 +309,14 @@ fun queryLaunchableApps(context: Context): List<LaunchableApp> {
         .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
 }
 
+/** Prefer the generic Settings screen to avoid OEM notification-page crashes. */
+internal fun notificationSettingsDestinations(packageName: String): List<Intent> = listOf(
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.parse("package:$" + "{packageName}")),
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean, childNotificationsAllowed: Boolean, permissionRevision: Int = 0) {
@@ -323,12 +331,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         // Galaxy A15 reports a crash after the OEM notification-specific page
         // launches successfully, which synchronous exception handling cannot catch.
         // Open the standard app details page first; users can enter Notifications there.
-        val destinations = listOf(
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                android.net.Uri.parse("package:${context.packageName}")),
-            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-        )
+        val destinations = notificationSettingsDestinations(context.packageName)
         var opened = false
         for (destination in destinations) {
             if (opened) break
