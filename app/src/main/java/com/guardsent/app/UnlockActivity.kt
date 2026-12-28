@@ -309,11 +309,17 @@ class UnlockActivity : FragmentActivity() {
         if (!completed && !isChangingConfigurations && expectedBlockSession >= 0 &&
             GuardState.machine.blockedSession() == expectedBlockSession &&
             GuardState.machine.blockedPackage() == intent.getStringExtra(EXTRA_PACKAGE)) {
-            startService(Intent(this, UsageGuardService::class.java).apply {
-                action = UsageGuardService.ACTION_AUTH_CANCELLED
-                putExtra(EXTRA_PACKAGE, intent.getStringExtra(EXTRA_PACKAGE))
-                putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
-            })
+            try {
+                startService(Intent(this, UsageGuardService::class.java).apply {
+                    action = UsageGuardService.ACTION_AUTH_CANCELLED
+                    putExtra(EXTRA_PACKAGE, intent.getStringExtra(EXTRA_PACKAGE))
+                    putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
+                })
+            } catch (_: IllegalStateException) {
+                // The OS may have stopped the monitor; the session is not released.
+            } catch (_: SecurityException) {
+                // A rejected service notification must not crash Activity teardown.
+            }
         }
         super.onDestroy()
     }
