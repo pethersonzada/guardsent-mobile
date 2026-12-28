@@ -564,4 +564,53 @@ class GuardMachineTest {
         assertEquals(pkg, m.blockedPackage())
     }
 
+    @Test fun cancelledPromptKeepsSameBlockedSessionUntilNewForeground() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        val session = m.blockedSession()
+        assertTrue(m.isBlockedSession(pkg, session))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertEquals(session, m.blockedSession())
+    }
+    @Test fun obsoleteHomeRequestCannotDismissNewBlockForSamePackage() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        val previous = m.blockedSession()
+        m.onForeground("com.test.other")
+        m.onForeground(pkg)
+        val current = m.blockedSession()
+        assertFalse(m.returnHomeIfBlocked(pkg, previous))
+        assertTrue(m.isBlockedSession(pkg, current))
+    }
+    @Test fun biometricSuccessForOtherProtectedAppNeverReleasesCurrentBlock() {
+        val m = GuardMachine("com.guardsent.app")
+        m.updateProtected(setOf("com.test.first", "com.test.second"))
+        m.onForeground("com.test.first")
+        val firstSession = m.blockedSession()
+        m.onForeground("com.test.second")
+        assertFalse(m.releaseAfterAuthentication("com.test.first", firstSession))
+        assertEquals("com.test.second", m.blockedPackage())
+        assertTrue(m.isBlockedSession("com.test.second", m.blockedSession()))
+    }
+    @Test fun monitorRestartDoesNotRestorePreviousTemporaryUnlock() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        assertTrue(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+        m.reset()
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertEquals(pkg, m.blockedPackage())
+    }
+    @Test fun changingProtectedSelectionRejectsPendingAuthentication() {
+        val m = machine()
+        val pkg = "com.test.protected"
+        m.onForeground(pkg)
+        val oldSession = m.blockedSession()
+        m.updateProtected(setOf(pkg, "com.test.other"))
+        assertFalse(m.releaseAfterAuthentication(pkg, oldSession))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(pkg))
+        assertTrue(m.blockedSession() != oldSession)
+    }
 }
