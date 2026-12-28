@@ -231,7 +231,13 @@ class UnlockActivity : FragmentActivity() {
         }
         if (authenticationAvailable && !autoPromptAttempted) {
             autoPromptAttempted = true
-            window.decorView.post { showPrompt() }
+            window.decorView.post {
+                if (intent.getBooleanExtra(EXTRA_USE_DEVICE_CREDENTIAL, false)) {
+                    showPrompt(BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                } else {
+                    showPrompt()
+                }
+            }
         }
     }
 
@@ -334,5 +340,6 @@ class UnlockActivity : FragmentActivity() {
     companion object {
         const val EXTRA_PACKAGE = "com.guardsent.app.EXTRA_PACKAGE"
         const val EXTRA_BLOCK_SESSION = "com.guardsent.app.EXTRA_BLOCK_SESSION"
+        const val EXTRA_USE_DEVICE_CREDENTIAL = "com.guardsent.app.EXTRA_USE_DEVICE_CREDENTIAL"
     }
 }

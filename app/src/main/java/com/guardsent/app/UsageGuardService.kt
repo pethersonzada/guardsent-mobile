@@ -553,6 +553,15 @@ class UsageGuardService : Service() {
                 else launchAuthentication(blockedPackage, blockedSession)
             })
 
+        if (!parentalBlock) {
+            addAction(action("Usar PIN do celular", false) {
+                if (GuardState.machine.isBlockedSession(blockedPackage, blockedSession)) {
+                    launchAuthentication(blockedPackage, blockedSession, useDeviceCredential = true)
+                } else {
+                    showOverlay()
+                }
+            })
+        }
         addAction(action("Voltar ao início", false) {
                 // Keep blocking until monitoring observes the actual HOME transition.
                 // A background launch can be rejected or silently ignored by Android.
@@ -609,7 +618,7 @@ class UsageGuardService : Service() {
                     if (overlayPackage == blockedPackage && overlaySession == blockedSession) {
                         launchAuthentication(blockedPackage, blockedSession)
                     }
-                }, 300L)
+                }, 0L)
             }
         } catch (_: WindowManager.BadTokenException) {
             overlayHealth.attachmentFailed(blockedPackage, blockedSession)
@@ -644,7 +653,7 @@ class UsageGuardService : Service() {
         }
     }
 
-    private fun launchAuthentication(target: String, session: Long) {
+    private fun launchAuthentication(target: String, session: Long, useDeviceCredential: Boolean = false) {
         if (GuardState.machine.isParentalRestricted(target) || target in childRuntime.restrictions(childEligible)) return
         if (awaitingAuthWindow || GuardState.machine.blockedPackage() != target ||
             GuardState.machine.blockedSession() != session) return
@@ -653,6 +662,7 @@ class UsageGuardService : Service() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                 putExtra(UnlockActivity.EXTRA_PACKAGE, target)
                 putExtra(UnlockActivity.EXTRA_BLOCK_SESSION, session)
+                putExtra(UnlockActivity.EXTRA_USE_DEVICE_CREDENTIAL, useDeviceCredential)
             })
             awaitingAuthWindow = true
             yieldOverlayFocus()
