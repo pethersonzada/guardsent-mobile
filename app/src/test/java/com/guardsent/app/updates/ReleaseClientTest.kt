@@ -225,8 +225,22 @@ class ReleaseClientTest {
         client().cleanupTemporaryFiles()
         assertTrue(complete.isFile)
         assertFalse(partial.exists())
-        client().cleanupTemporaryFiles(removeDownloadedApks = true)
-        assertFalse(complete.exists())
+        client().cleanupTemporaryFiles()
+        assertTrue(complete.isFile)
+    }
+
+    @Test fun changedChecksumDoesNotReplaceApkHeldByAnotherController(): Unit = runBlocking {
+        val oldBytes = "old apk".toByteArray()
+        val newBytes = "new apk".toByteArray()
+        server.enqueue(MockResponse().setBody(oldBytes.toString(Charsets.UTF_8)))
+        val first = client().download(candidate(oldBytes)) { _, _ -> }
+        server.enqueue(MockResponse().setBody(newBytes.toString(Charsets.UTF_8)))
+        val second = client().download(candidate(newBytes)) { _, _ -> }
+        client().cleanupTemporaryFiles()
+        assertTrue(first != second)
+        assertEquals(oldBytes.toList(), first.readBytes().toList())
+        assertEquals(newBytes.toList(), second.readBytes().toList())
+        assertNoPartialFiles()
     }
 
     @Test

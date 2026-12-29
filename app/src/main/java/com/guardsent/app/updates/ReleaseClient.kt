@@ -5,6 +5,8 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -154,7 +156,7 @@ internal class ReleaseClient(
                     activePartialFiles.add(it.absolutePath)
                 }
             }
-            val finalFile = File(updateDirectory, "${release.versionName}.apk")
+            val finalFile = cachedApk(release)
             val request = Request.Builder().url(release.apkUrl).header("User-Agent", USER_AGENT).build()
             try {
                 executeTrusted(request) { response ->
@@ -189,8 +191,11 @@ internal class ReleaseClient(
                         throw IOException("SHA-256 do APK não corresponde ao publicado")
                     }
                 }
-                if (finalFile.exists() && !finalFile.delete()) throw IOException("Não foi possível substituir o APK anterior")
-                if (!partialFile.renameTo(finalFile)) throw IOException("Não foi possível finalizar o download")
+                currentCoroutineContext().ensureActive()
+                // Publish atomically. A previous controller may already have opened the same
+                // immutable, checksum-addressed file for Android's package installer.
+                Files.move(partialFile.toPath(), finalFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 finalFile
             } catch (failure: Throwable) {
                 partialFile.delete()
@@ -201,12 +206,20 @@ internal class ReleaseClient(
         }
     }
 
-    fun cleanupTemporaryFiles(removeDownloadedApks: Boolean = false) {
+    fun cachedApk(release: ReleaseInfo): File {
+        require(UpdateChannel.fromTag(release.tagName) != null &&
+            release.tagName == "v${release.versionName}" &&
+            release.sha256.matches(Regex("[0-9a-f]{64}")))
+        return File(File(cacheDirectory, UPDATE_DIRECTORY), "${release.versionCode}-${release.sha256}.apk")
+    }
+
+    // A completed APK may still be consumed by a different Activity or Android's installer.
+    // Let the system reclaim completed cache files; only orphaned partials are disposable here.
+    fun cleanupTemporaryFiles() {
         synchronized(partialFilesLock) {
             File(cacheDirectory, UPDATE_DIRECTORY).listFiles()
                 ?.filter {
-                    (it.name.endsWith(".part") && it.absolutePath !in activePartialFiles) ||
-                        (removeDownloadedApks && it.name.endsWith(".apk"))
+                    it.name.endsWith(".part") && it.absolutePath !in activePartialFiles
                 }
                 ?.forEach(File::delete)
         }
