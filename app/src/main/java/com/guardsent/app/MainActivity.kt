@@ -371,18 +371,22 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         }
     }
     var monitoringStartError by rememberSaveable { mutableStateOf(false) }
-    fun startMonitoring() {
+    fun startMonitoring(): Boolean {
         monitoringStartError = false
-        try {
+        return try {
             if (!monitoringPermissionsAvailable(context)) {
                 monitoringStartError = true
-                return
+                false
+            } else {
+                ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java))
+                true
             }
-            ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java))
         } catch (_: SecurityException) {
             monitoringStartError = true
+            false
         } catch (_: IllegalStateException) {
             monitoringStartError = true
+            false
         }
     }
     val updateState by updates.state.collectAsState()
@@ -884,9 +888,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     modifier = Modifier.fillMaxSize().padding(padding),
                     runtime = ChildRuntime.get(context), ready = ready, monitoring = connected && !degraded,
                     onPermissions = { navigate("seguranca") },
-                    onStartMonitoring = {
-                        ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java))
-                    }
+                    onStartMonitoring = { startMonitoring() }
                 )
                 "ocultar" -> HiddenAppsScreen(
                     modifier = Modifier.fillMaxSize().padding(padding),
