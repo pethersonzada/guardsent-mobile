@@ -156,7 +156,7 @@ internal fun SettingsScreen(modifier: Modifier, ready: Boolean, degraded: Boolea
                             onClick = { navigate("atualizacoes") })
                     }
                     Text("Sobre e suporte", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                    GuardsentCard() {
+                    Column {
                         SettingsEntry(Icons.Outlined.Info, "Perfil do desenvolvedor",
                             "Projeto independente e gratuito", external = true, onClick = {
                                 context.startActivity(Intent(Intent.ACTION_VIEW,
