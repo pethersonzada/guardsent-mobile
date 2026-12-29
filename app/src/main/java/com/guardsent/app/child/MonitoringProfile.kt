@@ -60,6 +60,10 @@ internal object MonitoringProfilePolicy {
         allowedPackages.toSet(), durationMinutes, timeMode
     )
 
+    fun canStart(profile: MonitoringProfile, stored: List<MonitoringProfile>, available: Set<String>): Boolean =
+        matchesStored(profile, stored) && profile.allowedPackages.isNotEmpty() &&
+            unavailablePackages(profile, available).isEmpty()
+
     /** Null represents an explicitly unlimited profile, never an invented timer. */
     fun sessionDuration(profile: MonitoringProfile): Int? =
         profile.takeIf(::valid)?.durationMinutes

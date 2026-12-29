@@ -30,6 +30,15 @@ class MonitoringProfileTest {
         assertFalse(MonitoringProfilePolicy.matchesStored(saved.copy(name = ""), listOf(saved.copy(name = ""))))
     }
 
+    @Test fun quickStartRequiresExactProfileAndAllAppsIncludingUnlimited() {
+        val saved = profile(duration = null)
+        assertTrue(MonitoringProfilePolicy.canStart(saved, listOf(saved), saved.allowedPackages))
+        assertFalse(MonitoringProfilePolicy.canStart(saved, listOf(saved), emptySet()))
+        assertFalse(MonitoringProfilePolicy.canStart(saved, listOf(saved.copy(durationMinutes = 30)), saved.allowedPackages))
+        val empty = saved.copy(allowedPackages = emptySet())
+        assertFalse(MonitoringProfilePolicy.canStart(empty, listOf(empty), emptySet()))
+    }
+
     @Test fun acceptsUnlimitedTemplateButDoesNotInventTimer() {
         val unlimited = profile(duration = null)
         assertTrue(MonitoringProfilePolicy.valid(unlimited))

@@ -238,7 +238,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
                 } catch (_: Exception) { false }
                 if (!eligible()) return@withLock ParentPinResult.Unavailable
                 mutateProfileWhenAuthorized(controller.read(), { pins.verify(pin, clock()) }) {
-                    eligible() && profiles.save(profile)
+                    eligible() && profiles.save(profile, expected)
                 }
             }
         }
@@ -268,7 +268,8 @@ internal class ChildRuntime private constructor(private val context: Context) {
     }
 
     private fun profileMatchesStored(profile: MonitoringProfile): Boolean = try {
-        MonitoringProfilePolicy.matchesStored(profile, profiles.read())
+        MonitoringProfilePolicy.canStart(profile, profiles.read(),
+            queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } - HiddenAppsStore.effectiveHidden(context))
     } catch (_: Exception) { false }
 
     private fun startValidated(
@@ -278,7 +279,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
         val selection = allowed.toSet()
         fun eligible(): Boolean = try {
             val visible = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } - HiddenAppsStore.effectiveHidden(context)
-            isGuardsentHome(context) && GuardState.connected.value && UsageGuardService.hasUsageAccess(context) &&
+            isGuardsentHome(context) && GuardState.connected.value && !GuardState.degraded.value && UsageGuardService.hasUsageAccess(context) &&
                 Settings.canDrawOverlays(context) && selection.isNotEmpty() && selection.all { it in visible } && extraCheck()
         } catch (_: Exception) { false }
         if (!eligible()) return ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)

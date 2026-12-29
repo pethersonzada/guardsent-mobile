@@ -308,6 +308,11 @@ internal fun ChildSessionSetupScreen(
     var readGeneration by remember { mutableIntStateOf(0) }
     var profileName by rememberSaveable { mutableStateOf("") }
     var editingProfileId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Keep the snapshot captured at the start of editing, even across Activity recreation.
+    var editingProfileSnapshot by rememberSaveable { mutableStateOf<String?>(null) }
+    val originalProfile = remember(editingProfileSnapshot) {
+        editingProfileSnapshot?.let { runCatching { MonitoringProfileCodec.decode(it).single() }.getOrNull() }
+    }
     var minimumAge by rememberSaveable { mutableStateOf("6") }
     var maximumAge by rememberSaveable { mutableStateOf("12") }
     var profileToSave by remember { mutableStateOf<MonitoringProfile?>(null) }
@@ -340,6 +345,9 @@ internal fun ChildSessionSetupScreen(
     }
     val missingEditedProfile = profilesReady && editingProfileId != null &&
         savedProfiles.none { it.id == editingProfileId }
+    val changedEditedProfile = profilesReady && editingProfileId != null &&
+        !missingEditedProfile && (originalProfile == null ||
+            savedProfiles.firstOrNull { it.id == editingProfileId } != originalProfile)
     val draft = MonitoringProfile(
         id = editingProfileId ?: "new-profile-draft",
         name = profileName.trim(),
@@ -349,7 +357,7 @@ internal fun ChildSessionSetupScreen(
         durationMinutes = if (unlimitedDuration) null else minutes,
         timeMode = mode
     )
-    val canSaveDraft = profilesReady && catalogReady && !missingEditedProfile && !nameConflict &&
+    val canSaveDraft = profilesReady && catalogReady && !missingEditedProfile && !changedEditedProfile && !nameConflict &&
         validDuration && unavailableProfileApps.isEmpty() && selected.isNotEmpty() &&
         MonitoringProfilePolicy.canSave(savedProfiles, draft)
 
@@ -408,6 +416,7 @@ internal fun ChildSessionSetupScreen(
                 if (result == ParentPinResult.Accepted) {
                     reloadProfiles()
                     editingProfileId = profile.id
+                    editingProfileSnapshot = MonitoringProfileCodec.encode(listOf(profile))
                     notice = "Perfil ${profile.name} salvo."
                     profileToSave = null
                 }
@@ -429,6 +438,7 @@ internal fun ChildSessionSetupScreen(
                     reloadProfiles()
                     if (editingProfileId == profile.id) {
                         editingProfileId = null
+                        editingProfileSnapshot = null
                         profileName = ""
                     }
                     notice = "Perfil ${profile.name} excluído."
@@ -591,13 +601,14 @@ internal fun ChildSessionSetupScreen(
                         Button(
                             onClick = { profileToStart = profile },
                             enabled = canConfigure && !busy && profilesReady && catalogReady &&
-                                missingApps.isEmpty() && profile.allowedPackages.isNotEmpty(),
+                                MonitoringProfilePolicy.canStart(profile, savedProfiles, availablePackages),
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
                         ) { Text("Iniciar sessão") }
                         OutlinedButton(
                             onClick = {
                                 profileName = profile.name
                                 editingProfileId = profile.id
+                                editingProfileSnapshot = MonitoringProfileCodec.encode(listOf(profile))
                                 showSessionEditor = true
                                 showProfileForm = true
                                 minimumAge = profile.minimumAge.toString()
@@ -704,7 +715,7 @@ internal fun ChildSessionSetupScreen(
                     if (showProfileForm) {
                         if (editingProfileId != null) {
                             Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
-                            TextButton(onClick = { editingProfileId = null; profileName = "" }) {
+                            TextButton(onClick = { editingProfileId = null; editingProfileSnapshot = null; profileName = "" }) {
                                 Text("Criar outro perfil com esta seleção")
                             }
                         }
@@ -713,6 +724,7 @@ internal fun ChildSessionSetupScreen(
                             isError = nameConflict,
                             supportingText = if (nameConflict) ({ Text("Já existe um perfil com este nome.") }) else null)
                         if (missingEditedProfile) StateNotice("Este perfil foi removido. Crie outro explicitamente para salvar.", error = true)
+                        if (changedEditedProfile) StateNotice("O perfil mudou desde o início da edição. Abra-o novamente para não sobrescrever alterações.", error = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(value = minimumAge, onValueChange = { minimumAge = it.filter(Char::isDigit).take(2) },
                                 label = { Text("Idade mínima") }, modifier = Modifier.weight(1f), singleLine = true,
@@ -724,7 +736,7 @@ internal fun ChildSessionSetupScreen(
                         Button(
                             onClick = {
                                 if (canSaveDraft) {
-                                    expectedProfileToSave = savedProfiles.firstOrNull { it.id == editingProfileId }
+                                    expectedProfileToSave = originalProfile
                                     profileToSave = draft.copy(id = editingProfileId ?: newChildSessionId())
                                 }
                             },

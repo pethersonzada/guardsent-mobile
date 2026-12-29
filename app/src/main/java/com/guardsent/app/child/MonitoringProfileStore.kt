@@ -18,9 +18,10 @@ internal class MonitoringProfileStore(context: Context) {
         MonitoringProfileCodec.decode(encoded)
     }
 
-    fun save(profile: MonitoringProfile): Boolean = synchronized(storageLock) {
+    fun save(profile: MonitoringProfile, expected: MonitoringProfile? = null): Boolean = synchronized(storageLock) {
         val current = try { read() } catch (_: Exception) { return@synchronized false }
-        if (!MonitoringProfilePolicy.canSave(current, profile)) return@synchronized false
+        if (!MonitoringProfilePolicy.canSave(current, profile) ||
+            !MonitoringProfilePolicy.matchesEditSnapshot(profile, expected, current)) return@synchronized false
         val updated = current.filterNot { it.id == profile.id } + profile
         try {
             preferences.edit().putString("profiles_v1", MonitoringProfileCodec.encode(updated)).commit()

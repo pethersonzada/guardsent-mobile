@@ -33,6 +33,30 @@ class MonitoringProfileStoreInstrumentedTest {
         }
     }
 
+    @Test fun saveCannotOverwriteAnotherIdentityOrStaleSnapshot() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("guardsent_monitoring_profiles", Context.MODE_PRIVATE)
+        val previous = prefs.getString("profiles_v1", null)
+        try {
+            assertTrue(prefs.edit().remove("profiles_v1").commit())
+            val store = MonitoringProfileStore(context)
+            val first = MonitoringProfilePolicy.newProfile("Um", 6, 12, setOf("app.one"), 60)
+            val second = MonitoringProfilePolicy.newProfile("Dois", 6, 12, setOf("app.two"), null)
+            assertTrue(store.save(first))
+            assertTrue(store.save(second))
+            assertFalse(store.save(first.copy(name = "DOIS"), first))
+            assertFalse(store.save(first.copy(name = "Novo")))
+            val renamed = first.copy(name = "Novo")
+            assertTrue(store.save(renamed, first))
+            assertFalse(store.save(first.copy(name = "Antigo"), first))
+            assertEquals(setOf(renamed, second), store.read().toSet())
+        } finally {
+            val editor = prefs.edit()
+            if (previous == null) editor.remove("profiles_v1") else editor.putString("profiles_v1", previous)
+            editor.commit()
+        }
+    }
+
     @Test fun missingOrCoercedDurationCannotBecomeUnlimited() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("guardsent_monitoring_profiles", Context.MODE_PRIVATE)
