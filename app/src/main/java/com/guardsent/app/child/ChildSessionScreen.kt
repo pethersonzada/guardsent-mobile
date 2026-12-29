@@ -514,7 +514,20 @@ internal fun ChildSessionSetupScreen(
                                         val intent = if (roleManager?.isRoleAvailable(RoleManager.ROLE_HOME) == true)
                                             roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME) else Intent(Settings.ACTION_HOME_SETTINGS)
                                         chooseHome.launch(intent)
-                                    } catch (_: Exception) { message = "Não foi possível abrir o seletor de tela inicial." }
+                                    } catch (_: Exception) {
+                                        // Some OEMs expose the Home settings page but reject the role picker.
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                            notice = "Selecione a Guardsent Home nas configurações de tela inicial e volte ao aplicativo."
+                                        } catch (_: Exception) {
+                                            try {
+                                                context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                                notice = "Abra Aplicativo de início e escolha a Guardsent Home."
+                                            } catch (_: Exception) {
+                                                message = "Não foi possível abrir as configurações de tela inicial. Acesse Configurações > Aplicativos > Apps padrão > App de início."
+                                            }
+                                        }
+                                    }
                                 }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Escolher tela inicial") }
                             }
                             if (!ready) {
@@ -522,7 +535,10 @@ internal fun ChildSessionSetupScreen(
                                 OutlinedButton(onClick = onPermissions, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Configurar permissões") }
                             } else if (!monitoring) {
                                 OutlinedButton(onClick = {
-                                    try { onStartMonitoring() } catch (_: Exception) { message = "Não foi possível iniciar o monitoramento." }
+                                    try {
+                                        onStartMonitoring()
+                                        notice = "Ativação solicitada. Aguarde a confirmação do monitoramento; se não iniciar, revise as permissões."
+                                    } catch (_: Exception) { message = "Não foi possível iniciar o monitoramento. Revise as permissões e tente novamente." }
                                 }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Ativar monitoramento") }
                             }
                         }
