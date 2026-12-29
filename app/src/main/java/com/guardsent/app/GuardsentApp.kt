@@ -506,7 +506,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         Triple("configuracoes", "Ajustes", Icons.Outlined.Settings)
                     ).forEach { (destination, label, icon) ->
                         NavigationBarItem(
-                            selected = page == destination || (settingsSubpage && destination == "configuracoes") ||
+                            selected = page == destination || (settingsSubpage && page != "crianca" && destination == "configuracoes") ||
                                 (hiddenFromCatalog && destination == "aplicativos"),
                             onClick = {
                                 if (destination == "configuracoes" && !settingsSubpage) {
