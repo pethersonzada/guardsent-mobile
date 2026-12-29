@@ -697,19 +697,33 @@ class UsageGuardService : Service() {
             if (hasFocus) view.postOnAnimation(frame)
         }
         val detachListener = object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewAttachedToWindow(v: View) {
+                if (overlay !== v || autoAuthFocusListener !== listener) return
+                // A ViewTreeObserver obtained before WindowManager attachment can be
+                // replaced during attach. Listen on the live window observer instead.
+                val current = v.viewTreeObserver
+                if (current !== autoAuthFocusObserver) {
+                    autoAuthFocusObserver?.takeIf { it.isAlive }?.removeOnWindowFocusChangeListener(listener)
+                    autoAuthFocusObserver = current
+                    current.addOnWindowFocusChangeListener(listener)
+                }
+                if (v.hasWindowFocus()) listener.onWindowFocusChanged(true)
+            }
             override fun onViewDetachedFromWindow(v: View) {
                 if (overlay === v) removeAutoAuthFocusListener()
             }
         }
         autoAuthFrame = frame
         autoAuthFocusListener = listener
-        autoAuthFocusObserver = view.viewTreeObserver
         autoAuthDetachListener = detachListener
         view.addOnAttachStateChangeListener(detachListener)
-        autoAuthFocusObserver?.addOnWindowFocusChangeListener(listener)
-        // Covers a window that gained focus before the observer was registered.
-        if (view.hasWindowFocus()) listener.onWindowFocusChanged(true)
+        // The overlay is usually already attached here; register on its live observer.
+        detachListener.onViewAttachedToWindow(view)
+        // A focus transition can precede the first frame on some devices.
+        view.postOnAnimation {
+            if (overlay === view && autoAuthFocusListener === listener && view.hasWindowFocus())
+                listener.onWindowFocusChanged(true)
+        }
     }
 
     private fun removeAutoAuthFocusListener() {
