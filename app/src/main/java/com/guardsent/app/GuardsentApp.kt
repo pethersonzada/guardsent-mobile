@@ -276,13 +276,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             pendingHidden = hidden
             hiddenError = false
         }
-        if (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes", "bloqueios") &&
+        if (destination in setOf("seguranca", "aparencia", "atualizacoes", "bloqueios") &&
             page in setOf("inicio", "configuracoes")) {
             settingsReturnTo = if (fromSettingsTab) "configuracoes" else page
         }
-        if (fromSettingsTab && destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes", "bloqueios")) settingsReturnTo = "configuracoes"
+        if (fromSettingsTab && destination in setOf("seguranca", "aparencia", "atualizacoes", "bloqueios")) settingsReturnTo = "configuracoes"
         page = destination
-        if (destination == "configuracoes" || (destination in setOf("crianca", "seguranca", "aparencia", "atualizacoes", "bloqueios") && settingsReturnTo == "configuracoes")) {
+        if (destination == "configuracoes" || (destination in setOf("seguranca", "aparencia", "atualizacoes", "bloqueios") && settingsReturnTo == "configuracoes")) {
             lastSettingsPage = destination
         }
     }
@@ -306,9 +306,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         } else openPage(destination, fromSettingsTab)
     }
     val hiddenFromCatalog = page == "ocultar" && hiddenReturnTo == "aplicativos"
-    val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes", "crianca", "bloqueios") ||
+    val settingsSubpage = page in setOf("aparencia", "seguranca", "atualizacoes", "bloqueios") ||
         (page == "ocultar" && !hiddenFromCatalog)
-    BackHandler(enabled = settingsSubpage || hiddenFromCatalog || page == "aplicativos") {
+    BackHandler(enabled = settingsSubpage || hiddenFromCatalog || page in setOf("aplicativos", "crianca")) {
         navigate(when {
             page == "ocultar" -> hiddenReturnTo
             settingsSubpage -> settingsReturnTo
@@ -515,11 +515,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         Triple("configuracoes", "Ajustes", Icons.Outlined.Settings)
                     ).forEach { (destination, label, icon) ->
                         NavigationBarItem(
-                            selected = page == destination || (settingsSubpage && page != "crianca" && destination == "configuracoes") ||
+                            selected = page == destination || (settingsSubpage && destination == "configuracoes") ||
                                 (hiddenFromCatalog && destination == "aplicativos"),
                             onClick = {
                                 if (destination == "configuracoes" && !settingsSubpage) {
-                                    navigate(lastSettingsPage, fromSettingsTab = true)
+                                    navigate(if (lastSettingsPage == "crianca") "configuracoes" else lastSettingsPage, fromSettingsTab = true)
                                 } else if (!(destination == "configuracoes" && settingsSubpage)) {
                                     navigate(destination)
                                 }
