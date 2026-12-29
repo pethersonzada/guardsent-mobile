@@ -161,7 +161,9 @@ internal fun PermissionActionRow(
             Text(
                 if (granted) grantedLabel else pendingLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (granted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                color = if (granted) {
+                    if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF9AD5A5) else Color(0xFF216C38)
+                } else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Text(
@@ -169,8 +171,7 @@ internal fun PermissionActionRow(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (!granted) Text("Toque para configurar", style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary)
+
     }
     }
 }
