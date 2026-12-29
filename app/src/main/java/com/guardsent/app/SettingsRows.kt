@@ -166,7 +166,7 @@ internal fun PermissionActionRow(
             Text(
                 if (granted) grantedLabel else pendingLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                color = if (granted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
             )
         }
         Text(
@@ -177,7 +177,7 @@ internal fun PermissionActionRow(
         androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.semantics {
             contentDescription = "Abrir configurações: $title"
         }) {
-            Text("Abrir configurações")
+            Text(if (granted) "Gerenciar" else "Abrir configurações")
         }
     }
     }
