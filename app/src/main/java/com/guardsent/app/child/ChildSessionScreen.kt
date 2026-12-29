@@ -172,7 +172,7 @@ internal fun ChildSessionSetupScreen(
     ready: Boolean,
     monitoring: Boolean,
     onPermissions: () -> Unit,
-    onStartMonitoring: () -> Unit
+    onStartMonitoring: () -> Boolean
 ) {
     ProtectPinScreen()
     val context = LocalContext.current
@@ -546,8 +546,13 @@ internal fun ChildSessionSetupScreen(
                             } else if (!monitoring) {
                                 OutlinedButton(onClick = {
                                     try {
-                                        onStartMonitoring()
-                                        notice = "Ativação solicitada. Aguarde a confirmação do monitoramento; se não iniciar, revise as permissões."
+                                        if (onStartMonitoring()) {
+                                            message = ""
+                                            notice = "Iniciando monitoramento. Aguarde a confirmação do estado ativo."
+                                        } else {
+                                            notice = ""
+                                            message = "Não foi possível solicitar o monitoramento. Revise as permissões."
+                                        }
                                     } catch (_: Exception) { message = "Não foi possível iniciar o monitoramento. Revise as permissões e tente novamente." }
                                 }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Ativar monitoramento") }
                             }
