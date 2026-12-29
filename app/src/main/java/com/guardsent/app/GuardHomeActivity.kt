@@ -470,7 +470,7 @@ internal fun HiddenAppsScreen(
                             },
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
                         ) { Text(if (roleHeld) "Trocar tela inicial" else "Escolher tela inicial") }
-                        if (roleError) Text("Não foi possível abrir a seleção de tela inicial.", color = MaterialTheme.colorScheme.error)
+                        if (roleError) StateNotice("Não foi possível abrir a seleção de tela inicial.", error = true)
                     }
                 }
             }

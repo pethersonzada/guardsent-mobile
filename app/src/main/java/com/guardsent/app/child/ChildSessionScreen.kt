@@ -34,7 +34,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -80,6 +79,7 @@ import com.guardsent.app.AdminProtectionHistory
 import com.guardsent.app.GuardsentDeviceAdminReceiver
 import com.guardsent.app.GuardsentCard
 import com.guardsent.app.GuardsentDesign
+import com.guardsent.app.GuardsentDialog
 import com.guardsent.app.GuardState
 import com.guardsent.app.AppSearchField
 import com.guardsent.app.StateNotice
@@ -495,7 +495,7 @@ internal fun ChildSessionSetupScreen(
                     }
                 }
             } else if (pinStatus == ParentPinStatus.UNAVAILABLE) {
-                item { Text("PIN parental indisponível. A Guardsent não substituirá uma credencial existente sem autenticação.", color = MaterialTheme.colorScheme.error) }
+                item { StateNotice("PIN parental indisponível. A Guardsent não substituirá uma credencial existente sem autenticação.", error = true) }
             }
 
 
@@ -833,11 +833,11 @@ private fun CredentialDialog(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     ClearPinsOnStop { pin = "" }
-    AlertDialog(
+    GuardsentDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
                 Text(description)
                 SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
                 if (biometricAction != null) {
@@ -883,11 +883,11 @@ private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) 
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     ClearPinsOnStop { old = ""; new = ""; confirmation = "" }
-    AlertDialog(
+    GuardsentDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Alterar PIN parental") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
                 Text("Ao alterar o PIN, o código de recuperação anterior e a biometria parental serão desativados.")
                 SecretPinField(old, { old = it }, "PIN atual", !busy)
                 SecretPinField(new, { new = it }, "Novo PIN", !busy)
@@ -897,7 +897,7 @@ private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) 
                     Text("Os PINs ainda não coincidem.", color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
                 }
-                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+                if (message.isNotBlank()) StateNotice(message, error = true)
             }
         },
         confirmButton = {
@@ -933,11 +933,11 @@ private fun CreateRecoveryDialog(
     var message by remember { mutableStateOf("") }
     DisposableEffect(code) { onDispose { code.fill('\u0000') } }
     ClearPinsOnStop { pin = ""; saved = false; onDismiss() }
-    AlertDialog(
+    GuardsentDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(if (replacing) "Substituir código" else "Código de recuperação") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
                 Text("Anote os 32 caracteres em um lugar seguro, fora deste aparelho. O código não ficará visível depois de ativado.")
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
                     Text(printed, modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -951,7 +951,7 @@ private fun CreateRecoveryDialog(
                     Text("Guardei o código em local seguro.")
                 }
                 SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
-                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+                if (message.isNotBlank()) StateNotice(message, error = true)
             }
         },
         confirmButton = {
@@ -995,11 +995,11 @@ private fun RecoverParentPinDialog(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     ClearPinsOnStop { code = ""; replacement = ""; confirmation = ""; onDismiss() }
-    AlertDialog(
+    GuardsentDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("Recuperar PIN parental") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
                 Text("Use o código guardado. Ele será consumido e a biometria parental será desativada ao criar o novo PIN. Uma sessão em andamento continuará bloqueada.")
                 OutlinedTextField(value = code, onValueChange = { text ->
                     code = text.filter { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' || it == '-' || it == ' ' }.take(64)
@@ -1009,7 +1009,7 @@ private fun RecoverParentPinDialog(
                     visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                 SecretPinField(replacement, { replacement = it }, "Novo PIN", !busy)
                 SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
-                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+                if (message.isNotBlank()) StateNotice(message, error = true)
             }
         },
         confirmButton = {
@@ -1095,7 +1095,7 @@ internal fun ChildSessionActiveScreen(
         val available = editApps.mapTo(mutableSetOf()) { it.packageName }
         val unavailable = pendingAllowed - available
         val shown = editApps.filter { editSearch.isBlank() || it.label.contains(editSearch.trim(), true) || it.packageName.contains(editSearch.trim(), true) }
-        AlertDialog(
+        GuardsentDialog(
             onDismissRequest = { editingApps = false },
             title = { Text("Aplicativos permitidos") },
             text = {
@@ -1103,18 +1103,21 @@ internal fun ChildSessionActiveScreen(
                     Text("Escolha os aplicativos permitidos nesta sessão. A alteração exige o PIN parental.")
                     OutlinedTextField(value = editSearch, onValueChange = { editSearch = it },
                         label = { Text("Pesquisar aplicativos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (editLoading) Text("Carregando aplicativos…")
-                    else if (editFailed) Text("Não foi possível carregar os aplicativos. Feche e tente novamente.")
+                    if (editLoading) StateNotice("Carregando aplicativos…")
+                    else if (editFailed) StateNotice("Não foi possível carregar os aplicativos. Feche e tente novamente.", error = true)
                     else {
                         if (unavailable.isNotEmpty()) {
-                            Text("${unavailable.size} aplicativo(s) da sessão estão ocultos ou indisponíveis.")
+                            StateNotice("${unavailable.size} aplicativo(s) da sessão estão ocultos ou indisponíveis.", error = true)
                             TextButton(onClick = { pendingAllowed = pendingAllowed.intersect(available) }) {
                                 Text("Remover indisponíveis da seleção")
                             }
                         }
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                        if (shown.isEmpty()) StateNotice(if (editSearch.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado.")
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             items(shown, key = { it.packageName }) { app ->
-                                Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight).toggleable(
+                                Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight)
+                                    .background(if (app.packageName in pendingAllowed) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
+                                    .toggleable(
                                     value = app.packageName in pendingAllowed,
                                     role = Role.Checkbox,
                                     onValueChange = { checked ->
@@ -1189,15 +1192,7 @@ internal fun ChildSessionActiveScreen(
                     }
                 }
                 if (!monitored || !isGuardsentHome(context)) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.errorContainer
-                    ) {
-                        Text("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.",
-                            modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
+                    StateNotice("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.", error = true)
                     if (!connected && try {
                         UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
                     } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }) {

@@ -507,8 +507,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
     var dismissedUpdate by remember { mutableStateOf<Int?>(null) }
     val onboarding = remember(context) { context.getSharedPreferences("onboarding", Context.MODE_PRIVATE) }
     var dismissedPermissions by rememberSaveable { mutableStateOf(onboarding.getBoolean("permissions_reviewed", false)) }
+    var awaitingGuideStep by rememberSaveable { mutableStateOf<String?>(null) }
+    var awaitingGuideRevision by rememberSaveable { mutableStateOf(-1) }
     fun dismissPermissionIntro() {
         dismissedPermissions = true
+        awaitingGuideStep = null
         onboarding.edit().putBoolean("permissions_reviewed", true).apply()
     }
     val newRelease = updateState.available?.takeIf { it.versionCode > updateState.installedVersionCode && it.versionCode != dismissedUpdate }
@@ -516,23 +519,25 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         configuredApp?.let { app ->
             var draft by remember(app.packageName) { mutableStateOf(relockMinutes[app.packageName] ?: 0) }
             var failed by remember(app.packageName) { mutableStateOf(false) }
-            androidx.compose.material3.AlertDialog(
+            GuardsentDialog(
                 onDismissRequest = { configuredApp = null },
-                title = { Text("Bloquear novamente: ${app.label}") },
+                title = { Text("Bloquear novamente") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Ao sair do aplicativo, ele volta a ser protegido.")
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
+                        Text(app.label, style = MaterialTheme.typography.titleMedium)
+                        Text("Ao sair, o aplicativo volta a ser protegido.", style = MaterialTheme.typography.bodyMedium)
                         listOf(0 to "Até sair do aplicativo", 1 to "Após 1 minuto", 5 to "Após 5 minutos", 15 to "Após 15 minutos").forEach { (value, label) ->
-                            Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight).selectable(
-                                selected = draft == value, onClick = { draft = value; failed = false }, role = Role.RadioButton
-                            ), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight)
+                                .background(if (draft == value) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, MaterialTheme.shapes.medium)
+                                .selectable(selected = draft == value, onClick = { draft = value; failed = false }, role = Role.RadioButton)
+                                .padding(horizontal = GuardsentDesign.rowHorizontal), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 RadioButton(selected = draft == value, onClick = null)
                                 Spacer(Modifier.width(8.dp))
                                 Text(label)
                             }
                         }
-                        Text("Salvar aplica esta regra imediatamente.", style = MaterialTheme.typography.bodySmall)
-                        if (failed) Text("Não foi possível salvar esta opção.", color = MaterialTheme.colorScheme.error)
+                        Text("Salvar altera apenas a regra deste aplicativo.", style = MaterialTheme.typography.bodySmall)
+                        if (failed) StateNotice("Não foi possível salvar esta opção.", error = true)
                     }
                 },
                 confirmButton = {
@@ -544,21 +549,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             )
         }
         if (pendingDestination != null) {
-            androidx.compose.material3.AlertDialog(
+            GuardsentDialog(
                 onDismissRequest = { pendingDestination = null },
                 title = { Text("Alterações não salvas") },
-                text = { Text(if (page == "ocultar") "Você alterou os aplicativos ocultos. Deseja salvar antes de sair?" else "Você alterou a lista de aplicativos protegidos. Deseja salvar antes de sair?") },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        val destination = pendingDestination ?: page
-                        val saved = if (page == "ocultar") saveHidden() else GuardState.replaceSelected(pendingApps).also { selectionError = !it }
-                        pendingDestination = null
-                        if (saved) openPage(destination, pendingFromSettingsTab)
-                    }) { Text("Salvar e sair") }
-                },
-                dismissButton = {
-                    Row {
-                        androidx.compose.material3.TextButton(onClick = {
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
+                        Text(if (page == "ocultar") "Você alterou os aplicativos ocultos. Deseja salvar antes de sair?" else "Você alterou a lista de aplicativos protegidos. Deseja salvar antes de sair?")
+                        androidx.compose.material3.OutlinedButton(onClick = {
                             val destination = pendingDestination ?: page
                             pendingDestination = null
                             if (page == "ocultar") {
@@ -569,16 +566,28 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 selectionError = false
                             }
                             openPage(destination, pendingFromSettingsTab)
-                        }) { Text("Descartar") }
-                        androidx.compose.material3.TextButton(onClick = { pendingDestination = null }) {
-                            Text("Continuar editando")
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
+                            Text("Descartar alterações", color = MaterialTheme.colorScheme.error)
                         }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        val destination = pendingDestination ?: page
+                        val saved = if (page == "ocultar") saveHidden() else GuardState.replaceSelected(pendingApps).also { selectionError = !it }
+                        pendingDestination = null
+                        if (saved) openPage(destination, pendingFromSettingsTab)
+                    }) { Text("Salvar e sair") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { pendingDestination = null }) {
+                        Text("Continuar editando")
                     }
                 }
             )
         }
         if (newRelease != null) {
-            androidx.compose.material3.AlertDialog(
+            GuardsentDialog(
                 onDismissRequest = { dismissedUpdate = newRelease.versionCode },
                 title = { Text("Atualização disponível") },
                 text = { Text("Uma nova versão da Guardsent está disponível. Deseja ver os detalhes e instalar?") },
@@ -596,17 +605,30 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             )
         }
         val guideStep = nextPermissionGuideStep(usageGranted, overlayGranted, notificationGranted)
-        LaunchedEffect(guideStep, dismissedPermissions) {
-            if (guideStep == PermissionGuideStep.COMPLETE && !dismissedPermissions) dismissPermissionIntro()
+        val showPermissionGuide = guideStep != PermissionGuideStep.COMPLETE &&
+            !dismissedPermissions && newRelease == null && page == "inicio"
+        LaunchedEffect(guideStep, permissionRevision, awaitingGuideStep) {
+            val requested = awaitingGuideStep?.let { PermissionGuideStep.valueOf(it) }
+            if (guideStep == PermissionGuideStep.COMPLETE) dismissPermissionIntro()
+            else if (requested != null && (permissionRevision != awaitingGuideRevision || guideStep != requested)) {
+                awaitingGuideStep = null
+                // Continue only after the requested permission was actually granted.
+                dismissedPermissions = !permissionGuideAdvanced(requested, guideStep)
+            }
         }
-        if (guideStep != PermissionGuideStep.COMPLETE && !dismissedPermissions && newRelease == null && page == "inicio") {
+        LaunchedEffect(showPermissionGuide) {
+            // Automatic presentation is one-time; an interrupted process must not
+            // start it again. Explicit resume remains available in Permissions.
+            if (showPermissionGuide) onboarding.edit().putBoolean("permissions_reviewed", true).apply()
+        }
+        if (showPermissionGuide) {
             val stepIndex = when (guideStep) {
                 PermissionGuideStep.USAGE -> 1
                 PermissionGuideStep.OVERLAY -> 2
                 PermissionGuideStep.NOTIFICATIONS -> 3
                 PermissionGuideStep.COMPLETE -> 3
             }
-            androidx.compose.material3.AlertDialog(
+            GuardsentDialog(
                 onDismissRequest = { dismissPermissionIntro() },
                 title = { Text("Ativar proteção") },
                 text = {
@@ -643,6 +665,13 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         }
                         if (guideStep == PermissionGuideStep.NOTIFICATIONS) openNotificationSettings()
                         else if (intent != null) openPermissionSettings(intent)
+                        val opened = if (guideStep == PermissionGuideStep.NOTIFICATIONS) !notificationSettingsError
+                            else intent != null && !permissionSettingsError
+                        if (opened) {
+                            dismissPermissionIntro()
+                            awaitingGuideStep = guideStep.name
+                            awaitingGuideRevision = permissionRevision
+                        }
                     }) { Text("Abrir configurações") }
                 },
                 dismissButton = {
@@ -893,16 +922,15 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     }
                     if (guideStep != PermissionGuideStep.COMPLETE) {
                         androidx.compose.material3.OutlinedButton(onClick = {
+                            awaitingGuideStep = null
                             dismissedPermissions = false
-                            onboarding.edit().putBoolean("permissions_reviewed", false).apply()
                             navigate("inicio")
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
                             Text("Retomar guia de permissões")
                         }
                     }
                     if (permissionSettingsError) {
-                        Text("Não foi possível abrir a configuração. Revise as permissões nos Ajustes do Android.",
-                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        StateNotice("Não foi possível abrir a configuração. Revise as permissões nos Ajustes do Android.", error = true)
                     }
                     PermissionActionRow(
                         title = "Dados de uso",
@@ -936,9 +964,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             onClick = { openNotificationSettings() }
                         )
                         if (notificationSettingsError) {
-                            Text("Não foi possível abrir as notificações diretamente. Tente os detalhes do aplicativo.",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall)
+                            StateNotice("Não foi possível abrir as notificações diretamente. Tente os detalhes do aplicativo.", error = true)
                             Button(onClick = {
                                 try {
                                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -1579,7 +1605,7 @@ private fun UpdateSettingsScreen(
             else "Recebe apenas versões estáveis do GitHub.",
             style = MaterialTheme.typography.bodySmall
         )
-        if (confirmExperimental) androidx.compose.material3.AlertDialog(
+        if (confirmExperimental) GuardsentDialog(
             onDismissRequest = { confirmExperimental = false },
             title = { Text("Ativar canal experimental?") },
             text = { Text("Versões de teste podem conter falhas. Voltar ao canal estável não reinstala versões anteriores.") },
@@ -1598,7 +1624,7 @@ private fun UpdateSettingsScreen(
                 state.preparingInstall -> "Validando APK para instalação…"
                 state.checking -> "Verificando atualizações…"
                 state.downloading -> "Baixando atualização…"
-                state.error != null -> "Falha: ${state.error}"
+                state.error != null -> "Atualização precisa de atenção"
                 state.downloadedFile != null -> "Atualização validada, pronta para instalar"
                 updateAvailable && state.available != null -> "Versão ${state.available.versionName} disponível"
                 state.lastCheckedAt <= 0L -> "Nenhuma verificação realizada"
