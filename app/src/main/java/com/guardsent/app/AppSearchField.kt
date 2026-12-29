@@ -25,6 +25,7 @@ internal fun AppSearchField(value: String, onValueChange: (String) -> Unit, modi
             }
         },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface
