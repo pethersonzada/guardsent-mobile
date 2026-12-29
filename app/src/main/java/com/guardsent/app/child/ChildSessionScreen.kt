@@ -53,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -263,10 +264,38 @@ internal fun ChildSessionSetupScreen(
     var allowed by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
     )) { mutableStateOf(emptySet<String>()) }
-    val apps = remember(context) {
-        val hidden = HiddenAppsStore.effectiveHidden(context)
-        queryHideableApps(context).filterNot { it.packageName in hidden }
+    var apps by remember(context) { mutableStateOf<List<LaunchableApp>>(emptyList()) }
+    var catalogLoading by remember { mutableStateOf(true) }
+    var catalogFailed by remember { mutableStateOf(false) }
+    var refreshRevision by remember { mutableIntStateOf(0) }
+    DisposableEffect(activity, context) {
+        val owner = activity as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                catalogLoading = true
+                refreshRevision++
+            }
+        }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
     }
+    LaunchedEffect(refreshRevision) {
+        catalogLoading = true
+        try {
+            apps = withContext(Dispatchers.IO) {
+                val hidden = HiddenAppsStore.effectiveHidden(context)
+                queryHideableApps(context).filterNot { it.packageName in hidden }
+            }
+            catalogFailed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            catalogFailed = true
+        } finally {
+            catalogLoading = false
+        }
+    }
+    val catalogReady = !catalogLoading && !catalogFailed
     val availablePackages = remember(apps) { apps.mapTo(mutableSetOf()) { it.packageName } }
     val selected = allowed.intersect(availablePackages)
     val filtered = remember(apps, search) { apps.filter { search.isBlank() || it.label.contains(search.trim(), true) || it.packageName.contains(search.trim(), true) } }
@@ -275,9 +304,8 @@ internal fun ChildSessionSetupScreen(
     var savedProfiles by remember { mutableStateOf<List<MonitoringProfile>>(emptyList()) }
     var loadingProfiles by remember { mutableStateOf(true) }
     var profileLoadFailed by remember { mutableStateOf(false) }
-    var unavailableProfileApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
-        save = { it.toList() }, restore = { it.toSet() }
-    )) { mutableStateOf(emptySet<String>()) }
+    val unavailableProfileApps = if (catalogReady) allowed - availablePackages else emptySet()
+    var readGeneration by remember { mutableIntStateOf(0) }
     var profileName by rememberSaveable { mutableStateOf("") }
     var editingProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var minimumAge by rememberSaveable { mutableStateOf("6") }
@@ -286,19 +314,44 @@ internal fun ChildSessionSetupScreen(
     var profileToDelete by remember { mutableStateOf<MonitoringProfile?>(null) }
     var profileToStart by remember { mutableStateOf<MonitoringProfile?>(null) }
     suspend fun reloadProfiles() {
+        val generation = ++readGeneration
         loadingProfiles = true
         try {
-            savedProfiles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runtime.readProfiles() }
+            val loaded = runtime.readProfiles()
+            if (generation != readGeneration) return
+            savedProfiles = loaded
             profileLoadFailed = false
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            profileLoadFailed = true
+            if (generation == readGeneration) {
+                savedProfiles = emptyList()
+                profileLoadFailed = true
+            }
         } finally {
-            loadingProfiles = false
+            if (generation == readGeneration) loadingProfiles = false
         }
     }
-    LaunchedEffect(Unit) { reloadProfiles() }
+    LaunchedEffect(refreshRevision) { reloadProfiles() }
+    val profilesReady = !loadingProfiles && !profileLoadFailed
+    val nameConflict = savedProfiles.any {
+        it.id != editingProfileId && it.name.equals(profileName.trim(), ignoreCase = true)
+    }
+    val missingEditedProfile = profilesReady && editingProfileId != null &&
+        savedProfiles.none { it.id == editingProfileId }
+    val draft = MonitoringProfile(
+        id = editingProfileId ?: "new-profile-draft",
+        name = profileName.trim(),
+        minimumAge = minimumAge.toIntOrNull() ?: -1,
+        maximumAge = maximumAge.toIntOrNull() ?: -1,
+        allowedPackages = selected,
+        durationMinutes = if (unlimitedDuration) null else minutes,
+        timeMode = mode
+    )
+    val canSaveDraft = profilesReady && catalogReady && !missingEditedProfile &&
+        validDuration && unavailableProfileApps.isEmpty() && selected.isNotEmpty() &&
+        MonitoringProfilePolicy.canSave(savedProfiles, draft)
+
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
     val editorVisible = showSessionEditor || (!loadingProfiles && !profileLoadFailed && savedProfiles.isEmpty())
     BackHandler(enabled = busy) { }
@@ -342,6 +395,8 @@ internal fun ChildSessionSetupScreen(
             confirmLabel = "Salvar",
             onDismiss = { profileToSave = null },
             action = { entered ->
+                if (!profilesReady || !catalogReady || unavailableProfileApps.isNotEmpty() ||
+                    !canSaveDraft) return@CredentialDialog "Revise o perfil antes de salvar."
                 val result = runtime.saveProfile(entered, profile)
                 if (result == ParentPinResult.Accepted) {
                     reloadProfiles()
@@ -360,6 +415,8 @@ internal fun ChildSessionSetupScreen(
             confirmLabel = "Excluir",
             onDismiss = { profileToDelete = null },
             action = { entered ->
+                if (!profilesReady || savedProfiles.none { it.id == profile.id })
+                    return@CredentialDialog "O perfil não está disponível. Atualize a lista."
                 val result = runtime.deleteProfile(entered, profile.id)
                 if (result == ParentPinResult.Accepted) {
                     reloadProfiles()
@@ -381,6 +438,9 @@ internal fun ChildSessionSetupScreen(
             confirmLabel = "Iniciar",
             onDismiss = { profileToStart = null },
             action = { entered ->
+                if (!profilesReady || !catalogReady ||
+                    MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
+                    return@CredentialDialog "Revise os aplicativos disponíveis."
                 val result = runtime.startProfile(entered, profile)
                 if (result == ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest))
                     "O perfil mudou ou há aplicativos e permissões indisponíveis. Revise as regras."
@@ -394,6 +454,8 @@ internal fun ChildSessionSetupScreen(
         confirmLabel = "Iniciar",
         onDismiss = { confirmStart = false },
         action = { entered ->
+            if (!catalogReady || unavailableProfileApps.isNotEmpty() || !validDuration)
+                return@CredentialDialog "Revise os aplicativos e a duração da sessão."
             val result = runtime.start(entered, mode, selected, if (unlimitedDuration) null else minutes ?: 0)
             actionMessage(result)
         }
@@ -484,13 +546,14 @@ internal fun ChildSessionSetupScreen(
                         Column(Modifier.padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
                         Text("${profile.minimumAge}–${profile.maximumAge} anos · " + (profile.durationMinutes?.let { "$it min" } ?: "Sem limite"), style = MaterialTheme.typography.bodyMedium)
+                        val missingApps = if (catalogReady) MonitoringProfilePolicy.unavailablePackages(profile, availablePackages) else emptySet()
+                        if (missingApps.isNotEmpty()) StateNotice(
+                            "${missingApps.size} aplicativo(s) indisponíveis. Edite o perfil para revisar.", error = true
+                        )
                         Button(
-                            onClick = {
-                                if (MonitoringProfilePolicy.unavailablePackages(profile, availablePackages).isNotEmpty())
-                                    message = "O perfil contém aplicativos indisponíveis. Abra o perfil para revisar."
-                                else profileToStart = profile
-                            },
-                            enabled = canConfigure && !busy && !loadingProfiles && !profileLoadFailed && profile.allowedPackages.isNotEmpty(),
+                            onClick = { profileToStart = profile },
+                            enabled = canConfigure && !busy && profilesReady && catalogReady &&
+                                missingApps.isEmpty() && profile.allowedPackages.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
                         ) { Text("Iniciar sessão") }
                         OutlinedButton(
@@ -502,7 +565,6 @@ internal fun ChildSessionSetupScreen(
                                 minimumAge = profile.minimumAge.toString()
                                 maximumAge = profile.maximumAge.toString()
                                 allowed = profile.allowedPackages
-                                unavailableProfileApps = MonitoringProfilePolicy.unavailablePackages(profile, availablePackages)
                                 modeName = profile.timeMode.name
                                 duration = MonitoringProfilePolicy.durationInput(profile)
                                 unlimitedDuration = profile.durationMinutes == null
@@ -525,19 +587,19 @@ internal fun ChildSessionSetupScreen(
                         }
                         }
                     }
-                    if (unavailableProfileApps.isNotEmpty()) {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                            Column(Modifier.fillMaxWidth().padding(GuardsentDesign.cardPadding)) {
-                                Text("${unavailableProfileApps.size} aplicativo(s) do perfil estão ocultos ou indisponíveis e não serão permitidos nesta sessão.")
-                                TextButton(onClick = {
-                                    allowed = allowed.intersect(availablePackages)
-                                    unavailableProfileApps = emptySet()
-                                }) { Text("Entendi, usar aplicativos disponíveis") }
-                            }
+                    if (catalogLoading) StateNotice("Atualizando aplicativos disponíveis…")
+                    if (catalogFailed) {
+                        StateNotice("Não foi possível consultar os aplicativos. Revise antes de continuar.", error = true)
+                        TextButton(onClick = { catalogLoading = true; refreshRevision++ }) { Text("Tentar novamente") }
+                    }
+                    if (editorVisible && unavailableProfileApps.isNotEmpty()) {
+                        StateNotice("${unavailableProfileApps.size} aplicativo(s) selecionados estão ocultos ou indisponíveis. Revise a seleção antes de iniciar ou salvar.", error = true)
+                        TextButton(onClick = { allowed = allowed.intersect(availablePackages) }) {
+                            Text("Usar apenas aplicativos disponíveis")
                         }
                     }
                     if (canConfigure && !loadingProfiles && !profileLoadFailed && savedProfiles.isNotEmpty()) {
-                        OutlinedButton(onClick = { showSessionEditor = !editorVisible; editingProfileId = null; showProfileForm = false },
+                        OutlinedButton(onClick = { showSessionEditor = !editorVisible },
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
                             Text(if (editorVisible) "Fechar configuração" else "Configurar sessão personalizada")
                         }
@@ -609,7 +671,10 @@ internal fun ChildSessionSetupScreen(
                             }
                         }
                         OutlinedTextField(value = profileName, onValueChange = { profileName = it.take(MonitoringProfilePolicy.MAX_NAME_LENGTH) },
-                            label = { Text("Nome do perfil") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            label = { Text("Nome do perfil") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            isError = nameConflict,
+                            supportingText = if (nameConflict) ({ Text("Já existe um perfil com este nome.") }) else null)
+                        if (missingEditedProfile) StateNotice("Este perfil foi removido. Crie outro explicitamente para salvar.", error = true)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(value = minimumAge, onValueChange = { minimumAge = it.filter(Char::isDigit).take(2) },
                                 label = { Text("Idade mínima") }, modifier = Modifier.weight(1f), singleLine = true,
@@ -620,21 +685,9 @@ internal fun ChildSessionSetupScreen(
                         }
                         Button(
                             onClick = {
-                                val draft = MonitoringProfile(
-                                    id = editingProfileId ?: newChildSessionId(),
-                                    name = profileName.trim(),
-                                    minimumAge = minimumAge.toIntOrNull() ?: -1,
-                                    maximumAge = maximumAge.toIntOrNull() ?: -1,
-                                    allowedPackages = selected,
-                                    durationMinutes = if (unlimitedDuration) null else minutes,
-                                    timeMode = mode
-                                )
-                                if (MonitoringProfilePolicy.canSave(savedProfiles, draft) && selected.isNotEmpty()) {
-                                    profileToSave = draft
-                                } else message = "Verifique o nome, nomes duplicados, a faixa etária, a duração e os aplicativos permitidos."
+                                if (canSaveDraft) profileToSave = draft.copy(id = editingProfileId ?: newChildSessionId())
                             },
-                            enabled = validDuration && selected.isNotEmpty() && unavailableProfileApps.isEmpty() &&
-                                !loadingProfiles && !profileLoadFailed,
+                            enabled = canSaveDraft,
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
                         ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
                     }
@@ -688,10 +741,10 @@ internal fun ChildSessionSetupScreen(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 6.dp))
                     AppSearchField(value = search, onValueChange = { search = it })
-                    if (filtered.isEmpty()) StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
+                    if (catalogReady && filtered.isEmpty()) StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
                         modifier = Modifier.padding(vertical = 8.dp))
                 }
-                items(filtered, key = { it.packageName }) { app ->
+                items(if (catalogReady) filtered else emptyList(), key = { it.packageName }) { app ->
                     Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight)
                         .background(if (app.packageName in selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                             MaterialTheme.shapes.medium)
@@ -761,7 +814,7 @@ internal fun ChildSessionSetupScreen(
         if (canConfigure && editorVisible) Button(
             onClick = { confirmStart = true },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = GuardsentDesign.actionHeight),
-            enabled = selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()
+            enabled = catalogReady && selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()
         ) { Text("Iniciar sessão personalizada") }
     }
 }
