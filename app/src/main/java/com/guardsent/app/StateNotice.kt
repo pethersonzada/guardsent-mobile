@@ -20,7 +20,7 @@ internal fun StateNotice(message: String, modifier: Modifier = Modifier, error: 
     Surface(
         modifier = modifier.fillMaxWidth().semantics { if (error) liveRegion = LiveRegionMode.Polite },
         shape = MaterialTheme.shapes.medium,
-        color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer,
+        color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
         contentColor = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
     ) {
         Column(Modifier.padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
