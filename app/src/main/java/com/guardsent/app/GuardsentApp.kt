@@ -524,7 +524,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
             topBar = {
                 TopAppBar(
                     title = {
-                        Text("GUARDSENT", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text("Guardsent", style = MaterialTheme.typography.titleLarge)
                     },
                     navigationIcon = {
                         if (settingsSubpage || hiddenFromCatalog) {
