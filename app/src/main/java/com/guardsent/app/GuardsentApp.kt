@@ -501,7 +501,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                     listOf(
                         Triple("inicio", "Início", Icons.Outlined.Home),
-                        Triple("aplicativos", "Bloquear", Icons.Outlined.Apps),
+                        Triple("aplicativos", "Apps", Icons.Outlined.Apps),
                         Triple("configuracoes", "Ajustes", Icons.Outlined.Settings)
                     ).forEach { (destination, label, icon) ->
                         NavigationBarItem(
