@@ -48,6 +48,7 @@ class ChildLauncherInstrumentedTest {
             compose.onNodeWithText("Banco restrito").assertDoesNotExist()
             compose.onNodeWithText("Telefone").assertIsDisplayed()
             compose.onNodeWithText("Trocar tela inicial").assertDoesNotExist()
+            compose.onNodeWithText("Trocar tela inicial com PIN").assertIsDisplayed()
             compose.runOnIdle {
                 state.value = ChildSessionResult.Running(base.copy(remainingMillis = 0, counting = false))
             }

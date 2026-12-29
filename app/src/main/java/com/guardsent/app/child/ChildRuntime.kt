@@ -46,8 +46,9 @@ internal fun childRestrictedPackages(state: ChildSessionResult, eligible: Set<St
 
 internal fun childSessionNeedsManagement(state: ChildSessionResult): Boolean = state != ChildSessionResult.Idle
 
-internal fun isGuardsentHome(context: Context): Boolean =
+internal fun isGuardsentHome(context: Context): Boolean = try {
     context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+} catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }
 
 /**
  * One runtime per process, shared by Activity, launcher and foreground service.
@@ -79,6 +80,12 @@ internal class ChildRuntime private constructor(private val context: Context) {
     private val controller = ParentSessionController(sessions, pins, ::clock, ::interactiveUnlocked)
     private val mutableState = MutableStateFlow(sessions.read())
     val state = mutableState.asStateFlow()
+    private val mutableHomeRoleHeld = MutableStateFlow(isGuardsentHome(context))
+    val homeRoleHeld = mutableHomeRoleHeld.asStateFlow()
+
+    fun refreshHomeRole() {
+        mutableHomeRoleHeld.value = isGuardsentHome(context)
+    }
     private val mutablePinStatus = MutableStateFlow(pins.status())
     val pinStatus = mutablePinStatus.asStateFlow()
     private val mutableRecoveryConfigured = MutableStateFlow(pins.recoveryConfigured())
@@ -114,6 +121,14 @@ internal class ChildRuntime private constructor(private val context: Context) {
         // Application context and process-lifetime scope; no Activity is retained.
         ContextCompat.registerReceiver(context, screenEvents, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch { checkpoint() }
+        scope.launch {
+            state.map(::childSessionNeedsManagement).distinctUntilChanged().collectLatest { active ->
+                if (active) while (isActive) {
+                    refreshHomeRole()
+                    delay(2_000L)
+                }
+            }
+        }
         scope.launch {
             state.map { it is ChildSessionResult.Running && !it.session.expired && !it.session.unlimited || it == ChildSessionResult.PersistenceFailed }
                 .distinctUntilChanged().collectLatest { shouldTick ->
@@ -291,6 +306,12 @@ internal class ChildRuntime private constructor(private val context: Context) {
         if (!eligible()) return ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
         return controller.start(pin, mode, selection, minutes, ::eligible)
     }
+
+    suspend fun authorizeHomeChange(ticket: ChildSessionTicket, pin: CharArray): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock { controller.authorizeHomeChange(ticket, pin) }
+        }
+    } finally { pin.fill('\u0000') }
 
     suspend fun extend(ticket: ChildSessionTicket, minutes: Int, pin: CharArray): ParentSessionActionResult =
         action(pin) { controller.extend(ticket, minutes, pin) }

@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -73,6 +75,10 @@ import androidx.core.content.ContextCompat
 import androidx.compose.runtime.collectAsState
 import com.guardsent.app.child.ChildRuntime
 import com.guardsent.app.child.ChildSessionResult
+import com.guardsent.app.child.ChildSessionTicket
+import com.guardsent.app.child.ParentPinResult
+import com.guardsent.app.child.CredentialDialog
+import com.guardsent.app.child.pinMessage
 import com.guardsent.app.child.childRestrictedPackages
 import com.guardsent.app.child.childSessionNeedsManagement
 import com.guardsent.app.child.childTimeText
@@ -142,6 +148,7 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
     private var hidden by mutableStateOf<Set<String>>(emptySet())
     private var revision by mutableIntStateOf(0)
     private var receiverRegistered = false
+    private var homeChangeTicket by mutableStateOf<ChildSessionTicket?>(null)
     private val childRuntime by lazy { ChildRuntime.get(this) }
     private var recovery by mutableStateOf<Set<String>>(emptySet())
     private val packageChanges = object : BroadcastReceiver() {
@@ -152,6 +159,7 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setRecentsScreenshotEnabled(false)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         setContent {
@@ -165,6 +173,7 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
             val restrictions = remember(projected, eligible) { childRestrictedPackages(projected, eligible) }
             key(revision) {
                 GuardsentSavedAppearance {
+                    val roleHeld by childRuntime.homeRoleHeld.collectAsState()
                     GuardHomeScreen(
                         apps = apps,
                         hidden = hidden + restrictions,
@@ -172,8 +181,24 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
                         monitoring = connected && !degraded,
                         openApp = ::openApp,
                         openGuardsent = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) },
-                        changeHome = ::authenticateHomeChange
+                        changeHome = ::authenticateHomeChange,
+                        roleHeld = roleHeld
                     )
+                    homeChangeTicket?.let { ticket ->
+                        CredentialDialog(
+                            title = "Trocar tela inicial",
+                            description = "Confirme o PIN parental para abrir a configuração do Android. A sessão infantil continua ativa, mas trocar a tela inicial reduz a proteção.",
+                            confirmLabel = "Abrir configuração",
+                            onDismiss = { homeChangeTicket = null },
+                            action = { pin ->
+                                val result = childRuntime.authorizeHomeChange(ticket, pin)
+                                if (result != ParentPinResult.Accepted) pinMessage(result)
+                                else if ((childRuntime.projected() as? ChildSessionResult.Running)?.session?.ticket != ticket ||
+                                    isFinishing || isDestroyed) "A sessão mudou. Tente novamente."
+                                else if (openHomeSettings()) "" else "Seleção de tela inicial indisponível."
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -197,6 +222,7 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
     override fun onResume() {
         super.onResume()
         refresh(resetSearch = true)
+        childRuntime.refreshHomeRole()
         // Boot/process recovery: the already configured foreground service can
         // be restarted while the chosen HOME Activity is visible.
         if (childRuntime.needsManagement() && isGuardsentHome(this) && !GuardState.connected.value &&
@@ -221,7 +247,12 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private fun authenticateHomeChange() {
-        if (childRuntime.needsManagement()) return
+        val current = childRuntime.projected()
+        if (current is ChildSessionResult.Running) {
+            homeChangeTicket = current.session.ticket
+            return
+        }
+        if (current != ChildSessionResult.Idle) return
         val authenticators = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
             androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if (androidx.biometric.BiometricManager.from(this).canAuthenticate(authenticators) !=
@@ -233,13 +264,8 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
             object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
                     if (childRuntime.needsManagement() || isFinishing || isDestroyed) return
-                    try {
-                        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-                    } catch (_: ActivityNotFoundException) {
-                        android.widget.Toast.makeText(this@GuardHomeActivity, "Seleção de tela inicial indisponível.", android.widget.Toast.LENGTH_SHORT).show()
-                    } catch (_: SecurityException) {
-                        android.widget.Toast.makeText(this@GuardHomeActivity, "Seleção de tela inicial indisponível.", android.widget.Toast.LENGTH_SHORT).show()
-                    }
+                    if (!openHomeSettings()) android.widget.Toast.makeText(this@GuardHomeActivity,
+                        "Seleção de tela inicial indisponível.", android.widget.Toast.LENGTH_SHORT).show()
                 }
             })
         try {
@@ -252,6 +278,13 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
             android.widget.Toast.makeText(this, "Autenticação indisponível. Verifique a segurança do dispositivo.", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
+
+    private fun openHomeSettings(): Boolean = try {
+        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        true
+    } catch (_: ActivityNotFoundException) { false }
+    catch (_: SecurityException) { false }
+    catch (_: IllegalStateException) { false }
 
     private fun refresh(resetSearch: Boolean) {
         hidden = HiddenAppsStore.effectiveHidden(this)
@@ -289,7 +322,8 @@ internal fun GuardHomeScreen(
     monitoring: Boolean,
     openApp: (String) -> Boolean,
     openGuardsent: () -> Unit,
-    changeHome: () -> Unit
+    changeHome: () -> Unit,
+    roleHeld: Boolean = true
 ) {
     var search by remember { mutableStateOf("") }
     var launchError by remember { mutableStateOf(false) }
@@ -320,6 +354,9 @@ internal fun GuardHomeScreen(
                             }
                         }
                     }
+                }
+                if (!roleHeld) item(span = { GridItemSpan(maxLineSpan) }) {
+                    StateNotice("A Guardsent Home não está definida como tela inicial padrão.", error = true)
                 }
                 if (childSessionNeedsManagement(childState)) item(span = { GridItemSpan(maxLineSpan) }) {
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
@@ -358,17 +395,19 @@ internal fun GuardHomeScreen(
                     ) {
                         HomeAppIcon(app.packageName, 52)
                         Text(app.label, textAlign = TextAlign.Center,
+                            modifier = Modifier.background(Color.Black.copy(alpha = 0.68f), MaterialTheme.shapes.small)
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            if (!childSessionNeedsManagement(childState)) {
+            if (childState == ChildSessionResult.Idle || childState is ChildSessionResult.Running) {
                 Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainer) {
                     OutlinedButton(onClick = changeHome,
                         modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = GuardsentDesign.actionHeight)) {
-                        Text("Trocar tela inicial")
+                        Text(if (childState is ChildSessionResult.Running) "Trocar tela inicial com PIN" else "Trocar tela inicial")
                     }
                 }
             }

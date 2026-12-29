@@ -80,6 +80,16 @@ internal class ParentSessionController(
         } finally { pin.fill('\u0000') }
     }
 
+    /** One-time authorization for system HOME settings, without ending the session. */
+    @Synchronized fun authorizeHomeChange(ticket: ChildSessionTicket, pin: CharArray): ParentPinResult {
+        try {
+            if (validateTicket(ticket) != null) return ParentPinResult.Unavailable
+            val result = pins.verify(pin, clock())
+            if (result != ParentPinResult.Accepted) return result
+            return if (validateTicket(ticket) == null) ParentPinResult.Accepted else ParentPinResult.Unavailable
+        } finally { pin.fill('\u0000') }
+    }
+
     @Synchronized fun completeBiometric(
         gate: ParentBiometricGate,
         request: ParentBiometricRequest,

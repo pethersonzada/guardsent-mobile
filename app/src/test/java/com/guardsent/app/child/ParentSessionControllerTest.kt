@@ -101,6 +101,17 @@ class ParentSessionControllerTest {
         assertEquals(setOf("app.a", "app.b"), childRestrictedPackages(ChildSessionResult.Running(updated), setOf("app.a", "app.b")))
     }
 
+    @Test fun homeChangeRequiresParentalPinAndCurrentSessionWithoutEndingIt() {
+        val controller = controller()
+        controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), 30)
+        val original = controller.read().session()
+        assertTrue(controller.authorizeHomeChange(original.ticket, "111111".toCharArray()) is ParentPinResult.Rejected)
+        assertEquals(ParentPinResult.Unavailable,
+            controller.authorizeHomeChange(original.ticket.copy(revision = 99), "123456".toCharArray()))
+        assertEquals(ParentPinResult.Accepted, controller.authorizeHomeChange(original.ticket, "123456".toCharArray()))
+        assertEquals(original, controller.read().session())
+    }
+
     @Test fun changingAppsInUnlimitedSessionKeepsSessionUnlimited() {
         val controller = controller()
         controller.start("123456".toCharArray(), ChildTimeMode.ACTIVE_USE, setOf("app.a"), null)

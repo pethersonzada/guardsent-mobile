@@ -49,6 +49,7 @@
         </activity>
         <activity
             android:name=".GuardHomeActivity"
+            android:theme="@style/Theme.Guardsent.Home"
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"

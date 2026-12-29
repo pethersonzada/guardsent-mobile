@@ -104,7 +104,7 @@ internal fun childTimeText(millis: Long): String {
 private fun modeLabel(mode: ChildTimeMode): String =
     if (mode == ChildTimeMode.CONTINUOUS) "Tempo contínuo" else "Tempo de uso efetivo"
 
-private fun pinMessage(result: ParentPinResult): String = when (result) {
+internal fun pinMessage(result: ParentPinResult): String = when (result) {
     ParentPinResult.Accepted -> ""
     ParentPinResult.InvalidFormat -> "Use de 6 a 12 dígitos."
     ParentPinResult.NotConfigured -> "Configure o PIN parental primeiro."
@@ -879,7 +879,7 @@ internal fun ChildSessionSetupScreen(
 }
 
 @Composable
-private fun CredentialDialog(
+internal fun CredentialDialog(
     title: String,
     description: String,
     confirmLabel: String,
@@ -887,6 +887,7 @@ private fun CredentialDialog(
     action: suspend (CharArray) -> String,
     biometricAction: (suspend () -> String)? = null
 ) {
+    ProtectPinScreen()
     val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1107,12 +1108,12 @@ internal fun ChildSessionActiveScreen(
     var recoverPin by remember { mutableStateOf(false) }
     var recoveryNotice by remember { mutableStateOf("") }
     var monitoringError by remember { mutableStateOf(false) }
-    var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
+    val roleHeld by runtime.homeRoleHeld.collectAsState()
     var notifications by remember { mutableStateOf(com.guardsent.app.readNotificationHealth(context, ChildRuntime.CHANNEL)) }
     DisposableEffect(activity, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                roleHeld = isGuardsentHome(context)
+                runtime.refreshHomeRole()
                 notifications = com.guardsent.app.readNotificationHealth(context, ChildRuntime.CHANNEL)
             }
         }
@@ -1264,7 +1265,8 @@ internal fun ChildSessionActiveScreen(
                     }
                 }
                 if (!monitored || !roleHeld) {
-                    StateNotice("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.", error = true)
+                    StateNotice(if (!roleHeld) "A Guardsent Home deixou de ser a tela inicial padrão. A proteção pelo launcher está interrompida."
+                        else "O monitoramento está desativado. A restrição fora do launcher pode estar interrompida.", error = true)
                     if (!connected && try {
                         UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
                     } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }) {
