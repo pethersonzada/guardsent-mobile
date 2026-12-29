@@ -27,6 +27,7 @@ import android.app.usage.UsageStatsManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.ImageView
 import android.graphics.drawable.GradientDrawable
@@ -59,8 +60,14 @@ class UsageGuardService : Service() {
     private var overlay: View? = null
     private var overlayPackage: String? = null
     private var overlaySession: Long = -1L
+    private var autoAuthFocusListener: ViewTreeObserver.OnWindowFocusChangeListener? = null
+    private var autoAuthFocusObserver: ViewTreeObserver? = null
+    private var autoAuthDetachListener: View.OnAttachStateChangeListener? = null
+    private var autoAuthFrame: Runnable? = null
     private val overlayHealth = OverlayHealthTracker()
     private var lastHealthNotificationState: String? = null
+    private var lastNotificationVisibilityCheck = -1L
+    private var notificationVisible = false
     private var permissionHealthDegraded = false
     private var permissionRecoveryStart: Long? = null
 
@@ -73,14 +80,26 @@ class UsageGuardService : Service() {
             overlayHealth.status == OverlayHealthTracker.Status.DEGRADED -> "overlay"
             else -> "normal"
         }
-        if (lastHealthNotificationState == state || !running) return
+        GuardState.monitoringDegraded(degraded)
+        if (!running) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastNotificationVisibilityCheck < 0L || now - lastNotificationVisibilityCheck >= 5_000L ||
+            lastHealthNotificationState != state && notificationVisible) {
+            lastNotificationVisibilityCheck = now
+            notificationVisible = monitoringNotificationsAvailable(this)
+        }
+        if (!notificationVisible) {
+            lastHealthNotificationState = null
+            return
+        }
+        if (lastHealthNotificationState == state) return
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle(if (degraded) "Guardsent: proteção indisponível" else "Guardsent monitorando")
             .setContentText(when {
-                permissionHealthDegraded -> "Permissões essenciais ausentes. Abra a Guardsent para restaurar a proteção."
+                permissionHealthDegraded -> "Não foi possível confirmar o monitoramento. Revise as permissões na Guardsent."
                 overlayHealth.status == OverlayHealthTracker.Status.DEGRADED -> "Falha ao exibir o bloqueio. Abra a Guardsent para verificar."
                 else -> "Toque para gerenciar a proteção"
             })
@@ -177,8 +196,8 @@ class UsageGuardService : Service() {
                         reconciliationQueryStart(now, maxOf(0L, now - 15_000L), eventCursor.lastTimestamp)
                     }
                     invalidateTemporaryAccess()
-                    publishOverlayHealth()
                 }
+                publishOverlayHealth()
                 handler.postDelayed(this, 750L)
                 return
             }
@@ -213,6 +232,7 @@ class UsageGuardService : Service() {
                 val gap = previousPoll != null && (elapsed < previousPoll || elapsed - previousPoll > 3_000L)
                 val reconcile = initialReconciliationPending || screenWasUnavailable || gap || clockReset || permissionRecoveryStart != null
                 screenWasUnavailable = false
+                val authTargetBeforeReconcile = GuardState.machine.blockedPackage()
                 if (reconcile) invalidateTemporaryAccess()
 
                 // Include transitions missed while permissions were revoked. A fixed
@@ -226,6 +246,7 @@ class UsageGuardService : Service() {
                 }
                 val start = recoveryQueryStart(now, reconcileStart, recoveryStart)
                 val events = usage.queryEvents(start, now)
+                    ?: throw IllegalStateException("Usage events unavailable")
                 val event = reusableUsageEvent
                 val batch = mutableListOf<ForegroundEvent>()
                 val transitions = if (reconcile) mutableListOf<ActivityTransition>() else null
@@ -238,29 +259,40 @@ class UsageGuardService : Service() {
                     val foregroundPackage = event.packageName ?: continue
                     // The authentication Activity shares our package and must not
                     // masquerade as a departure from the currently protected app.
+                    val className = event.className.orEmpty()
+                    val isUnlockWindow = foregroundPackage == packageName && className == UnlockActivity::class.java.name
+                    if (isUnlockWindow) {
+                        transitions?.add(ActivityTransition(event.timeStamp, foregroundPackage, className, resumed))
+                        continue
+                    }
                     if (foregroundPackage == packageName &&
-                        event.className != MainActivity::class.java.name &&
-                        event.className != GuardHomeActivity::class.java.name
+                        className != MainActivity::class.java.name &&
+                        className != GuardHomeActivity::class.java.name
                     ) continue
-                    transitions?.add(ActivityTransition(event.timeStamp, foregroundPackage,
-                        event.className.orEmpty(), resumed))
+                    transitions?.add(ActivityTransition(event.timeStamp, foregroundPackage, className, resumed))
                     if (resumed) {
                         batch.add(ForegroundEvent(event.timeStamp, foregroundPackage, event.className.orEmpty()))
                     }
                 }
                 val accepted = eventCursor.consume(batch)
+                val reconciledPackage = if (reconcile) reconciledForegroundPackage(transitions.orEmpty(),
+                    packageName, UnlockActivity::class.java.name, authTargetBeforeReconcile) else null
+                // An empty or inconclusive replay after permission loss is not proof of recovery.
+                // Keep the warning and retry on the next poll until an active window is observed.
+                if (permissionHealthDegraded && reconcile && reconciledPackage == null) {
+                    publishOverlayHealth()
+                    handler.postDelayed(this, 750L)
+                    return
+                }
                 // Keep the startup replay pending until a usage query has completed.
                 initialReconciliationPending = false
                 permissionRecoveryStart = null
-                if (permissionHealthDegraded) {
-                    permissionHealthDegraded = false
-                    publishOverlayHealth()
-                }
+                if (permissionHealthDegraded) permissionHealthDegraded = false
                 var action = GuardMachine.Decision.IGNORE
                 if (reconcile) {
                     // Historical resumes can belong to apps that have already left.
                     // Reconcile only the final active activity, never replay old blocks.
-                    lastForegroundPackage = lastActiveActivity(transitions.orEmpty())?.packageName
+                    lastForegroundPackage = reconciledPackage
                     action = GuardState.machine.onForeground(lastForegroundPackage)
                 } else {
                     for (foreground in accepted) {
@@ -268,13 +300,17 @@ class UsageGuardService : Service() {
                         val decision = GuardState.machine.onForeground(foreground.packageName)
                         if (decision != GuardMachine.Decision.IGNORE) action = decision
                     }
-                    if (parentalPolicyChanged && accepted.isEmpty()) {
+                    if (accepted.isEmpty() && (parentalPolicyChanged ||
+                            GuardState.machine.needsForegroundReevaluation(lastForegroundPackage))) {
                         action = GuardState.machine.onForeground(lastForegroundPackage)
                     }
                 }
                 if (GuardState.machine.relockIfDue() == GuardMachine.Decision.SHOW) {
                     action = GuardMachine.Decision.SHOW
                 }
+                // Android can detach an overlay externally. Do not treat an old
+                // View reference as proof that the protected content is covered.
+                if (overlay?.isAttachedToWindow == false) hideOverlay()
                 // Process all state transitions, but update the window only for
                 // the final state. Never flash a historical app's overlay.
                 when (action) {
@@ -319,6 +355,7 @@ class UsageGuardService : Service() {
                     publishOverlayHealth()
                 }
             }
+            publishOverlayHealth()
             handler.postDelayed(this, 750L)
         }
     }
@@ -407,6 +444,12 @@ class UsageGuardService : Service() {
             false
         }
         if (!permitted) {
+            if (running) {
+                // A duplicate start while permissions are missing must not stop recovery.
+                handler.removeCallbacks(poll)
+                handler.post(poll)
+                return START_NOT_STICKY
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -418,13 +461,24 @@ class UsageGuardService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
-        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        try {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } catch (_: SecurityException) {
+            stopSelf()
+            return START_NOT_STICKY
+        } catch (_: IllegalStateException) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         lastHealthNotificationState = null
-        permissionHealthDegraded = false
+        lastNotificationVisibilityCheck = -1L
         if (!running) {
+            permissionHealthDegraded = false
             running = true
             GuardState.serviceConnected(true)
             handler.post(poll)
+        } else {
+            publishOverlayHealth()
         }
         return START_NOT_STICKY
     }
@@ -607,18 +661,10 @@ class UsageGuardService : Service() {
             overlaySession = blockedSession
             overlayHealth.attached(blockedPackage, blockedSession)
             publishOverlayHealth()
-            // Best-effort automatic authentication. Android 16 may reject
-            // background Activity launches; the overlay button remains the fallback.
+            // Recent Android versions require a visible overlay for this background
+            // launch exception. Keep our overlay focusable and wait for window focus.
             if (!parentalBlock && autoAuthAttemptedSession != blockedSession) {
-                autoAuthAttemptedSession = blockedSession
-                // Let WindowManager attach and display the overlay before trying
-                // to launch an Activity from this background service. Android may
-                // otherwise reject the launch without throwing an exception.
-                handler.postDelayed({
-                    if (overlayPackage == blockedPackage && overlaySession == blockedSession) {
-                        launchAuthentication(blockedPackage, blockedSession)
-                    }
-                }, 0L)
+                scheduleAutomaticAuthentication(overlayRoot, blockedPackage, blockedSession)
             }
         } catch (_: WindowManager.BadTokenException) {
             overlayHealth.attachmentFailed(blockedPackage, blockedSession)
@@ -633,6 +679,55 @@ class UsageGuardService : Service() {
             publishOverlayHealth()
             // A transient window attachment failure must not grant access.
         }
+    }
+
+    private fun scheduleAutomaticAuthentication(view: View, target: String, session: Long) {
+        removeAutoAuthFocusListener()
+        val frame = Runnable {
+            if (overlay === view && view.isAttachedToWindow && view.isShown &&
+                view.windowVisibility == View.VISIBLE && view.hasWindowFocus() &&
+                GuardState.machine.isBlockedSession(target, session) &&
+                autoAuthAttemptedSession != session && !awaitingAuthWindow
+            ) {
+                launchAuthentication(target, session)
+            }
+        }
+        val listener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            view.removeCallbacks(frame)
+            if (hasFocus) view.postOnAnimation(frame)
+        }
+        val detachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                if (overlay === v) removeAutoAuthFocusListener()
+            }
+        }
+        autoAuthFrame = frame
+        autoAuthFocusListener = listener
+        autoAuthFocusObserver = view.viewTreeObserver
+        autoAuthDetachListener = detachListener
+        view.addOnAttachStateChangeListener(detachListener)
+        autoAuthFocusObserver?.addOnWindowFocusChangeListener(listener)
+        // Covers a window that gained focus before the observer was registered.
+        if (view.hasWindowFocus()) listener.onWindowFocusChanged(true)
+    }
+
+    private fun removeAutoAuthFocusListener() {
+        val view = overlay
+        autoAuthFrame?.let { view?.removeCallbacks(it) }
+        autoAuthFrame = null
+        val observer = autoAuthFocusObserver
+        autoAuthFocusObserver = null
+        val listener = autoAuthFocusListener
+        autoAuthFocusListener = null
+        if (listener != null) {
+            observer?.takeIf { it.isAlive }?.removeOnWindowFocusChangeListener(listener)
+            // Android can merge the original observer into the attached window's observer.
+            view?.viewTreeObserver?.takeIf { it !== observer && it.isAlive }
+                ?.removeOnWindowFocusChangeListener(listener)
+        }
+        autoAuthDetachListener?.let { view?.removeOnAttachStateChangeListener(it) }
+        autoAuthDetachListener = null
     }
 
     private fun openParentalControls(target: String, session: Long) {
@@ -655,8 +750,11 @@ class UsageGuardService : Service() {
 
     private fun launchAuthentication(target: String, session: Long, useDeviceCredential: Boolean = false) {
         if (GuardState.machine.isParentalRestricted(target) || target in childRuntime.restrictions(childEligible)) return
-        if (awaitingAuthWindow || GuardState.machine.blockedPackage() != target ||
-            GuardState.machine.blockedSession() != session) return
+        if (awaitingAuthWindow || !GuardState.machine.isBlockedSession(target, session) ||
+            !monitoringPermissionsAvailable(this)) return
+        // Both automatic activation and a manual tap consume this session’s auto attempt.
+        autoAuthAttemptedSession = session
+        removeAutoAuthFocusListener()
         try {
             startActivity(Intent(this, UnlockActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
@@ -707,6 +805,7 @@ class UsageGuardService : Service() {
     }
 
     private fun hideOverlay() {
+        removeAutoAuthFocusListener()
         awaitingAuthWindow = false
         handler.removeCallbacks(authWindowTimeout)
         val view = overlay ?: run {

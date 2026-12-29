@@ -671,4 +671,14 @@ class GuardMachineTest {
         assertFalse(m.releaseAfterAuthentication("com.test.first", oldSession))
         assertEquals("com.test.first", m.blockedPackage())
     }
+    @Test fun newlyProtectedForegroundDoesNotRequireAnotherAndroidResumeEvent() {
+        val m = GuardMachine("com.guardsent.app")
+        val target = "com.test.protected"
+        m.onForeground(target)
+        assertFalse(m.needsForegroundReevaluation(target))
+        m.updateProtected(setOf(target))
+        assertTrue(m.needsForegroundReevaluation(target))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(target))
+        assertFalse(m.needsForegroundReevaluation(target))
+    }
 }

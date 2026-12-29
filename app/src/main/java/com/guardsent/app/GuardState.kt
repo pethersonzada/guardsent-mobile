@@ -15,6 +15,12 @@ object GuardState {
 
     private val connectedMutable = MutableStateFlow(false)
     val connected = connectedMutable.asStateFlow()
+    private val degradedMutable = MutableStateFlow(false)
+    val degraded = degradedMutable.asStateFlow()
+
+    internal fun monitoringDegraded(degraded: Boolean) {
+        degradedMutable.value = degraded
+    }
 
     val machine = GuardMachine(BuildConfig.APPLICATION_ID, SystemClock::elapsedRealtime)
     private val relockMutable = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -78,6 +84,7 @@ object GuardState {
     @Synchronized fun serviceConnected(yes: Boolean) {
         // A rebind starts a fresh session; temporary releases must never survive it.
         machine.reset()
+        degradedMutable.value = false
         connectedMutable.value = yes
     }
 
@@ -160,6 +167,10 @@ class GuardMachine(private val ownPackage: String, private val clock: () -> Long
     }
 
     @Synchronized fun isParentalRestricted(pkg: String): Boolean = pkg in parentalRestricted
+
+    /** Selection changes invalidate the cached foreground without requiring a new OS event. */
+    @Synchronized internal fun needsForegroundReevaluation(currentPackage: String?): Boolean =
+        !currentPackage.isNullOrBlank() && foreground != currentPackage
 
     @Synchronized fun onForeground(pkg: String?): Decision {
         if (pkg.isNullOrBlank()) return Decision.IGNORE
