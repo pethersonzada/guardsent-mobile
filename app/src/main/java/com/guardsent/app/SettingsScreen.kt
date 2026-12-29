@@ -131,7 +131,7 @@ internal fun SettingsScreen(modifier: Modifier, ready: Boolean, degraded: Boolea
                         else -> "Monitoramento parado. Ative-o na tela Início."
                     }, error = !ready || degraded)
                     Text("Proteção e acesso", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                    GuardsentCard() {
+                    Column {
                         SettingsEntry(Icons.Outlined.Apps, "Configurar bloqueios",
                             "Aplicativos, reautenticação, sessões e conteúdo", onClick = { navigate("bloqueios") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
