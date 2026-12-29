@@ -213,6 +213,7 @@ internal fun ChildSessionSetupScreen(
     var showParentCredentials by rememberSaveable { mutableStateOf(false) }
     var showSessionEditor by rememberSaveable { mutableStateOf(false) }
     var showProfileForm by rememberSaveable { mutableStateOf(false) }
+    var editorStep by rememberSaveable { mutableStateOf(0) }
     var createRecovery by remember { mutableStateOf(false) }
     var revokeRecovery by remember { mutableStateOf(false) }
     var recoverPin by remember { mutableStateOf(false) }
@@ -576,6 +577,7 @@ internal fun ChildSessionSetupScreen(
                                 editingProfileSnapshot = MonitoringProfileCodec.encode(listOf(profile))
                                 showSessionEditor = true
                                 showProfileForm = true
+                                editorStep = 0
                                 minimumAge = profile.minimumAge.toString()
                                 maximumAge = profile.maximumAge.toString()
                                 allowed = profile.allowedPackages
@@ -613,7 +615,7 @@ internal fun ChildSessionSetupScreen(
                         }
                     }
                     if (canConfigure && !loadingProfiles && !profileLoadFailed && savedProfiles.isNotEmpty()) {
-                        OutlinedButton(onClick = { showSessionEditor = !editorVisible },
+                        OutlinedButton(onClick = { showSessionEditor = !editorVisible; editorStep = 0 },
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
                             Text(if (editorVisible) "Fechar configuração" else "Configurar sessão personalizada")
                         }
@@ -667,11 +669,11 @@ internal fun ChildSessionSetupScreen(
             }
             if (canConfigure && editorVisible) {
                 item {
-                    Text("Configurar sessão", style = MaterialTheme.typography.titleLarge,
+                    Text("Configurar sessão · ${editorStep + 1}/4", style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.semantics { heading() })
                 }
             }
-            if (pinStatus == ParentPinStatus.CONFIGURED && canConfigure && editorVisible && !loadingProfiles && !profileLoadFailed) {
+            if (editorStep == 0 && pinStatus == ParentPinStatus.CONFIGURED && canConfigure && editorVisible && !loadingProfiles && !profileLoadFailed) {
                 item {
                     TextButton(onClick = { showProfileForm = !showProfileForm },
                         modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
@@ -698,20 +700,11 @@ internal fun ChildSessionSetupScreen(
                                 label = { Text("Idade máxima") }, modifier = Modifier.weight(1f), singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         }
-                        Button(
-                            onClick = {
-                                if (canSaveDraft) {
-                                    expectedProfileToSave = originalProfile
-                                    profileToSave = draft.copy(id = editingProfileId ?: newChildSessionId())
-                                }
-                            },
-                            enabled = canSaveDraft,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
-                        ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
+
                     }
                 }
             }
-            if (canConfigure && editorVisible) {
+            if (canConfigure && editorVisible && editorStep == 2) {
                 item {
                     Text("Duração da sessão", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     Text("Escolha quanto tempo a sessão pode durar.", style = MaterialTheme.typography.bodyMedium,
@@ -758,6 +751,8 @@ internal fun ChildSessionSetupScreen(
                         }) { Text("Revisar avisos de tempo") }
                     }
                 }
+            }
+            if (canConfigure && editorVisible && editorStep == 1) {
                 item {
                     Text("Aplicativos permitidos (${selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     Text("Bloqueios existentes continuam valendo. Telefone e recursos de recuperação permanecem acessíveis.",
@@ -786,6 +781,24 @@ internal fun ChildSessionSetupScreen(
             item {
                     Text("A restrição usa a Guardsent Home e o monitoramento. As configurações e rotas de recuperação do Android continuam acessíveis; não é um bloqueio administrativo do dispositivo.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (canConfigure && editorVisible && editorStep == 3) item {
+                Text("Revisão da sessão", style = MaterialTheme.typography.titleLarge)
+                Text("Aplicativos permitidos: ${selected.size}")
+                Text(if (unlimitedDuration) "Duração: sem limite" else "Duração: $duration minutos")
+                if (showProfileForm) {
+                    Text("Perfil: $profileName")
+                        Button(
+                            onClick = {
+                                if (canSaveDraft) {
+                                    expectedProfileToSave = originalProfile
+                                    profileToSave = draft.copy(id = editingProfileId ?: newChildSessionId())
+                                }
+                            },
+                            enabled = canSaveDraft,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
+                        ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
                 }
             }
             item {
@@ -834,7 +847,12 @@ internal fun ChildSessionSetupScreen(
                 }
             }
         }
-        if (canConfigure && editorVisible) Button(
+        if (canConfigure && editorVisible) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editorStep > 0) TextButton(onClick = { editorStep-- }) { Text("Voltar") }
+            if (editorStep < 3) Button(onClick = { editorStep++ }, modifier = Modifier.weight(1f),
+                enabled = when (editorStep) { 1 -> catalogReady && selected.isNotEmpty() && unavailableProfileApps.isEmpty(); 2 -> validDuration; else -> true }) { Text("Continuar") }
+        }
+        if (canConfigure && editorVisible && editorStep == 3) Button(
             onClick = { confirmStart = true },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = GuardsentDesign.actionHeight),
             enabled = catalogReady && selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()
