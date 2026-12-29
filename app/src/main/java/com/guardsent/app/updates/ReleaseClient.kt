@@ -7,6 +7,8 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -161,7 +163,7 @@ internal class ReleaseClient(
             try {
                 executeTrusted(request) { response ->
                     if (!isTrustedDownloadHost(response.request.url)) throw IOException("Redirecionamento para origem não confiável")
-                    if (!response.isSuccessful) throw IOException("Download falhou (HTTP ${response.code})")
+                    if (!response.isSuccessful) throw httpFailure(response, "APK da release", "Download")
                     val body = response.body ?: throw IOException("Resposta sem conteúdo")
                     val total = body.contentLength()
                     if (total == 0L || total > MAX_APK_BYTES) throw IOException("Tamanho do APK inválido")
@@ -233,13 +235,13 @@ internal class ReleaseClient(
                 }
                 if (!response.isSuccessful) {
                     if (response.code == 404 && url == apiUrl) return@executeTrusted ByteArray(0)
-                    if (response.code == 403 || response.code == 429) {
-                        val source = if (url == apiUrl || url == releasesUrl) "API do GitHub" else "arquivo da release"
-                        val limited = response.header("X-RateLimit-Remaining") == "0"
-                        val detail = if (limited) "limite de consultas atingido" else "acesso temporariamente recusado"
-                        throw IOException("$source: $detail (HTTP ${response.code}). Tente novamente mais tarde.")
+                    val source = when {
+                        url == apiUrl || url == releasesUrl -> "API do GitHub"
+                        url.encodedPath.endsWith("release-metadata.json") -> "metadados da release"
+                        url.encodedPath.endsWith(".sha256") -> "checksum da release"
+                        else -> "arquivo da release"
                     }
-                    throw IOException("Verificação falhou (HTTP ${response.code})")
+                    throw httpFailure(response, source, "Verificação")
                 }
                 val body = response.body ?: throw IOException("Resposta sem conteúdo")
                 if (body.contentLength() > limit) throw IOException("Resposta excede o tamanho permitido")
@@ -258,6 +260,28 @@ internal class ReleaseClient(
                 }
                 output.toByteArray()
             }
+    }
+
+    private fun httpFailure(response: Response, source: String, operation: String): IOException {
+        if (response.code != 403 && response.code != 429) {
+            return IOException("$operation falhou: $source (HTTP ${response.code}).")
+        }
+        val exhausted = response.header("X-RateLimit-Remaining") == "0"
+        val nowSeconds = System.currentTimeMillis() / 1000L
+        val retryAfter = response.header("Retry-After")?.let { value ->
+            value.toLongOrNull()?.takeIf { it > 0 } ?: runCatching {
+                ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() - nowSeconds
+            }.getOrNull()
+        }
+        val resetAfter = if (exhausted) response.header("X-RateLimit-Reset")
+            ?.toLongOrNull()?.takeIf { it > nowSeconds }?.minus(nowSeconds) else null
+        // Treat server headers as advisory, never log redirect URLs or credentials.
+        val wait = listOfNotNull(retryAfter, resetAfter).filter { it in 1..86400 }.maxOrNull()
+        val limited = exhausted || response.code == 429 || wait != null
+        val detail = if (limited) "limite de consultas atingido" else "acesso temporariamente recusado"
+        val guidance = if (wait != null) "Tente novamente em cerca de ${(wait + 59) / 60} min."
+            else "Tente novamente mais tarde."
+        return IOException("$source: $detail (HTTP ${response.code}). $guidance")
     }
 
     /** Never follow an intermediate redirect before validating its destination. */
