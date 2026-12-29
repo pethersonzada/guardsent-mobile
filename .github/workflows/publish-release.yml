@@ -55,6 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$PUBLICATION_CONFIRMATION" = PUBLICAR || { echo '::error::Confirmação inválida.'; exit 1; }
+          test "$RELEASE_CHANNEL" = experimental || { echo '::error::Somente pré-releases experimentais autorizadas.'; exit 1; }
           bash scripts/validate-release-context.sh
           bash scripts/check-release-history.sh
           bash scripts/check-release-gates.sh
