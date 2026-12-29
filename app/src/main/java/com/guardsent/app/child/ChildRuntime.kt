@@ -100,6 +100,12 @@ internal class ChildRuntime private constructor(private val context: Context) {
     }
 
     init {
+        // Register the channel before setup so the corresponding settings exist.
+        try {
+            context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Tempo do modo criança", NotificationManager.IMPORTANCE_DEFAULT))
+        } catch (_: SecurityException) { }
+        catch (_: IllegalStateException) { }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -338,7 +344,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
     private fun notifyTime(message: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (!manager.areNotificationsEnabled()) return
+        if (!com.guardsent.app.notificationsAvailable(context, CHANNEL)) return
         try {
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Tempo do modo criança", NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(context, 21, Intent(context, MainActivity::class.java),

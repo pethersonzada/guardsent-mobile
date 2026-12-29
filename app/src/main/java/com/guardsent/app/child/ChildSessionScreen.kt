@@ -224,13 +224,13 @@ internal fun ChildSessionSetupScreen(
     }
 
     var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
-    var notifications by remember { mutableStateOf(com.guardsent.app.notificationsAvailable(context, ChildRuntime.CHANNEL)) }
+    var notifications by remember { mutableStateOf(com.guardsent.app.readNotificationHealth(context, ChildRuntime.CHANNEL)) }
     DisposableEffect(activity, context) {
         val owner = activity as? LifecycleOwner
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 roleHeld = isGuardsentHome(context)
-                notifications = com.guardsent.app.notificationsAvailable(context, ChildRuntime.CHANNEL)
+                notifications = com.guardsent.app.readNotificationHealth(context, ChildRuntime.CHANNEL)
             }
         }
         owner?.lifecycle?.addObserver(observer)
@@ -451,7 +451,8 @@ internal fun ChildSessionSetupScreen(
     profileToStart?.let { profile ->
         CredentialDialog(
             title = "Iniciar ${profile.name}",
-            description = "${profile.durationMinutes?.let { "$it min" } ?: "Sem limite de tempo"} · ${profile.allowedPackages.size} aplicativo(s) permitido(s)",
+            description = "${profile.durationMinutes?.let { "$it min" } ?: "Sem limite de tempo"} · ${profile.allowedPackages.size} aplicativo(s) permitido(s)" +
+                if (profile.durationMinutes != null && !notifications.available) "\n\n${notifications.childWarning}" else "",
             confirmLabel = "Iniciar",
             onDismiss = { profileToStart = null },
             action = { entered ->
@@ -786,7 +787,12 @@ internal fun ChildSessionSetupScreen(
                             }
                         }
                     }
-                    if (!notifications) TextButton(onClick = onPermissions) { Text("Revisar avisos de tempo") }
+                    if (!notifications.available) {
+                        StateNotice(notifications.childWarning, error = true)
+                        TextButton(onClick = {
+                            if (!com.guardsent.app.openChildNotificationSettings(context, notifications)) onPermissions()
+                        }) { Text("Revisar avisos de tempo") }
+                    }
                 }
                 item {
                     Text("Aplicativos permitidos (${selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -1101,6 +1107,19 @@ internal fun ChildSessionActiveScreen(
     var recoverPin by remember { mutableStateOf(false) }
     var recoveryNotice by remember { mutableStateOf("") }
     var monitoringError by remember { mutableStateOf(false) }
+    var roleHeld by remember { mutableStateOf(isGuardsentHome(context)) }
+    var notifications by remember { mutableStateOf(com.guardsent.app.readNotificationHealth(context, ChildRuntime.CHANNEL)) }
+    DisposableEffect(activity, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                roleHeld = isGuardsentHome(context)
+                notifications = com.guardsent.app.readNotificationHealth(context, ChildRuntime.CHANNEL)
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+
     var pulse by remember { mutableLongStateOf(0L) }
     val needsClock = (observed as? ChildSessionResult.Running)?.session?.let { !it.expired && !it.unlimited } == true
     LaunchedEffect(needsClock) {
@@ -1244,7 +1263,7 @@ internal fun ChildSessionActiveScreen(
                         } else Text("Encerre com o PIN parental ou biometria autorizada.", color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
-                if (!monitored || !isGuardsentHome(context)) {
+                if (!monitored || !roleHeld) {
                     StateNotice("O monitoramento ou a Guardsent Home está desativado. A restrição fora do launcher pode estar interrompida.", error = true)
                     if (!connected && try {
                         UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
@@ -1257,6 +1276,10 @@ internal fun ChildSessionActiveScreen(
                         }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Reativar monitoramento") }
                     }
                     if (monitoringError) StateNotice("Não foi possível reativar o monitoramento. Revise as permissões e tente novamente.", error = true)
+                }
+                if (!session.unlimited && !session.expired && !notifications.available) {
+                    StateNotice(notifications.childWarning, error = true)
+                    Text("O responsável pode revisar os avisos nas configurações do Android.", style = MaterialTheme.typography.bodySmall)
                 }
                 Text("Ações do responsável", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 if (session.expired) Text("O tempo terminou. Os aplicativos continuam restritos até adicionar tempo ou encerrar a sessão.")
