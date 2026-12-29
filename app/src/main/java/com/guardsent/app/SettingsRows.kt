@@ -169,11 +169,8 @@ internal fun PermissionActionRow(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.semantics {
-            contentDescription = "Abrir configurações: $title"
-        }) {
-            Text(if (granted) "Gerenciar" else "Abrir configurações")
-        }
+        if (!granted) Text("Toque para configurar", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary)
     }
     }
 }
