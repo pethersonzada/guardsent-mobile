@@ -147,9 +147,9 @@ internal fun PermissionActionRow(
     onClick: () -> Unit
 ) {
     Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = Color.Transparent
     ) {
     Column(Modifier.padding(horizontal = GuardsentDesign.rowHorizontal, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         androidx.compose.foundation.layout.Row(
