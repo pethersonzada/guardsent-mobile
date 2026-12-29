@@ -597,7 +597,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = GuardsentDesign.pageVertical),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         item {
-                    Text("Bloquear aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                    Text("Bloqueio de apps", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                     Text(
                         "Escolha os aplicativos que vão pedir biometria ou PIN ao abrir. Selecionados: ${pendingApps.size}.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -651,8 +651,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             androidx.compose.material3.Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = MaterialTheme.shapes.medium,
-                                color = if (app.packageName in pendingApps) MaterialTheme.colorScheme.secondaryContainer
-                                    else MaterialTheme.colorScheme.surfaceContainer
+                                color = Color.Transparent
                             ) {
                             androidx.compose.foundation.layout.Row(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight).padding(horizontal = GuardsentDesign.rowHorizontal),
@@ -660,7 +659,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             ) {
                                 Row(
                                     modifier = Modifier.weight(1f).heightIn(min = GuardsentDesign.selectionHeight).toggleable(
-                                        value = app.packageName in pendingApps, role = Role.Checkbox,
+                                        value = app.packageName in pendingApps, role = Role.Switch,
                                         onValueChange = { checked -> pendingApps = if (checked) pendingApps + app.packageName else pendingApps - app.packageName }
                                     ).padding(vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -687,7 +686,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                Checkbox(checked = app.packageName in pendingApps, onCheckedChange = null)
+                                androidx.compose.material3.Switch(checked = app.packageName in pendingApps, onCheckedChange = null)
                                 }
                                 if (app.packageName in selected && app.packageName in pendingApps && pendingApps == selected) {
                                     IconButton(onClick = { configuredApp = app }) {
@@ -696,6 +695,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 }
                             }
                             }
+                            HorizontalDivider()
                         }
                     }
                     if (selectionError) {
