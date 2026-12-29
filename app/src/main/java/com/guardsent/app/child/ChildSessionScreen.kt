@@ -333,7 +333,7 @@ internal fun ChildSessionSetupScreen(
         }
     }
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
-    val editorVisible = showSessionEditor || (!loadingProfiles && !profileLoadFailed && savedProfiles.isEmpty())
+    val editorVisible = showSessionEditor && canConfigure
     BackHandler(enabled = busy) { }
 
     if (changePin) ChangeParentPinDialog(runtime = runtime, onDismiss = { changePin = false })
@@ -447,8 +447,8 @@ internal fun ChildSessionSetupScreen(
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = GuardsentDesign.pageVertical),
             verticalArrangement = Arrangement.spacedBy(GuardsentDesign.sectionGap)) {
             item {
-                Text("Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text("Escolha um perfil ou configure uma sessão.",
+                Text(if (editorVisible) "Configurar sessão" else "Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                if (!editorVisible) Text("Escolha um perfil ou configure uma sessão.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
             if (pinStatus == ParentPinStatus.NONE) {
@@ -542,7 +542,7 @@ internal fun ChildSessionSetupScreen(
                     }
                 }
             }
-            if (pinStatus == ParentPinStatus.CONFIGURED) {
+            if (pinStatus == ParentPinStatus.CONFIGURED && !editorVisible) {
                 item {
                     Text("Perfis salvos", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() })
@@ -553,7 +553,7 @@ internal fun ChildSessionSetupScreen(
                         StateNotice("Não foi possível carregar os perfis salvos. Nenhuma alteração será permitida até a leitura funcionar. Os dados existentes foram preservados.", error = true)
                         TextButton(onClick = { scope.launch { reloadProfiles() } }) { Text("Tentar novamente") }
                     } else if (savedProfiles.isEmpty()) {
-                        StateNotice("Nenhum perfil salvo. Configure a sessão abaixo para criar um.")
+                        StateNotice("Nenhum perfil salvo. Crie um perfil ou configure uma sessão avulsa.")
                     }
                     if (!profileLoadFailed && !loadingProfiles) savedProfiles.forEach { profile ->
                         GuardsentCard(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -614,15 +614,15 @@ internal fun ChildSessionSetupScreen(
                             Text("Usar apenas aplicativos disponíveis")
                         }
                     }
-                    if (canConfigure && !loadingProfiles && !profileLoadFailed && savedProfiles.isNotEmpty()) {
-                        OutlinedButton(onClick = { showSessionEditor = !editorVisible; editorStep = 0 },
+                    if (canConfigure && !loadingProfiles && !profileLoadFailed) {
+                        OutlinedButton(onClick = { showSessionEditor = true; editorStep = 0; showProfileForm = false; editingProfileId = null; editingProfileSnapshot = null; profileName = "" },
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
-                            Text(if (editorVisible) "Fechar configuração" else "Configurar sessão personalizada")
+                            Text("Nova sessão")
                         }
                     }
                 }
             }
-            if (pinStatus == ParentPinStatus.CONFIGURED) {
+            if (pinStatus == ParentPinStatus.CONFIGURED && !editorVisible) {
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -668,6 +668,10 @@ internal fun ChildSessionSetupScreen(
                 }
             }
             if (canConfigure && editorVisible) {
+                if (unavailableProfileApps.isNotEmpty()) item {
+                    StateNotice("${unavailableProfileApps.size} aplicativo(s) indisponíveis. Revise a seleção.", error = true)
+                    TextButton(onClick = { allowed = allowed.intersect(availablePackages) }) { Text("Usar apenas aplicativos disponíveis") }
+                }
                 item {
                     Text("Etapa ${editorStep + 1} de 4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(listOf("Identificação", "Aplicativos", "Duração", "Revisão")[editorStep], style = MaterialTheme.typography.titleLarge,
@@ -804,7 +808,7 @@ internal fun ChildSessionSetupScreen(
                         ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
                 }
             }
-            item {
+            if (!editorVisible) item {
                 TextButton(onClick = { showAdvancedProtection = !showAdvancedProtection },
                     modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
                     Text(if (showAdvancedProtection) "Ocultar proteção administrativa" else "Proteção administrativa · ${if (adminEnabled) "ativa" else "opcional"}")
@@ -814,7 +818,7 @@ internal fun ChildSessionSetupScreen(
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (showAdvancedProtection) item {
+            if (showAdvancedProtection && !editorVisible) item {
                 GuardsentCard() {
                     Column(Modifier.fillMaxWidth().padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
@@ -851,7 +855,7 @@ internal fun ChildSessionSetupScreen(
             }
         }
         if (canConfigure && editorVisible) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (editorStep > 0) TextButton(onClick = { editorStep-- }) { Text("Voltar") }
+            TextButton(onClick = { if (editorStep > 0) editorStep-- else showSessionEditor = false }) { Text(if (editorStep > 0) "Voltar" else "Cancelar") }
             if (editorStep < 3) Button(onClick = { editorStep++ }, modifier = Modifier.weight(1f),
                 enabled = when (editorStep) { 1 -> catalogReady && selected.isNotEmpty() && unavailableProfileApps.isEmpty(); 2 -> validDuration; else -> true }) { Text("Continuar") }
         }
