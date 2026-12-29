@@ -827,13 +827,21 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     verticalArrangement = Arrangement.spacedBy(GuardsentDesign.sectionGap)
                 ) {
                     Text("Ajustes", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                    Text("Proteção e preferências", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    Text("Gerencie o bloqueio, o modo criança e as preferências do aplicativo.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    StateNotice(when {
+                        !ready -> "Proteção aguardando permissões essenciais."
+                        degraded -> "Monitoramento com falha. Verifique Segurança e permissões."
+                        connected -> "Monitoramento em execução."
+                        else -> "Monitoramento parado. Ative-o na tela Início."
+                    }, error = !ready || degraded)
+                    Text("Proteção e acesso", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     GuardsentCard() {
                         SettingsEntry(Icons.Outlined.Apps, "Configurar bloqueios",
                             "Aplicativos, reautenticação, sessões e conteúdo", onClick = { navigate("bloqueios") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Shield, "Segurança e permissões",
-                            if (ready && notificationGranted) "Permissões concedidas" else if (ready) "Notificações pendentes" else "Configuração necessária",
+                            if (!ready) "Permissões essenciais pendentes" else if (!notificationGranted && appNotificationsGranted) "Revise o canal de monitoramento" else if (!notificationGranted) "Avisos indisponíveis" else "Permissões e avisos disponíveis",
                             onClick = { navigate("seguranca") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Timer, "Modo criança",
