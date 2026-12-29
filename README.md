@@ -67,3 +67,18 @@ Bugs, propostas de interface, testes em aparelhos e pull requests são bem-vindo
 [MIT](LICENSE).
 
 Os recursos descritos refletem o código em desenvolvimento; consulte a versão instalada e as notas de cada release para saber o que já foi publicado.
+
+
+## Publicação e distribuição (procedimento operacional)
+
+**Canal oficial:** GitHub Releases público, exclusivamente **pré-releases experimentais** nesta fase. Não habilitar o canal estável sem aprovação específica. A publicação não ocorre por push ou merge.
+
+1. Abra [Actions > Publish signed Android release](https://github.com/pethersonzada/guardsent-mobile/actions/workflows/publish-release.yml) na branch `main` e escolha **Run workflow**.
+2. Preencha `confirmation=PUBLICAR`, `channel=experimental`, `version_name` (ex.: `0.3.15-beta.3`) e `version_code` inteiro maior que o de todas as versões anteriores. Verifique que o código candidato está aprovado antes de iniciar: este acionamento **publica** se as verificações passarem.
+3. Configure previamente os segredos `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD` e `GUARDSENT_RELEASE_TOKEN`. O token deve pertencer a `pethersonzada`. Não copiar chaves entre projetos nem imprimir segredos.
+4. O workflow valida contexto e histórico, executa testes e lint, compila e assina o APK, confere pacote/certificado, gera SHA-256, changelog e metadados, publica a pré-release e baixa os arquivos para confirmar integridade.
+5. Confirme na aba [Releases](https://github.com/pethersonzada/guardsent-mobile/releases) que a tag `v<version_name>` é inédita, está marcada **Pre-release**, contém APK, checksum e metadados. Instale em aparelho de teste e confira atualização sobre a versão anterior sem trocar a assinatura.
+
+**Falhas:** consulte o job e seus logs sem divulgar segredos. Corrija a causa e execute novamente somente após verificar se a tag/release já foi criada. Nunca sobrescreva tag, reaproveite `versionCode`, substitua o certificado de produção ou faça force-push. Caso uma publicação parcial exista, interrompa a operação e avalie a recuperação manual antes de criar nova versão. Não há rollback automático de APK instalado.
+
+**Política compartilhada:** alterações em workflows passam por PR e validação; CI não faz commits; artefatos de teste não equivalem a releases. O autor e committer de qualquer commit devem ser conferidos como `pethersonzada`.
