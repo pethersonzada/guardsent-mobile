@@ -146,7 +146,7 @@ internal fun SettingsScreen(modifier: Modifier, ready: Boolean, degraded: Boolea
                             "Tela inicial opcional da Guardsent", onClick = { navigate("ocultar") })
                     }
                     Text("Preferências", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                    GuardsentCard() {
+                    Column {
                         SettingsEntry(Icons.Outlined.Brush, "Aparência",
                             "${appearanceModeLabel(theme)} · ${paletteLabel}",
                             onClick = { navigate("aparencia") })
