@@ -72,6 +72,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -162,7 +163,7 @@ internal fun PermissionActionRow(
                 if (granted) grantedLabel else pendingLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (granted) {
-                    if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF9AD5A5) else Color(0xFF216C38)
+                    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF9AD5A5) else Color(0xFF216C38)
                 } else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
