@@ -163,6 +163,7 @@ internal fun PermissionsScreen(modifier: Modifier, usageGranted: Boolean, overla
                         }
                     )
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Text("Notificações opcionais", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         PermissionActionRow(
                             title = "Avisos de monitoramento",
                             subtitle = "Avisos sobre o monitoramento. Confira também os canais de notificação.",
