@@ -792,7 +792,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             }
                             if (monitoringStartError && !connected) StateNotice("Não foi possível iniciar o monitoramento. Revise as permissões e tente novamente.", error = true, modifier = Modifier.padding(top = 8.dp))
                             Spacer(Modifier.height(20.dp))
-                            Text("Central de recursos", modifier = Modifier.semantics { heading() },
+                            Text("Recursos", modifier = Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(8.dp))
                             val shortcuts = listOf(
