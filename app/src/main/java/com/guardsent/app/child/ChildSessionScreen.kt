@@ -669,16 +669,19 @@ internal fun ChildSessionSetupScreen(
             }
             if (canConfigure && editorVisible) {
                 item {
-                    Text("Configurar sessão · ${editorStep + 1}/4", style = MaterialTheme.typography.titleLarge,
+                    Text("Etapa ${editorStep + 1} de 4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(listOf("Identificação", "Aplicativos", "Duração", "Revisão")[editorStep], style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.semantics { heading() })
+                    androidx.compose.material3.LinearProgressIndicator(progress = { (editorStep + 1) / 4f }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                 }
             }
             if (editorStep == 0 && pinStatus == ParentPinStatus.CONFIGURED && canConfigure && editorVisible && !loadingProfiles && !profileLoadFailed) {
                 item {
                     TextButton(onClick = { showProfileForm = !showProfileForm },
                         modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
-                        Text(if (showProfileForm) "Ocultar dados do perfil" else "Salvar esta configuração como perfil")
+                        Text(if (showProfileForm) "Usar sessão sem salvar perfil" else "Criar perfil reutilizável")
                     }
+                    if (!showProfileForm) Text("Configure uma sessão avulsa ou crie um perfil para reutilizar depois.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (showProfileForm) {
                         if (editingProfileId != null) {
                             Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
@@ -764,8 +767,7 @@ internal fun ChildSessionSetupScreen(
                 }
                 items(if (catalogReady) filtered else emptyList(), key = { it.packageName }) { app ->
                     Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight)
-                        .background(if (app.packageName in selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                            MaterialTheme.shapes.medium)
+                        .background(androidx.compose.ui.graphics.Color.Transparent)
                         .toggleable(app.packageName in selected, role = Role.Checkbox, onValueChange = { checked ->
                             allowed = if (checked) allowed + app.packageName else allowed - app.packageName
                         }).padding(vertical = 10.dp, horizontal = GuardsentDesign.rowHorizontal),
@@ -786,6 +788,7 @@ internal fun ChildSessionSetupScreen(
             if (canConfigure && editorVisible && editorStep == 3) item {
                 Text("Revisão da sessão", style = MaterialTheme.typography.titleLarge)
                 Text("Aplicativos permitidos: ${selected.size}")
+                if (!unlimitedDuration) Text("Contagem: ${modeLabel(mode)}")
                 Text(if (unlimitedDuration) "Duração: sem limite" else "Duração: $duration minutos")
                 if (showProfileForm) {
                     Text("Perfil: $profileName")
