@@ -801,8 +801,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 Triple("crianca", "Modo criança", homeProfileSummary),
                                 Triple("ocultar", "Ocultar apps", "Guardsent Home"),
                                 Triple("seguranca", "Permissões", if (ready) "Essenciais concedidas" else "Revisão necessária"),
-                                Triple("atualizacoes", "Atualizações", if (newRelease != null) "Nova versão disponível" else "Verificar versões"),
-                                Triple("aparencia", "Aparência", "Tema e cores")
+                                Triple("atualizacoes", "Atualizações", if (newRelease != null) "Nova versão disponível" else "Verificar versões")
                             )
                             GuardsentCard {
                                 shortcuts.forEachIndexed { index, (destination, title, description) ->
