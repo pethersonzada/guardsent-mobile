@@ -500,13 +500,23 @@ internal fun ChildSessionSetupScreen(
             }
 
 
-            if (notice.isNotBlank()) item { Text(notice, color = MaterialTheme.colorScheme.primary) }
+            if (notice.isNotBlank()) item { StateNotice(notice) }
             if (message.isNotBlank()) item { StateNotice(message, error = true) }
             if (pinStatus == ParentPinStatus.CONFIGURED && !canConfigure) {
                 item {
+                    StateNotice(when {
+                        !roleHeld -> "Escolha a Guardsent Home como tela inicial para preparar a sessão."
+                        !ready -> "Conceda acesso de uso e sobreposição para permitir o monitoramento."
+                        !monitoring -> "Monitoramento inativo. Ative-o e aguarde a confirmação antes de iniciar a sessão."
+                        else -> "Conclua a preparação da sessão."
+                    }, error = !ready || !monitoring)
+                }
+                item {
                     GuardsentCard() {
                         Column(Modifier.fillMaxWidth().padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Prepare a sessão", style = MaterialTheme.typography.titleMedium)
+                            Text("Preparação", style = MaterialTheme.typography.titleMedium)
+                            Text("Conclua os requisitos abaixo para iniciar uma sessão com segurança.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (!roleHeld) {
                                 Text("Escolha a Guardsent Home como tela inicial para aplicar a lista de aplicativos permitidos.", style = MaterialTheme.typography.bodyMedium)
                                 OutlinedButton(onClick = {
