@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 internal fun AppSearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
     OutlinedTextField(
         value = value, onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(), label = { Text("Pesquisar aplicativos") },
+        modifier = modifier.fillMaxWidth(), placeholder = { Text("Pesquisar aplicativos") },
         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
         trailingIcon = {
             if (value.isNotEmpty()) IconButton(onClick = { onValueChange("") }) {

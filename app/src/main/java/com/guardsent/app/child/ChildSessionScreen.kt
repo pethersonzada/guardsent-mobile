@@ -101,7 +101,7 @@ internal fun childTimeText(millis: Long): String {
         else String.format(Locale.ROOT, "%02d:%02d", seconds / 60L, seconds % 60L)
 }
 
-private fun modeLabel(mode: ChildTimeMode): String =
+internal fun modeLabel(mode: ChildTimeMode): String =
     if (mode == ChildTimeMode.CONTINUOUS) "Tempo contínuo" else "Tempo de uso efetivo"
 
 internal fun pinMessage(result: ParentPinResult): String = when (result) {
@@ -117,7 +117,7 @@ internal fun pinMessage(result: ParentPinResult): String = when (result) {
     ParentPinResult.PersistenceFailed -> "Não foi possível gravar a credencial. Nenhuma autorização foi concedida."
 }
 
-private fun actionMessage(result: ParentSessionActionResult): String = when (result) {
+internal fun actionMessage(result: ParentSessionActionResult): String = when (result) {
     is ParentSessionActionResult.Authentication -> pinMessage(result.result)
     is ParentSessionActionResult.Session -> when (result.result) {
         ChildSessionResult.Idle, is ChildSessionResult.Running -> ""
@@ -126,42 +126,6 @@ private fun actionMessage(result: ParentSessionActionResult): String = when (res
         ChildSessionResult.PersistenceFailed -> "Não foi possível salvar a sessão. Tente novamente."
         ChildSessionResult.Corrupt -> "O registro da sessão está indisponível."
     }
-}
-
-@Composable
-private fun ClearPinsOnStop(clear: () -> Unit) {
-    val activity = LocalActivity.current
-    val latestClear by rememberUpdatedState(clear)
-    DisposableEffect(activity) {
-        val owner = activity as? LifecycleOwner
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) latestClear() }
-        owner?.lifecycle?.addObserver(observer)
-        onDispose { owner?.lifecycle?.removeObserver(observer) }
-    }
-}
-
-@Composable
-private fun ProtectPinScreen() {
-    val activity = LocalActivity.current
-    DisposableEffect(activity) {
-        val window = activity?.window
-        val flag = WindowManager.LayoutParams.FLAG_SECURE
-        val alreadySecure = window?.attributes?.flags?.and(flag) == flag
-        window?.addFlags(flag)
-        onDispose { if (!alreadySecure) window?.clearFlags(flag) }
-    }
-}
-
-@Composable
-private fun SecretPinField(value: String, onChange: (String) -> Unit, label: String, enabled: Boolean = true, isError: Boolean = false) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { onChange(it.filter { c -> c in '0'..'9' }.take(ParentPinPolicy.MAX_DIGITS)) },
-        label = { Text(label) }, singleLine = true, enabled = enabled, isError = isError,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth()
-    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -249,6 +213,7 @@ internal fun ChildSessionSetupScreen(
     var showParentCredentials by rememberSaveable { mutableStateOf(false) }
     var showSessionEditor by rememberSaveable { mutableStateOf(false) }
     var showProfileForm by rememberSaveable { mutableStateOf(false) }
+    var editorStep by rememberSaveable { mutableStateOf(0) }
     var createRecovery by remember { mutableStateOf(false) }
     var revokeRecovery by remember { mutableStateOf(false) }
     var recoverPin by remember { mutableStateOf(false) }
@@ -368,7 +333,10 @@ internal fun ChildSessionSetupScreen(
         }
     }
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
-    val editorVisible = showSessionEditor || (!loadingProfiles && !profileLoadFailed && savedProfiles.isEmpty())
+    val editorVisible = showSessionEditor && canConfigure
+    androidx.activity.compose.BackHandler(enabled = editorVisible) {
+        if (editorStep > 0) editorStep-- else showSessionEditor = false
+    }
     BackHandler(enabled = busy) { }
 
     if (changePin) ChangeParentPinDialog(runtime = runtime, onDismiss = { changePin = false })
@@ -482,8 +450,8 @@ internal fun ChildSessionSetupScreen(
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = GuardsentDesign.pageVertical),
             verticalArrangement = Arrangement.spacedBy(GuardsentDesign.sectionGap)) {
             item {
-                Text("Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text("Escolha um perfil ou configure uma sessão.",
+                Text(if (editorVisible) "Configurar sessão" else "Modo criança", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                if (!editorVisible) Text("Escolha um perfil ou configure uma sessão.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
             if (pinStatus == ParentPinStatus.NONE) {
@@ -577,7 +545,7 @@ internal fun ChildSessionSetupScreen(
                     }
                 }
             }
-            if (pinStatus == ParentPinStatus.CONFIGURED) {
+            if (pinStatus == ParentPinStatus.CONFIGURED && !editorVisible) {
                 item {
                     Text("Perfis salvos", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() })
@@ -588,7 +556,7 @@ internal fun ChildSessionSetupScreen(
                         StateNotice("Não foi possível carregar os perfis salvos. Nenhuma alteração será permitida até a leitura funcionar. Os dados existentes foram preservados.", error = true)
                         TextButton(onClick = { scope.launch { reloadProfiles() } }) { Text("Tentar novamente") }
                     } else if (savedProfiles.isEmpty()) {
-                        StateNotice("Nenhum perfil salvo. Configure a sessão abaixo para criar um.")
+                        StateNotice("Nenhum perfil salvo. Crie um perfil ou configure uma sessão avulsa.")
                     }
                     if (!profileLoadFailed && !loadingProfiles) savedProfiles.forEach { profile ->
                         GuardsentCard(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -612,6 +580,7 @@ internal fun ChildSessionSetupScreen(
                                 editingProfileSnapshot = MonitoringProfileCodec.encode(listOf(profile))
                                 showSessionEditor = true
                                 showProfileForm = true
+                                editorStep = 0
                                 minimumAge = profile.minimumAge.toString()
                                 maximumAge = profile.maximumAge.toString()
                                 allowed = profile.allowedPackages
@@ -648,15 +617,15 @@ internal fun ChildSessionSetupScreen(
                             Text("Usar apenas aplicativos disponíveis")
                         }
                     }
-                    if (canConfigure && !loadingProfiles && !profileLoadFailed && savedProfiles.isNotEmpty()) {
-                        OutlinedButton(onClick = { showSessionEditor = !editorVisible },
+                    if (canConfigure && !loadingProfiles && !profileLoadFailed) {
+                        OutlinedButton(onClick = { showSessionEditor = true; editorStep = 0; showProfileForm = false; editingProfileId = null; editingProfileSnapshot = null; profileName = "" },
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
-                            Text(if (editorVisible) "Fechar configuração" else "Configurar sessão personalizada")
+                            Text("Nova sessão")
                         }
                     }
                 }
             }
-            if (pinStatus == ParentPinStatus.CONFIGURED) {
+            if (pinStatus == ParentPinStatus.CONFIGURED && !editorVisible) {
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("PIN parental configurado", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -702,17 +671,24 @@ internal fun ChildSessionSetupScreen(
                 }
             }
             if (canConfigure && editorVisible) {
+                if (unavailableProfileApps.isNotEmpty()) item {
+                    StateNotice("${unavailableProfileApps.size} aplicativo(s) indisponíveis. Revise a seleção.", error = true)
+                    TextButton(onClick = { allowed = allowed.intersect(availablePackages) }) { Text("Usar apenas aplicativos disponíveis") }
+                }
                 item {
-                    Text("Configurar sessão", style = MaterialTheme.typography.titleLarge,
+                    Text("Etapa ${editorStep + 1} de 4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(listOf("Identificação", "Aplicativos", "Duração", "Revisão")[editorStep], style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.semantics { heading() })
+                    androidx.compose.material3.LinearProgressIndicator(progress = { (editorStep + 1) / 4f }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                 }
             }
-            if (pinStatus == ParentPinStatus.CONFIGURED && canConfigure && editorVisible && !loadingProfiles && !profileLoadFailed) {
+            if (editorStep == 0 && pinStatus == ParentPinStatus.CONFIGURED && canConfigure && editorVisible && !loadingProfiles && !profileLoadFailed) {
                 item {
                     TextButton(onClick = { showProfileForm = !showProfileForm },
                         modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
-                        Text(if (showProfileForm) "Ocultar dados do perfil" else "Salvar esta configuração como perfil")
+                        Text(if (showProfileForm) "Usar sessão sem salvar perfil" else "Criar perfil reutilizável")
                     }
+                    if (!showProfileForm) Text("Configure uma sessão avulsa ou crie um perfil para reutilizar depois.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (showProfileForm) {
                         if (editingProfileId != null) {
                             Text("Editando perfil salvo", style = MaterialTheme.typography.bodyMedium)
@@ -734,20 +710,11 @@ internal fun ChildSessionSetupScreen(
                                 label = { Text("Idade máxima") }, modifier = Modifier.weight(1f), singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         }
-                        Button(
-                            onClick = {
-                                if (canSaveDraft) {
-                                    expectedProfileToSave = originalProfile
-                                    profileToSave = draft.copy(id = editingProfileId ?: newChildSessionId())
-                                }
-                            },
-                            enabled = canSaveDraft,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
-                        ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
+
                     }
                 }
             }
-            if (canConfigure && editorVisible) {
+            if (canConfigure && editorVisible && editorStep == 2) {
                 item {
                     Text("Duração da sessão", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     Text("Escolha quanto tempo a sessão pode durar.", style = MaterialTheme.typography.bodyMedium,
@@ -794,6 +761,8 @@ internal fun ChildSessionSetupScreen(
                         }) { Text("Revisar avisos de tempo") }
                     }
                 }
+            }
+            if (canConfigure && editorVisible && editorStep == 1) {
                 item {
                     Text("Aplicativos permitidos (${selected.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     Text("Bloqueios existentes continuam valendo. Telefone e recursos de recuperação permanecem acessíveis.",
@@ -805,8 +774,7 @@ internal fun ChildSessionSetupScreen(
                 }
                 items(if (catalogReady) filtered else emptyList(), key = { it.packageName }) { app ->
                     Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight)
-                        .background(if (app.packageName in selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                            MaterialTheme.shapes.medium)
+                        .background(androidx.compose.ui.graphics.Color.Transparent)
                         .toggleable(app.packageName in selected, role = Role.Checkbox, onValueChange = { checked ->
                             allowed = if (checked) allowed + app.packageName else allowed - app.packageName
                         }).padding(vertical = 10.dp, horizontal = GuardsentDesign.rowHorizontal),
@@ -824,7 +792,26 @@ internal fun ChildSessionSetupScreen(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            item {
+            if (canConfigure && editorVisible && editorStep == 3) item {
+                Text("Revisão da sessão", style = MaterialTheme.typography.titleLarge)
+                Text("Aplicativos permitidos: ${selected.size}")
+                if (!unlimitedDuration) Text("Contagem: ${modeLabel(mode)}")
+                Text(if (unlimitedDuration) "Duração: sem limite" else "Duração: $duration minutos")
+                if (showProfileForm) {
+                    Text("Perfil: $profileName")
+                        Button(
+                            onClick = {
+                                if (canSaveDraft) {
+                                    expectedProfileToSave = originalProfile
+                                    profileToSave = draft.copy(id = editingProfileId ?: newChildSessionId())
+                                }
+                            },
+                            enabled = canSaveDraft,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
+                        ) { Text(if (editingProfileId == null) "Salvar novo perfil com PIN" else "Atualizar perfil com PIN") }
+                }
+            }
+            if (!editorVisible) item {
                 TextButton(onClick = { showAdvancedProtection = !showAdvancedProtection },
                     modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
                     Text(if (showAdvancedProtection) "Ocultar proteção administrativa" else "Proteção administrativa · ${if (adminEnabled) "ativa" else "opcional"}")
@@ -834,7 +821,7 @@ internal fun ChildSessionSetupScreen(
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (showAdvancedProtection) item {
+            if (showAdvancedProtection && !editorVisible) item {
                 GuardsentCard() {
                     Column(Modifier.fillMaxWidth().padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Proteção contra desinstalação", style = MaterialTheme.typography.titleMedium)
@@ -870,7 +857,12 @@ internal fun ChildSessionSetupScreen(
                 }
             }
         }
-        if (canConfigure && editorVisible) Button(
+        if (canConfigure && editorVisible) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { if (editorStep > 0) editorStep-- else showSessionEditor = false }) { Text(if (editorStep > 0) "Voltar" else "Cancelar") }
+            if (editorStep < 3) Button(onClick = { editorStep++ }, modifier = Modifier.weight(1f),
+                enabled = when (editorStep) { 1 -> catalogReady && selected.isNotEmpty() && unavailableProfileApps.isEmpty(); 2 -> validDuration; else -> true }) { Text("Continuar") }
+        }
+        if (canConfigure && editorVisible && editorStep == 3) Button(
             onClick = { confirmStart = true },
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = GuardsentDesign.actionHeight),
             enabled = catalogReady && selected.isNotEmpty() && validDuration && !busy && unavailableProfileApps.isEmpty()
@@ -878,437 +870,3 @@ internal fun ChildSessionSetupScreen(
     }
 }
 
-@Composable
-internal fun CredentialDialog(
-    title: String,
-    description: String,
-    confirmLabel: String,
-    onDismiss: () -> Unit,
-    action: suspend (CharArray) -> String,
-    biometricAction: (suspend () -> String)? = null
-) {
-    ProtectPinScreen()
-    val scope = rememberCoroutineScope()
-    var pin by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    ClearPinsOnStop { pin = "" }
-    GuardsentDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
-                Text(description)
-                SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
-                if (biometricAction != null) {
-                    OutlinedButton(onClick = {
-                        if (busy) return@OutlinedButton
-                        pin = ""; message = ""; busy = true
-                        scope.launch {
-                            try {
-                                message = biometricAction()
-                                if (message.isBlank()) onDismiss()
-                            } finally { busy = false }
-                        }
-                    }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) {
-                        Text("Usar biometria")
-                    }
-                }
-                if (message.isNotBlank()) StateNotice(message, error = true)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (busy) return@TextButton
-                val entered = pin.toCharArray()
-                pin = ""; busy = true
-                scope.launch {
-                    try {
-                        message = action(entered)
-                        if (message.isBlank()) onDismiss()
-                    } finally { entered.fill('\u0000'); busy = false }
-                }
-            }, enabled = !busy && pin.length >= ParentPinPolicy.MIN_DIGITS) { Text(if (busy) "Verificando…" else confirmLabel) }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancelar") } }
-    )
-}
-
-@Composable
-private fun ChangeParentPinDialog(runtime: ChildRuntime, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var old by remember { mutableStateOf("") }
-    var new by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    ClearPinsOnStop { old = ""; new = ""; confirmation = "" }
-    GuardsentDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Alterar PIN parental") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
-                Text("Ao alterar o PIN, o código de recuperação anterior e a biometria parental serão desativados.")
-                SecretPinField(old, { old = it }, "PIN atual", !busy)
-                SecretPinField(new, { new = it }, "Novo PIN", !busy)
-                SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy,
-                    isError = confirmation.isNotEmpty() && new != confirmation)
-                if (confirmation.isNotEmpty() && new != confirmation) {
-                    Text("Os PINs ainda não coincidem.", color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall)
-                }
-                if (message.isNotBlank()) StateNotice(message, error = true)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (busy || new != confirmation) return@TextButton
-                val previous = old.toCharArray(); val replacement = new.toCharArray()
-                old = ""; new = ""; confirmation = ""; busy = true
-                scope.launch {
-                    try {
-                        message = pinMessage(runtime.changePin(previous, replacement))
-                        if (message.isBlank()) onDismiss()
-                    } finally { previous.fill('\u0000'); replacement.fill('\u0000'); busy = false }
-                }
-            }, enabled = !busy && old.length >= ParentPinPolicy.MIN_DIGITS && new.length >= ParentPinPolicy.MIN_DIGITS && new == confirmation) { Text(if (busy) "Verificando…" else "Alterar") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } }
-    )
-}
-
-@Composable
-private fun CreateRecoveryDialog(
-    runtime: ChildRuntime,
-    replacing: Boolean,
-    onDismiss: () -> Unit,
-    onCreated: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    val code = remember { ParentRecoveryCode.generate() }
-    val printed = remember(code) { code.concatToString().chunked(8).chunked(2).joinToString("\n") { it.joinToString("-") } }
-    var pin by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    DisposableEffect(code) { onDispose { code.fill('\u0000') } }
-    ClearPinsOnStop { pin = ""; saved = false; onDismiss() }
-    GuardsentDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (replacing) "Substituir código" else "Código de recuperação") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
-                Text("Anote os 32 caracteres em um lugar seguro, fora deste aparelho. O código não ficará visível depois de ativado.")
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium) {
-                    Text(printed, modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
-                }
-                if (replacing) Text("O código anterior só será invalidado depois de salvar o novo.")
-                Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
-                    .toggleable(saved, enabled = !busy, role = Role.Checkbox, onValueChange = { saved = it }),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Checkbox(checked = saved, onCheckedChange = null, enabled = !busy)
-                    Text("Guardei o código em local seguro.")
-                }
-                SecretPinField(pin, { pin = it; message = "" }, "PIN parental", !busy)
-                if (message.isNotBlank()) StateNotice(message, error = true)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (busy || !saved) return@TextButton
-                val entered = pin.toCharArray()
-                val replacement = code.copyOf()
-                pin = ""; busy = true
-                scope.launch {
-                    try {
-                        val result = runtime.setRecovery(entered, replacement)
-                        message = pinMessage(result)
-                        if (result == ParentPinResult.Accepted) onCreated()
-                    } finally { entered.fill('\u0000'); replacement.fill('\u0000'); busy = false }
-                }
-            }, enabled = saved && !busy && pin.length >= ParentPinPolicy.MIN_DIGITS) {
-                Text(if (busy) "Verificando…" else "Ativar código")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } }
-    )
-}
-
-private fun recoveryMessage(result: ParentPinResult): String = when (result) {
-    ParentPinResult.InvalidFormat -> "Confira os 32 caracteres e o novo PIN de 6 a 12 dígitos."
-    is ParentPinResult.Rejected -> if (result.retryAfterMillis > 0) "Código incorreto. Aguarde ${childTimeText(result.retryAfterMillis)}."
-        else "Código incorreto. Restam ${result.remainingBeforeCooldown} tentativa(s) antes da pausa."
-    else -> pinMessage(result)
-}
-
-@Composable
-private fun RecoverParentPinDialog(
-    runtime: ChildRuntime,
-    onDismiss: () -> Unit,
-    onRecovered: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    var code by remember { mutableStateOf("") }
-    var replacement by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
-    ClearPinsOnStop { code = ""; replacement = ""; confirmation = ""; onDismiss() }
-    GuardsentDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Recuperar PIN parental") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
-                Text("Use o código guardado. Ele será consumido e a biometria parental será desativada ao criar o novo PIN. Uma sessão em andamento continuará bloqueada.")
-                OutlinedTextField(value = code, onValueChange = { text ->
-                    code = text.filter { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' || it == '-' || it == ' ' }.take(64)
-                    message = ""
-                }, label = { Text("Código de recuperação") }, singleLine = true, enabled = !busy,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                SecretPinField(replacement, { replacement = it }, "Novo PIN", !busy)
-                SecretPinField(confirmation, { confirmation = it }, "Confirmar novo PIN", !busy)
-                if (message.isNotBlank()) StateNotice(message, error = true)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (busy || replacement != confirmation) return@TextButton
-                val entered = code.toCharArray()
-                val newPin = replacement.toCharArray()
-                code = ""; replacement = ""; confirmation = ""; busy = true
-                scope.launch {
-                    try {
-                        val result = runtime.recoverPin(entered, newPin)
-                        message = recoveryMessage(result)
-                        if (result == ParentPinResult.Accepted) onRecovered()
-                    } finally { entered.fill('\u0000'); newPin.fill('\u0000'); busy = false }
-                }
-            }, enabled = !busy && code.count { it != '-' && it != ' ' } == ParentRecoveryCode.HEX_LENGTH &&
-                replacement.length >= ParentPinPolicy.MIN_DIGITS && replacement == confirmation) {
-                Text(if (busy) "Verificando…" else "Criar novo PIN")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancelar") } }
-    )
-}
-
-@Composable
-internal fun ChildSessionActiveScreen(
-    runtime: ChildRuntime, observed: ChildSessionResult, onHome: () -> Unit, onEnd: () -> Unit
-) {
-    ProtectPinScreen()
-    val context = LocalContext.current
-    val connected by GuardState.connected.collectAsState()
-    val degraded by GuardState.degraded.collectAsState()
-    val recoveryConfigured by runtime.recoveryConfigured.collectAsState()
-    val biometricEnabled by runtime.biometricEnabled.collectAsState()
-    val activity = LocalActivity.current as? FragmentActivity
-    var recoverPin by remember { mutableStateOf(false) }
-    var recoveryNotice by remember { mutableStateOf("") }
-    var monitoringError by remember { mutableStateOf(false) }
-    val roleHeld by runtime.homeRoleHeld.collectAsState()
-    var notifications by remember { mutableStateOf(com.guardsent.app.readNotificationHealth(context, ChildRuntime.CHANNEL)) }
-    DisposableEffect(activity, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                runtime.refreshHomeRole()
-                notifications = com.guardsent.app.readNotificationHealth(context, ChildRuntime.CHANNEL)
-            }
-        }
-        activity?.lifecycle?.addObserver(observer)
-        onDispose { activity?.lifecycle?.removeObserver(observer) }
-    }
-
-    var pulse by remember { mutableLongStateOf(0L) }
-    val needsClock = (observed as? ChildSessionResult.Running)?.session?.let { !it.expired && !it.unlimited } == true
-    LaunchedEffect(needsClock) {
-        if (needsClock) while (true) { delay(1_000L); pulse++ }
-    }
-    val projected = remember(observed, pulse) { runtime.projected() }
-    val session = (projected as? ChildSessionResult.Running)?.session
-    var action by remember { mutableStateOf("") }
-    var extension by remember { mutableStateOf(15) }
-    var editingApps by remember { mutableStateOf(false) }
-    var editTicket by remember { mutableStateOf<ChildSessionTicket?>(null) }
-    var pendingAllowed by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var editApps by remember { mutableStateOf<List<LaunchableApp>>(emptyList()) }
-    var editLoading by remember { mutableStateOf(false) }
-    var editFailed by remember { mutableStateOf(false) }
-    var editSearch by remember { mutableStateOf("") }
-    LaunchedEffect(editingApps) {
-        if (editingApps) {
-            editLoading = true
-            try {
-                editApps = withContext(Dispatchers.IO) {
-                    val hidden = HiddenAppsStore.effectiveHidden(context)
-                    queryHideableApps(context).filterNot { it.packageName in hidden }
-                }
-                editFailed = false
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                editApps = emptyList()
-                editFailed = true
-            } finally { editLoading = false }
-        }
-    }
-    val monitored = connected && !degraded && try {
-        UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
-    } catch (_: SecurityException) {
-        false
-    } catch (_: IllegalStateException) {
-        false
-    }
-    BackHandler { onHome() }
-    if (recoverPin) RecoverParentPinDialog(runtime, onDismiss = { recoverPin = false },
-        onRecovered = { recoverPin = false; recoveryNotice = "PIN atualizado. Use o novo PIN para gerenciar a sessão." })
-    if (editingApps && session != null && !session.expired) {
-        val available = editApps.mapTo(mutableSetOf()) { it.packageName }
-        val unavailable = pendingAllowed - available
-        val shown = editApps.filter { editSearch.isBlank() || it.label.contains(editSearch.trim(), true) || it.packageName.contains(editSearch.trim(), true) }
-        GuardsentDialog(
-            onDismissRequest = { editingApps = false },
-            title = { Text("Aplicativos permitidos") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Escolha os aplicativos permitidos nesta sessão. A alteração exige o PIN parental.")
-                    OutlinedTextField(value = editSearch, onValueChange = { editSearch = it },
-                        label = { Text("Pesquisar aplicativos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (editLoading) StateNotice("Carregando aplicativos…")
-                    else if (editFailed) StateNotice("Não foi possível carregar os aplicativos. Feche e tente novamente.", error = true)
-                    else {
-                        if (unavailable.isNotEmpty()) {
-                            StateNotice("${unavailable.size} aplicativo(s) da sessão estão ocultos ou indisponíveis.", error = true)
-                            TextButton(onClick = { pendingAllowed = pendingAllowed.intersect(available) }) {
-                                Text("Remover indisponíveis da seleção")
-                            }
-                        }
-                        if (shown.isEmpty()) StateNotice(if (editSearch.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado.")
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            items(shown, key = { it.packageName }) { app ->
-                                Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight)
-                                    .background(if (app.packageName in pendingAllowed) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background, MaterialTheme.shapes.medium)
-                                    .toggleable(
-                                    value = app.packageName in pendingAllowed,
-                                    role = Role.Checkbox,
-                                    onValueChange = { checked ->
-                                        pendingAllowed = if (checked) pendingAllowed + app.packageName else pendingAllowed - app.packageName
-                                    }
-                                ), verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = app.packageName in pendingAllowed, onCheckedChange = null)
-                                    HomeAppIcon(app.packageName, 32)
-                                    Text(app.label, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { editingApps = false; action = "apps" },
-                    enabled = !editLoading && !editFailed && pendingAllowed.isNotEmpty() && unavailable.isEmpty() &&
-                        pendingAllowed != session.allowedPackages && editTicket != null) { Text("Continuar") }
-            },
-            dismissButton = { TextButton(onClick = { editingApps = false }) { Text("Cancelar") } }
-        )
-    }
-    if (action.isNotBlank() && session != null) {
-        // Keep the ticket tied to the session revision when the request was opened.
-        val ticket = remember(action) { if (action == "apps") editTicket ?: session.ticket else session.ticket }
-        CredentialDialog(
-            title = when (action) { "end" -> "Encerrar sessão"; "apps" -> "Alterar aplicativos"; else -> "Adicionar $extension minutos" },
-            description = when (action) { "end" -> "Confirme a autorização parental para encerrar a sessão e restaurar o controle habitual."; "apps" -> "Confirme o PIN para permitir ${pendingAllowed.size} aplicativo(s)."; else -> "Confirme a autorização parental para ampliar o tempo." },
-            confirmLabel = when (action) { "end" -> "Encerrar"; "apps" -> "Salvar"; else -> "Adicionar" },
-            onDismiss = { action = "" },
-            action = { entered ->
-                val result = when (action) { "end" -> runtime.end(ticket, entered); "apps" -> runtime.updateAllowed(ticket, entered, pendingAllowed); else -> runtime.extend(ticket, extension, entered) }
-                if (result == ParentSessionActionResult.Session(ChildSessionResult.Idle)) onEnd()
-                actionMessage(result)
-            },
-            biometricAction = if (action != "apps" && biometricEnabled && activity != null) {
-                suspend {
-                    val requested = if (action == "end") ParentBiometricAction.End(ticket)
-                        else ParentBiometricAction.Extend(ticket, extension)
-                    val request = runtime.prepareBiometric(requested)
-                    if (request == null) "Biometria indisponível. Use o PIN parental."
-                    else try {
-                        val cipher = authenticateParentBiometric(activity, request)
-                        if (cipher == null) "Biometria não concluída. Use o PIN parental."
-                        else {
-                            val result = runtime.completeBiometric(request, cipher)
-                            if (result == ParentSessionActionResult.Session(ChildSessionResult.Idle)) onEnd()
-                            if (result == ParentSessionActionResult.Authentication(ParentPinResult.Unavailable))
-                                "Biometria não confirmada. Use o PIN parental." else actionMessage(result)
-                        }
-                    } finally { runtime.cancelBiometric(request) }
-                }
-            } else null
-        )
-    }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = GuardsentDesign.pageHorizontal, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.sectionGap)) {
-            Text("Modo criança", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-            if (session == null) {
-                Text("Registro da sessão indisponível", style = MaterialTheme.typography.titleLarge)
-                Text("A Guardsent não considera uma falha de leitura como autorização para encerrar. As rotas de recuperação do Android continuam disponíveis.")
-            } else {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                    Column(Modifier.fillMaxWidth().padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (session.unlimited) "Sessão sem limite" else if (session.expired) "Tempo encerrado" else "Tempo restante", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        if (!session.unlimited) {
-                            Text(childTimeText(session.remainingMillis), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Text(modeLabel(session.mode), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
-                        } else Text("Encerre com o PIN parental ou biometria autorizada.", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
-                if (!monitored || !roleHeld) {
-                    StateNotice(if (!roleHeld) "A Guardsent Home deixou de ser a tela inicial padrão. A proteção pelo launcher está interrompida."
-                        else "O monitoramento está desativado. A restrição fora do launcher pode estar interrompida.", error = true)
-                    if (!connected && try {
-                        UsageGuardService.hasUsageAccess(context) && Settings.canDrawOverlays(context)
-                    } catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }) {
-                        OutlinedButton(onClick = {
-                            try {
-                                ContextCompat.startForegroundService(context, Intent(context, UsageGuardService::class.java))
-                                monitoringError = false
-                            } catch (_: Exception) { monitoringError = true }
-                        }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Reativar monitoramento") }
-                    }
-                    if (monitoringError) StateNotice("Não foi possível reativar o monitoramento. Revise as permissões e tente novamente.", error = true)
-                }
-                if (!session.unlimited && !session.expired && !notifications.available) {
-                    StateNotice(notifications.childWarning, error = true)
-                    Text("O responsável pode revisar os avisos nas configurações do Android.", style = MaterialTheme.typography.bodySmall)
-                }
-                Text("Ações do responsável", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                if (session.expired) Text("O tempo terminou. Os aplicativos continuam restritos até adicionar tempo ou encerrar a sessão.")
-                if (!session.expired) OutlinedButton(onClick = {
-                    pendingAllowed = session.allowedPackages.toSet()
-                    editTicket = session.ticket
-                    editSearch = ""
-                    editLoading = true
-                    editFailed = false
-                    editingApps = true
-                }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Alterar aplicativos permitidos") }
-                if (!session.unlimited) {
-                    Text("Adicionar tempo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                    listOf(listOf(5, 15), listOf(30, 60)).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { amount ->
-                                OutlinedButton(onClick = { extension = amount; action = "extend" }, modifier = Modifier.weight(1f).heightIn(min = GuardsentDesign.actionHeight)) { Text("+ $amount min") }
-                            }
-                        }
-                    }
-                }
-                OutlinedButton(onClick = { action = "end" }, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Encerrar sessão") }
-                if (recoveryConfigured) TextButton(onClick = { recoverPin = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Esqueci meu PIN") }
-                if (recoveryNotice.isNotBlank()) Text(recoveryNotice, color = MaterialTheme.colorScheme.primary)
-            }
-            Button(onClick = onHome, modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)) { Text("Voltar à tela inicial") }
-        }
-    }
-}
