@@ -30,7 +30,7 @@ Confira acesso ao uso, sobreposição, restrições de bateria e se o monitorame
 
 ## A Guardsent filtra pornografia ou tem modo criança?
 
-O código inclui uma implementação experimental de sessões infantis, com apps permitidos e tempo limitado. A proteção depende das permissões, do monitoramento e da Guardsent Home opcional. A filtragem de conteúdo adulto ainda está em estudo; nenhum filtro de DNS garante bloqueio completo de todos os sites e aplicativos.
+O código inclui uma implementação experimental de sessões infantis, com apps permitidos, perfis locais e duração limitada ou ilimitada. O início de um perfil e a edição de aplicativos durante uma sessão exigem o PIN parental. A proteção depende das permissões, do monitoramento e da Guardsent Home opcional. A filtragem de conteúdo adulto ainda está em estudo; nenhum filtro de DNS garante bloqueio completo de todos os sites e aplicativos.
 
 ## Existe versão para iOS?
 

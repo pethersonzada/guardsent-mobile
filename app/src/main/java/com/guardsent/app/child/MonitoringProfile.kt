@@ -60,6 +60,10 @@ internal object MonitoringProfilePolicy {
         allowedPackages.toSet(), durationMinutes, timeMode
     )
 
+    fun canStart(profile: MonitoringProfile, stored: List<MonitoringProfile>, available: Set<String>): Boolean =
+        matchesStored(profile, stored) && profile.allowedPackages.isNotEmpty() &&
+            unavailablePackages(profile, available).isEmpty()
+
     /** Null represents an explicitly unlimited profile, never an invented timer. */
     fun sessionDuration(profile: MonitoringProfile): Int? =
         profile.takeIf(::valid)?.durationMinutes
@@ -69,6 +73,10 @@ internal object MonitoringProfilePolicy {
 
     fun unavailablePackages(profile: MonitoringProfile, available: Set<String>): Set<String> =
         profile.allowedPackages - available
+
+    /** A draft must not recreate a deleted profile or overwrite an intervening edit. */
+    fun matchesEditSnapshot(draft: MonitoringProfile, expected: MonitoringProfile?, stored: List<MonitoringProfile>): Boolean =
+        (expected == null || expected.id == draft.id) && stored.firstOrNull { it.id == draft.id } == expected
 
     fun matchesStored(profile: MonitoringProfile, stored: List<MonitoringProfile>): Boolean =
         valid(profile) && stored.firstOrNull { it.id == profile.id } == profile

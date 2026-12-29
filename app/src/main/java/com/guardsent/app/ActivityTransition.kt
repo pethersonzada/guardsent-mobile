@@ -27,3 +27,15 @@ internal fun lastActiveActivity(transitions: List<ActivityTransition>): Activity
     }
     return active
 }
+
+/** The private authentication task belongs to the pending target, not to the launcher.
+ * Only a currently resumed authentication Activity can stand in for that target.
+ * A gap still invalidates the old session before the caller reestablishes the lock.
+ */
+internal fun reconciledForegroundPackage(
+    transitions: List<ActivityTransition>, ownPackage: String, unlockClass: String, pendingTarget: String?
+): String? {
+    val active = lastActiveActivity(transitions) ?: return null
+    return if (active.packageName == ownPackage && active.className == unlockClass) pendingTarget
+    else active.packageName
+}

@@ -75,4 +75,16 @@ class ActivityTransitionTest {
         ))?.packageName)
     }
 
+    @Test fun reconciliationRetainsProtectedShareWhilePrivateUnlockIsForeground() {
+        val transitions = listOf(resume(1, "target", "Share"), leave(2, "target", "Share"),
+            resume(3, "guardsent", "Unlock"))
+        assertEquals("target", reconciledForegroundPackage(transitions, "guardsent", "Unlock", "target"))
+        assertNull(reconciledForegroundPackage(transitions, "guardsent", "Unlock", null))
+    }
+
+    @Test fun reconciliationDoesNotRestoreAnOldShareAfterSwitchingApps() {
+        val transitions = listOf(resume(1, "target", "Share"), resume(2, "guardsent", "Unlock"),
+            resume(3, "other", "Main"))
+        assertEquals("other", reconciledForegroundPackage(transitions, "guardsent", "Unlock", "target"))
+    }
 }

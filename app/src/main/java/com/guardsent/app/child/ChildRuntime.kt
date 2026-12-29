@@ -46,8 +46,9 @@ internal fun childRestrictedPackages(state: ChildSessionResult, eligible: Set<St
 
 internal fun childSessionNeedsManagement(state: ChildSessionResult): Boolean = state != ChildSessionResult.Idle
 
-internal fun isGuardsentHome(context: Context): Boolean =
+internal fun isGuardsentHome(context: Context): Boolean = try {
     context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+} catch (_: SecurityException) { false } catch (_: IllegalStateException) { false }
 
 /**
  * One runtime per process, shared by Activity, launcher and foreground service.
@@ -79,6 +80,12 @@ internal class ChildRuntime private constructor(private val context: Context) {
     private val controller = ParentSessionController(sessions, pins, ::clock, ::interactiveUnlocked)
     private val mutableState = MutableStateFlow(sessions.read())
     val state = mutableState.asStateFlow()
+    private val mutableHomeRoleHeld = MutableStateFlow(isGuardsentHome(context))
+    val homeRoleHeld = mutableHomeRoleHeld.asStateFlow()
+
+    fun refreshHomeRole() {
+        mutableHomeRoleHeld.value = isGuardsentHome(context)
+    }
     private val mutablePinStatus = MutableStateFlow(pins.status())
     val pinStatus = mutablePinStatus.asStateFlow()
     private val mutableRecoveryConfigured = MutableStateFlow(pins.recoveryConfigured())
@@ -100,6 +107,12 @@ internal class ChildRuntime private constructor(private val context: Context) {
     }
 
     init {
+        // Register the channel before setup so the corresponding settings exist.
+        try {
+            context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Tempo do modo criança", NotificationManager.IMPORTANCE_DEFAULT))
+        } catch (_: SecurityException) { }
+        catch (_: IllegalStateException) { }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -108,6 +121,14 @@ internal class ChildRuntime private constructor(private val context: Context) {
         // Application context and process-lifetime scope; no Activity is retained.
         ContextCompat.registerReceiver(context, screenEvents, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch { checkpoint() }
+        scope.launch {
+            state.map(::childSessionNeedsManagement).distinctUntilChanged().collectLatest { active ->
+                if (active) while (isActive) {
+                    refreshHomeRole()
+                    delay(2_000L)
+                }
+            }
+        }
         scope.launch {
             state.map { it is ChildSessionResult.Running && !it.session.expired && !it.session.unlimited || it == ChildSessionResult.PersistenceFailed }
                 .distinctUntilChanged().collectLatest { shouldTick ->
@@ -225,12 +246,20 @@ internal class ChildRuntime private constructor(private val context: Context) {
     }
 
     /** Changing a saved policy requires the parental PIN and an idle session. */
-    suspend fun saveProfile(pin: CharArray, profile: MonitoringProfile): ParentPinResult = try {
+    suspend fun saveProfile(pin: CharArray, profile: MonitoringProfile, expected: MonitoringProfile?): ParentPinResult = try {
         withContext(Dispatchers.IO) {
             gate.withLock {
-                if (!MonitoringProfilePolicy.valid(profile)) return@withLock ParentPinResult.Unavailable
+                fun eligible(): Boolean = try {
+                    val stored = profiles.read()
+                    val visible = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } -
+                        HiddenAppsStore.effectiveHidden(context)
+                    MonitoringProfilePolicy.canSave(stored, profile) &&
+                        MonitoringProfilePolicy.matchesEditSnapshot(profile, expected, stored) &&
+                        profile.allowedPackages.isNotEmpty() && profile.allowedPackages.all { it in visible }
+                } catch (_: Exception) { false }
+                if (!eligible()) return@withLock ParentPinResult.Unavailable
                 mutateProfileWhenAuthorized(controller.read(), { pins.verify(pin, clock()) }) {
-                    profiles.save(profile)
+                    eligible() && profiles.save(profile, expected)
                 }
             }
         }
@@ -260,7 +289,8 @@ internal class ChildRuntime private constructor(private val context: Context) {
     }
 
     private fun profileMatchesStored(profile: MonitoringProfile): Boolean = try {
-        MonitoringProfilePolicy.matchesStored(profile, profiles.read())
+        MonitoringProfilePolicy.canStart(profile, profiles.read(),
+            queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } - HiddenAppsStore.effectiveHidden(context))
     } catch (_: Exception) { false }
 
     private fun startValidated(
@@ -270,12 +300,18 @@ internal class ChildRuntime private constructor(private val context: Context) {
         val selection = allowed.toSet()
         fun eligible(): Boolean = try {
             val visible = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } - HiddenAppsStore.effectiveHidden(context)
-            isGuardsentHome(context) && GuardState.connected.value && UsageGuardService.hasUsageAccess(context) &&
+            isGuardsentHome(context) && GuardState.connected.value && !GuardState.degraded.value && UsageGuardService.hasUsageAccess(context) &&
                 Settings.canDrawOverlays(context) && selection.isNotEmpty() && selection.all { it in visible } && extraCheck()
         } catch (_: Exception) { false }
         if (!eligible()) return ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest)
         return controller.start(pin, mode, selection, minutes, ::eligible)
     }
+
+    suspend fun authorizeHomeChange(ticket: ChildSessionTicket, pin: CharArray): ParentPinResult = try {
+        withContext(Dispatchers.IO) {
+            gate.withLock { controller.authorizeHomeChange(ticket, pin) }
+        }
+    } finally { pin.fill('\u0000') }
 
     suspend fun extend(ticket: ChildSessionTicket, minutes: Int, pin: CharArray): ParentSessionActionResult =
         action(pin) { controller.extend(ticket, minutes, pin) }
@@ -329,7 +365,7 @@ internal class ChildRuntime private constructor(private val context: Context) {
     private fun notifyTime(message: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (!manager.areNotificationsEnabled()) return
+        if (!com.guardsent.app.notificationsAvailable(context, CHANNEL)) return
         try {
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Tempo do modo criança", NotificationManager.IMPORTANCE_DEFAULT))
             val open = PendingIntent.getActivity(context, 21, Intent(context, MainActivity::class.java),

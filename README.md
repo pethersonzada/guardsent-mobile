@@ -16,7 +16,7 @@ A Guardsent permite escolher aplicativos que exigirão biometria forte ou creden
 - Tema claro, escuro ou conforme o sistema; interface Compose/Material 3.
 - Atualizações via GitHub Releases, com download, verificação de integridade e assinatura, e confirmação do instalador Android.
 - Diagnóstico de tela imersiva e testes automatizados da máquina de estados.
-- Modo criança com sessão temporária, apps permitidos e PIN parental próprio, sujeito às limitações do monitoramento e da Guardsent Home opcional.
+- Modo criança com sessões temporárias ou sem limite, perfis salvos, edição autenticada de apps permitidos e PIN parental próprio, sujeito às limitações do monitoramento e da Guardsent Home opcional.
 - Perfis locais para pré-configurar regras e administrador Android opcional, cuja ativação é confirmada pelo responsável. A remoção continua possível após desativar o administrador.
 
 As alterações de perfis e proteção administrativa desta branch aguardam validação em dispositivos físicos e publicação. As releases podem ter recursos e comportamentos diferentes.
@@ -65,3 +65,5 @@ Bugs, propostas de interface, testes em aparelhos e pull requests são bem-vindo
 ## Licença
 
 [MIT](LICENSE).
+
+Os recursos descritos refletem o código em desenvolvimento; consulte a versão instalada e as notas de cada release para saber o que já foi publicado.

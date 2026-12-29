@@ -26,3 +26,10 @@ internal class RelockRulesStore(private val preferences: SharedPreferences) {
         } catch (_: Exception) { false }
     }
 }
+
+/** The configured timer is an additional limit; leaving always ends a release. */
+internal fun relockRuleLabel(minutes: Int): String = when (minutes) {
+    1 -> "Após 1 minuto ou ao sair"
+    5, 15 -> "Após $minutes minutos ou ao sair"
+    else -> "Ao sair do aplicativo"
+}

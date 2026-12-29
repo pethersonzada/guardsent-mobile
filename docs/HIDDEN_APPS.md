@@ -17,7 +17,7 @@ Não é necessário root, administrador de dispositivo, acesso de acessibilidade
 
 - Somente ícones da Guardsent Home são ocultados. Não há ocultação do sistema, aplicativos recentes, notificações, configurações, outros launchers, links ou aplicativos de terceiros.
 - O launcher inicial é uma grade com pesquisa dos aplicativos acessíveis no perfil atual. Não é um substituto completo de launchers de fabricantes: widgets, atalhos fixados, múltiplos perfis e Private Space não foram implementados.
-- A escolha do launcher é voluntária e reversível pelo Android. A funcionalidade não protege contra alguém que possa trocar o launcher ou acessar Configurações.
+- A Guardsent Home usa o papel de parede atual do sistema, sem ler ou copiar a imagem. A troca iniciada no launcher exige biometria ou credencial do Android; em uma sessão infantil, exige PIN parental e não encerra a sessão. A escolha do launcher continua reversível pelos Ajustes do Android. A perda do papel de launcher padrão é indicada na interface, mas o app não pode impedir a mudança externa.
 - Ocultar não equivale a bloquear. Se o aplicativo também precisa de autenticação, selecione-o no catálogo Bloquear e mantenha o monitoramento ativo. O serviço reconhece o novo launcher como retorno à tela inicial para invalidar a sessão anterior.
 
 ## Validação antes de publicar

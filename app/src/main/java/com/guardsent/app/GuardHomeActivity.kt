@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
@@ -61,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -72,6 +75,10 @@ import androidx.core.content.ContextCompat
 import androidx.compose.runtime.collectAsState
 import com.guardsent.app.child.ChildRuntime
 import com.guardsent.app.child.ChildSessionResult
+import com.guardsent.app.child.ChildSessionTicket
+import com.guardsent.app.child.ParentPinResult
+import com.guardsent.app.child.CredentialDialog
+import com.guardsent.app.child.pinMessage
 import com.guardsent.app.child.childRestrictedPackages
 import com.guardsent.app.child.childSessionNeedsManagement
 import com.guardsent.app.child.childTimeText
@@ -141,6 +148,7 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
     private var hidden by mutableStateOf<Set<String>>(emptySet())
     private var revision by mutableIntStateOf(0)
     private var receiverRegistered = false
+    private var homeChangeTicket by mutableStateOf<ChildSessionTicket?>(null)
     private val childRuntime by lazy { ChildRuntime.get(this) }
     private var recovery by mutableStateOf<Set<String>>(emptySet())
     private val packageChanges = object : BroadcastReceiver() {
@@ -151,11 +159,13 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setRecentsScreenshotEnabled(false)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         setContent {
             val childState by childRuntime.state.collectAsState()
-            val monitoring by GuardState.connected.collectAsState()
+            val connected by GuardState.connected.collectAsState()
+            val degraded by GuardState.degraded.collectAsState()
             val projected = remember(childState, revision) { childRuntime.projected() }
             val eligible = remember(apps, recovery) {
                 apps.map { it.packageName }.filterTo(mutableSetOf()) { GuardState.isSelectablePackage(it) && it !in recovery }
@@ -163,15 +173,32 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
             val restrictions = remember(projected, eligible) { childRestrictedPackages(projected, eligible) }
             key(revision) {
                 GuardsentSavedAppearance {
+                    val roleHeld by childRuntime.homeRoleHeld.collectAsState()
                     GuardHomeScreen(
                         apps = apps,
                         hidden = hidden + restrictions,
                         childState = projected,
-                        monitoring = monitoring,
+                        monitoring = connected && !degraded,
                         openApp = ::openApp,
                         openGuardsent = { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) },
-                        changeHome = ::authenticateHomeChange
+                        changeHome = ::authenticateHomeChange,
+                        roleHeld = roleHeld
                     )
+                    homeChangeTicket?.let { ticket ->
+                        CredentialDialog(
+                            title = "Trocar tela inicial",
+                            description = "Confirme o PIN parental para abrir a configuração do Android. A sessão infantil continua ativa, mas trocar a tela inicial reduz a proteção.",
+                            confirmLabel = "Abrir configuração",
+                            onDismiss = { homeChangeTicket = null },
+                            action = { pin ->
+                                val result = childRuntime.authorizeHomeChange(ticket, pin)
+                                if (result != ParentPinResult.Accepted) pinMessage(result)
+                                else if ((childRuntime.projected() as? ChildSessionResult.Running)?.session?.ticket != ticket ||
+                                    isFinishing || isDestroyed) "A sessão mudou. Tente novamente."
+                                else if (openHomeSettings()) "" else "Seleção de tela inicial indisponível."
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -195,10 +222,11 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
     override fun onResume() {
         super.onResume()
         refresh(resetSearch = true)
+        childRuntime.refreshHomeRole()
         // Boot/process recovery: the already configured foreground service can
         // be restarted while the chosen HOME Activity is visible.
         if (childRuntime.needsManagement() && isGuardsentHome(this) && !GuardState.connected.value &&
-            UsageGuardService.hasUsageAccess(this) && Settings.canDrawOverlays(this)
+            monitoringPermissionsAvailable(this)
         ) {
             try { ContextCompat.startForegroundService(this, Intent(this, UsageGuardService::class.java)) }
             catch (_: Exception) { /* Launcher policy remains applied; status is shown in the UI. */ }
@@ -219,7 +247,12 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
     }
 
     private fun authenticateHomeChange() {
-        if (childRuntime.needsManagement()) return
+        val current = childRuntime.projected()
+        if (current is ChildSessionResult.Running) {
+            homeChangeTicket = current.session.ticket
+            return
+        }
+        if (current != ChildSessionResult.Idle) return
         val authenticators = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
             androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if (androidx.biometric.BiometricManager.from(this).canAuthenticate(authenticators) !=
@@ -231,13 +264,8 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
             object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
                     if (childRuntime.needsManagement() || isFinishing || isDestroyed) return
-                    try {
-                        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-                    } catch (_: ActivityNotFoundException) {
-                        android.widget.Toast.makeText(this@GuardHomeActivity, "Seleção de tela inicial indisponível.", android.widget.Toast.LENGTH_SHORT).show()
-                    } catch (_: SecurityException) {
-                        android.widget.Toast.makeText(this@GuardHomeActivity, "Seleção de tela inicial indisponível.", android.widget.Toast.LENGTH_SHORT).show()
-                    }
+                    if (!openHomeSettings()) android.widget.Toast.makeText(this@GuardHomeActivity,
+                        "Seleção de tela inicial indisponível.", android.widget.Toast.LENGTH_SHORT).show()
                 }
             })
         try {
@@ -250,6 +278,13 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
             android.widget.Toast.makeText(this, "Autenticação indisponível. Verifique a segurança do dispositivo.", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
+
+    private fun openHomeSettings(): Boolean = try {
+        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        true
+    } catch (_: ActivityNotFoundException) { false }
+    catch (_: SecurityException) { false }
+    catch (_: IllegalStateException) { false }
 
     private fun refresh(resetSearch: Boolean) {
         hidden = HiddenAppsStore.effectiveHidden(this)
@@ -287,81 +322,95 @@ internal fun GuardHomeScreen(
     monitoring: Boolean,
     openApp: (String) -> Boolean,
     openGuardsent: () -> Unit,
-    changeHome: () -> Unit
+    changeHome: () -> Unit,
+    roleHeld: Boolean = true
 ) {
     var search by remember { mutableStateOf("") }
     var launchError by remember { mutableStateOf(false) }
     val visible = remember(apps, hidden, search) { filterHomeApps(apps, hidden, search) }
-    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = androidx.compose.ui.graphics.Color.White) { padding ->
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = GuardsentDesign.pageHorizontal, vertical = GuardsentDesign.pageVertical),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Header, search and child status scroll with the apps on compact screens.
+            // The authenticated recovery action remains reachable at the bottom.
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 80.dp),
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Aplicativos", modifier = Modifier.weight(1f).semantics { heading() },
-                    color = androidx.compose.ui.graphics.Color.White,
-                    style = MaterialTheme.typography.headlineMedium.copy(shadow = androidx.compose.ui.graphics.Shadow(color = androidx.compose.ui.graphics.Color.Black, blurRadius = 6f)))
-                TextButton(onClick = openGuardsent) { Text(if (childSessionNeedsManagement(childState)) "Gerenciar sessão" else "Guardsent") }
-            }
-            if (childSessionNeedsManagement(childState)) {
-                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Modo criança", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(
-                            if (childState is ChildSessionResult.Running) {
-                                if (childState.session.unlimited) "Sessão sem limite de tempo"
-                                else if (childState.session.expired) "Tempo encerrado" else "Tempo restante: " + childTimeText(childState.session.remainingMillis)
-                            } else "Sessão indisponível. Peça ajuda ao responsável.",
-                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        if (!monitoring) Text("Monitoramento externo interrompido", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
-            }
-            AppSearchField(value = search, onValueChange = { search = it; launchError = false })
-            if (launchError) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
-                Text("Não foi possível abrir o aplicativo. Tente novamente.",
-                    modifier = Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-            if (visible.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
-                        Text(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.",
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center)
-                    }
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 92.dp),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(visible, key = { it.packageName }) { app ->
-                        Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 104.dp)
-                                .clickable(role = Role.Button) { launchError = !openApp(app.packageName) }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            HomeAppIcon(app.packageName, 48)
-                            Text(app.label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(
-                                shadow = androidx.compose.ui.graphics.Shadow(color = androidx.compose.ui.graphics.Color.Black, blurRadius = 5f)),
-                                color = androidx.compose.ui.graphics.Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Row(Modifier.padding(horizontal = GuardsentDesign.rowHorizontal, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Aplicativos", modifier = Modifier.weight(1f).semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall)
+                            TextButton(onClick = openGuardsent) {
+                                Text(if (childSessionNeedsManagement(childState)) "Gerenciar sessão" else "Guardsent")
+                            }
                         }
                     }
                 }
+                if (!roleHeld) item(span = { GridItemSpan(maxLineSpan) }) {
+                    StateNotice("A Guardsent Home não está definida como tela inicial padrão.", error = true)
+                }
+                if (childSessionNeedsManagement(childState)) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
+                        Column(Modifier.fillMaxWidth().padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Modo criança", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(
+                                if (childState is ChildSessionResult.Running) {
+                                    if (childState.session.unlimited) "Sessão sem limite de tempo"
+                                    else if (childState.session.expired) "Tempo encerrado" else "Tempo restante: " + childTimeText(childState.session.remainingMillis)
+                                } else "Sessão indisponível. Peça ajuda ao responsável.",
+                                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            if (!monitoring) Text("Monitoramento externo interrompido", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    AppSearchField(value = search, onValueChange = { search = it; launchError = false })
+                }
+                if (launchError) item(span = { GridItemSpan(maxLineSpan) }) {
+                    StateNotice("Não foi possível abrir o aplicativo. Tente novamente.", error = true)
+                }
+                if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.")
+                }
+                items(visible, key = { it.packageName }) { app ->
+                    // Keep the launcher visually lightweight: the icon and label are
+                    // the tap target, without a dashboard-style card around every app.
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                            .clickable(role = Role.Button) { launchError = !openApp(app.packageName) }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HomeAppIcon(app.packageName, 52)
+                        Text(app.label, textAlign = TextAlign.Center,
+                            modifier = Modifier.background(Color.Black.copy(alpha = 0.68f), MaterialTheme.shapes.small)
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
-            if (!childSessionNeedsManagement(childState)) TextButton(onClick = changeHome, modifier = Modifier.fillMaxWidth()) { Text("Trocar tela inicial") }
+            if (childState == ChildSessionResult.Idle || childState is ChildSessionResult.Running) {
+                Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainer) {
+                    OutlinedButton(onClick = changeHome,
+                        modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = GuardsentDesign.actionHeight)) {
+                        Text(if (childState is ChildSessionResult.Running) "Trocar tela inicial com PIN" else "Trocar tela inicial")
+                    }
+                }
+            }
         }
     }
 }
@@ -422,18 +471,16 @@ internal fun HiddenAppsScreen(
     val filtered = remember(apps, search) {
         apps.filter { search.isBlank() || it.label.contains(search.trim(), ignoreCase = true) || it.packageName.contains(search.trim(), ignoreCase = true) }
     }
-    Column(modifier.padding(horizontal = 20.dp)) {
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 16.dp),
+    Column(modifier.padding(horizontal = GuardsentDesign.pageHorizontal)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = GuardsentDesign.pageVertical),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text("Ocultar aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                 Text("Os ícones selecionados ficam ocultos apenas na Guardsent Home.",
                     modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                androidx.compose.material3.Card(
-                    colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GuardsentCard() {
+                    Column(Modifier.fillMaxWidth().padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(if (roleHeld) "Guardsent Home ativa" else "Tela inicial opcional", style = MaterialTheme.typography.titleMedium)
                         if (!roleHeld && saved.isNotEmpty()) {
                             Text("${saved.size} selecionado(s). Ative a Guardsent Home para ocultar os ícones.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -459,9 +506,9 @@ internal fun HiddenAppsScreen(
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)
                         ) { Text(if (roleHeld) "Trocar tela inicial" else "Escolher tela inicial") }
-                        if (roleError) Text("Não foi possível abrir a seleção de tela inicial.", color = MaterialTheme.colorScheme.error)
+                        if (roleError) StateNotice("Não foi possível abrir a seleção de tela inicial.", error = true)
                     }
                 }
             }
@@ -475,11 +522,13 @@ internal fun HiddenAppsScreen(
                     modifier = Modifier.padding(vertical = 8.dp))
             }
             items(filtered, key = { it.packageName }) { app ->
+                Surface(shape = MaterialTheme.shapes.medium,
+                    color = if (app.packageName in pending) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                    Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight)
                         .toggleable(value = app.packageName in pending, role = Role.Checkbox,
                             onValueChange = { onToggle(app.packageName) })
-                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                        .padding(vertical = 10.dp, horizontal = GuardsentDesign.rowHorizontal),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -489,13 +538,13 @@ internal fun HiddenAppsScreen(
                     }
                     Checkbox(checked = app.packageName in pending, onCheckedChange = null)
                 }
-                HorizontalDivider()
+                }
             }
         }
         if (error) StateNotice("Não foi possível salvar. Tente novamente.", error = true)
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = pending != saved) { Text("Descartar") }
-            Button(onClick = onSave, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = pending != saved) { Text("Salvar") }
+            OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).heightIn(min = GuardsentDesign.actionHeight), enabled = pending != saved) { Text("Descartar") }
+            Button(onClick = onSave, modifier = Modifier.weight(1f).heightIn(min = GuardsentDesign.actionHeight), enabled = pending != saved) { Text("Salvar") }
         }
     }
 }

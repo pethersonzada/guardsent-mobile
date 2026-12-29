@@ -50,6 +50,7 @@ class UpdateSecurityTest {
         assertTrue(UpdateSecurity.isOfficialAsset(releaseInfo()))
         assertFalse(UpdateSecurity.isOfficialAsset(releaseInfo(apkUrl = "https://example.com/app.apk")))
         assertFalse(UpdateSecurity.isOfficialAsset(releaseInfo(tagName = "v0.2.1")))
+        assertFalse(UpdateSecurity.isOfficialAsset(releaseInfo().copy(sha256 = "invalid")))
     }
 
     private fun releaseInfo(

@@ -10,25 +10,28 @@ internal class MonitoringProfileStore(context: Context) {
         "guardsent_monitoring_profiles", Context.MODE_PRIVATE
     )
 
-    @Synchronized fun read(): List<MonitoringProfile> {
-        val encoded = preferences.getString("profiles_v1", null) ?: return emptyList()
+    private companion object { val storageLock = Any() }
+
+    fun read(): List<MonitoringProfile> = synchronized(storageLock) {
+        val encoded = preferences.getString("profiles_v1", null) ?: return@synchronized emptyList()
         require(encoded.isNotBlank()) { "Arquivo de perfis vazio ou inválido" }
-        return MonitoringProfileCodec.decode(encoded)
+        MonitoringProfileCodec.decode(encoded)
     }
 
-    @Synchronized fun save(profile: MonitoringProfile): Boolean {
-        val current = try { read() } catch (_: Exception) { return false }
-        if (!MonitoringProfilePolicy.canSave(current, profile)) return false
+    fun save(profile: MonitoringProfile, expected: MonitoringProfile? = null): Boolean = synchronized(storageLock) {
+        val current = try { read() } catch (_: Exception) { return@synchronized false }
+        if (!MonitoringProfilePolicy.canSave(current, profile) ||
+            !MonitoringProfilePolicy.matchesEditSnapshot(profile, expected, current)) return@synchronized false
         val updated = current.filterNot { it.id == profile.id } + profile
-        return try {
+        try {
             preferences.edit().putString("profiles_v1", MonitoringProfileCodec.encode(updated)).commit()
         } catch (_: RuntimeException) { false }
     }
 
-    @Synchronized fun delete(id: String): Boolean {
-        val current = try { read() } catch (_: Exception) { return false }
-        if (current.none { it.id == id }) return false
-        return try {
+    fun delete(id: String): Boolean = synchronized(storageLock) {
+        val current = try { read() } catch (_: Exception) { return@synchronized false }
+        if (current.none { it.id == id }) return@synchronized false
+        try {
             preferences.edit().putString("profiles_v1",
                 MonitoringProfileCodec.encode(current.filterNot { it.id == id })).commit()
         } catch (_: RuntimeException) { false }
@@ -39,7 +42,7 @@ internal object MonitoringProfileCodec {
     fun encode(profiles: List<MonitoringProfile>): String {
         require(profiles.size <= MonitoringProfilePolicy.MAX_PROFILES)
         require(profiles.all(MonitoringProfilePolicy::valid))
-        require(profiles.map { it.id }.distinct().size == profiles.size)
+        requireUniqueProfiles(profiles)
         return JSONObject().put("version", 1).put("profiles", JSONArray().apply {
             profiles.forEach { profile ->
                 put(JSONObject()
@@ -54,10 +57,21 @@ internal object MonitoringProfileCodec {
         }).toString()
     }
 
+    private fun JSONObject.strictString(key: String): String =
+        get(key) as? String ?: error("Campo de texto inválido")
+
+    private fun JSONObject.strictInt(key: String): Int =
+        get(key) as? Int ?: error("Campo numérico inválido")
+
+    private fun requireUniqueProfiles(profiles: List<MonitoringProfile>) {
+        require(profiles.map { it.id }.distinct().size == profiles.size)
+        require(profiles.all { profile -> MonitoringProfilePolicy.canSave(profiles, profile) })
+    }
+
     fun decode(encoded: String): List<MonitoringProfile> {
         require(encoded.length <= 1_000_000)
         val root = JSONObject(encoded)
-        require(root.getInt("version") == 1)
+        require(root.get("version") == 1)
         val array = root.getJSONArray("profiles")
         require(array.length() <= MonitoringProfilePolicy.MAX_PROFILES)
         val profiles = (0 until array.length()).map { index ->
@@ -65,20 +79,20 @@ internal object MonitoringProfileCodec {
             val allowedArray = item.getJSONArray("allowed")
             require(allowedArray.length() <= ChildSessionEngine.MAX_PACKAGES)
             val allowed = (0 until allowedArray.length()).mapTo(mutableSetOf()) {
-                allowedArray.getString(it)
+                allowedArray.get(it) as? String ?: error("Aplicativo do perfil inválido")
             }
+            require(allowed.size == allowedArray.length())
             MonitoringProfile(
-                id = item.getString("id"),
-                name = item.getString("name"),
-                minimumAge = item.getInt("minAge"),
-                maximumAge = item.getInt("maxAge"),
+                id = item.strictString("id"),
+                name = item.strictString("name"),
+                minimumAge = item.strictInt("minAge"),
+                maximumAge = item.strictInt("maxAge"),
                 allowedPackages = allowed,
-                durationMinutes = if (item.isNull("durationMinutes")) null else item.getInt("durationMinutes"),
-                timeMode = ChildTimeMode.valueOf(item.getString("timeMode"))
+                durationMinutes = if (item.get("durationMinutes") === JSONObject.NULL) null else item.strictInt("durationMinutes"),
+                timeMode = ChildTimeMode.valueOf(item.strictString("timeMode"))
             ).also { require(MonitoringProfilePolicy.valid(it)) }
         }
-        require(profiles.map { it.id }.distinct().size == profiles.size)
-        require(profiles.map { it.name.lowercase() }.distinct().size == profiles.size)
+        requireUniqueProfiles(profiles)
         return profiles
     }
 }

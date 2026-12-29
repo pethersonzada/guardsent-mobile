@@ -9,3 +9,7 @@ internal fun nextPermissionGuideStep(usage: Boolean, overlay: Boolean, notificat
     !notifications -> PermissionGuideStep.NOTIFICATIONS
     else -> PermissionGuideStep.COMPLETE
 }
+
+/** Returning without granting the requested step defers the guide until manually resumed. */
+internal fun permissionGuideAdvanced(requested: PermissionGuideStep, current: PermissionGuideStep): Boolean =
+    current.ordinal > requested.ordinal

@@ -26,7 +26,8 @@ internal object UpdateSecurity {
     }
 
     fun isOfficialAsset(release: ReleaseInfo): Boolean {
-        if (UpdateChannel.fromTag(release.tagName) == null) return false
+        if (UpdateChannel.fromTag(release.tagName) == null ||
+            !release.sha256.matches(Regex("[0-9a-f]{64}"))) return false
         val root = "https://github.com/pethersonzada/guardsent-mobile/releases/download"
         val expectedApk = "$root/${release.tagName}/${release.apkFileName}"
         val expectedChecksum = "$expectedApk.sha256"

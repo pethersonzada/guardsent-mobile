@@ -217,6 +217,31 @@ class ReleaseClientTest {
         }
     }
 
+    @Test fun rateLimitReportsSourceAndRetryWindowWithoutLeakingHeaders(): Unit = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(403)
+            .setHeader("Retry-After", "120").setHeader("X-RateLimit-Remaining", "0"))
+        val apiFailure = assertThrows(java.io.IOException::class.java) {
+            runBlocking { client().checkForUpdate(1) }
+        }
+        assertTrue(apiFailure.message.orEmpty().contains("API do GitHub"))
+        assertTrue(apiFailure.message.orEmpty().contains("2 min"))
+
+        server.enqueue(MockResponse().setBody(releaseJson().toString()))
+        server.enqueue(MockResponse().setResponseCode(403).setHeader("Retry-After", "60"))
+        val metadataFailure = assertThrows(java.io.IOException::class.java) {
+            runBlocking { client().checkForUpdate(1) }
+        }
+        assertTrue(metadataFailure.message.orEmpty().contains("metadados da release"))
+
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "180"))
+        val apkFailure = assertThrows(java.io.IOException::class.java) {
+            runBlocking { client().download(candidate("apk".toByteArray())) { _, _ -> } }
+        }
+        assertTrue(apkFailure.message.orEmpty().contains("APK da release"))
+        assertTrue(apkFailure.message.orEmpty().contains("3 min"))
+        assertNoPartialFiles()
+    }
+
     @Test
     fun startupCleanupPreservesCompleteApkAndRemovesPartialDownload() {
         val directory = File(cache, ReleaseClient.UPDATE_DIRECTORY).apply { mkdirs() }
@@ -225,8 +250,22 @@ class ReleaseClientTest {
         client().cleanupTemporaryFiles()
         assertTrue(complete.isFile)
         assertFalse(partial.exists())
-        client().cleanupTemporaryFiles(removeDownloadedApks = true)
-        assertFalse(complete.exists())
+        client().cleanupTemporaryFiles()
+        assertTrue(complete.isFile)
+    }
+
+    @Test fun changedChecksumDoesNotReplaceApkHeldByAnotherController(): Unit = runBlocking {
+        val oldBytes = "old apk".toByteArray()
+        val newBytes = "new apk".toByteArray()
+        server.enqueue(MockResponse().setBody(oldBytes.toString(Charsets.UTF_8)))
+        val first = client().download(candidate(oldBytes)) { _, _ -> }
+        server.enqueue(MockResponse().setBody(newBytes.toString(Charsets.UTF_8)))
+        val second = client().download(candidate(newBytes)) { _, _ -> }
+        client().cleanupTemporaryFiles()
+        assertTrue(first != second)
+        assertEquals(oldBytes.toList(), first.readBytes().toList())
+        assertEquals(newBytes.toList(), second.readBytes().toList())
+        assertNoPartialFiles()
     }
 
     @Test

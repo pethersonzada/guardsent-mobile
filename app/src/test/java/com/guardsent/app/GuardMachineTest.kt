@@ -74,6 +74,29 @@ class GuardMachineTest {
         now += 60_000L
         assertEquals(GuardMachine.Decision.SHOW, m.relockIfDue())
     }
+    @Test fun reducingTimerUsesOriginalAuthenticationAndNewTicketAfterRelock() {
+        var now = 1_000L
+        val m = GuardMachine("com.guardsent.app") { now }
+        val pkg = "com.test.protected"
+        m.updateProtected(setOf(pkg))
+        m.updateRelockMinutes(mapOf(pkg to 15))
+        m.onForeground(pkg)
+        val previousTicket = m.blockedSession()
+        assertTrue(m.releaseAfterAuthentication(pkg, previousTicket))
+        now += 5 * 60_000L
+        m.updateRelockMinutes(mapOf(pkg to 5))
+        assertEquals(GuardMachine.Decision.SHOW, m.relockIfDue())
+        assertFalse(m.releaseAfterAuthentication(pkg, previousTicket))
+        assertTrue(m.releaseAfterAuthentication(pkg, m.blockedSession()))
+    }
+
+    @Test fun relockLabelDescribesTimerAsAdditionalLimit() {
+        assertEquals("Ao sair do aplicativo", relockRuleLabel(0))
+        assertEquals("Após 1 minuto ou ao sair", relockRuleLabel(1))
+        assertEquals("Após 5 minutos ou ao sair", relockRuleLabel(5))
+        assertEquals("Após 15 minutos ou ao sair", relockRuleLabel(15))
+    }
+
     private fun machine() = GuardMachine("com.guardsent.app").apply {
         updateProtected(setOf("com.test.protected", "com.guardsent.app"))
     }
@@ -670,5 +693,15 @@ class GuardMachineTest {
         m.onForeground("com.test.first")
         assertFalse(m.releaseAfterAuthentication("com.test.first", oldSession))
         assertEquals("com.test.first", m.blockedPackage())
+    }
+    @Test fun newlyProtectedForegroundDoesNotRequireAnotherAndroidResumeEvent() {
+        val m = GuardMachine("com.guardsent.app")
+        val target = "com.test.protected"
+        m.onForeground(target)
+        assertFalse(m.needsForegroundReevaluation(target))
+        m.updateProtected(setOf(target))
+        assertTrue(m.needsForegroundReevaluation(target))
+        assertEquals(GuardMachine.Decision.SHOW, m.onForeground(target))
+        assertFalse(m.needsForegroundReevaluation(target))
     }
 }

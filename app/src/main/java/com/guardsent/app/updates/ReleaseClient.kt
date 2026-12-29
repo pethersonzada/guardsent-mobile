@@ -5,6 +5,10 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -154,12 +158,12 @@ internal class ReleaseClient(
                     activePartialFiles.add(it.absolutePath)
                 }
             }
-            val finalFile = File(updateDirectory, "${release.versionName}.apk")
+            val finalFile = cachedApk(release)
             val request = Request.Builder().url(release.apkUrl).header("User-Agent", USER_AGENT).build()
             try {
                 executeTrusted(request) { response ->
                     if (!isTrustedDownloadHost(response.request.url)) throw IOException("Redirecionamento para origem não confiável")
-                    if (!response.isSuccessful) throw IOException("Download falhou (HTTP ${response.code})")
+                    if (!response.isSuccessful) throw httpFailure(response, "APK da release", "Download")
                     val body = response.body ?: throw IOException("Resposta sem conteúdo")
                     val total = body.contentLength()
                     if (total == 0L || total > MAX_APK_BYTES) throw IOException("Tamanho do APK inválido")
@@ -189,8 +193,11 @@ internal class ReleaseClient(
                         throw IOException("SHA-256 do APK não corresponde ao publicado")
                     }
                 }
-                if (finalFile.exists() && !finalFile.delete()) throw IOException("Não foi possível substituir o APK anterior")
-                if (!partialFile.renameTo(finalFile)) throw IOException("Não foi possível finalizar o download")
+                currentCoroutineContext().ensureActive()
+                // Publish atomically. A previous controller may already have opened the same
+                // immutable, checksum-addressed file for Android's package installer.
+                Files.move(partialFile.toPath(), finalFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 finalFile
             } catch (failure: Throwable) {
                 partialFile.delete()
@@ -201,12 +208,20 @@ internal class ReleaseClient(
         }
     }
 
-    fun cleanupTemporaryFiles(removeDownloadedApks: Boolean = false) {
+    fun cachedApk(release: ReleaseInfo): File {
+        require(UpdateChannel.fromTag(release.tagName) != null &&
+            release.tagName == "v${release.versionName}" &&
+            release.sha256.matches(Regex("[0-9a-f]{64}")))
+        return File(File(cacheDirectory, UPDATE_DIRECTORY), "${release.versionCode}-${release.sha256}.apk")
+    }
+
+    // A completed APK may still be consumed by a different Activity or Android's installer.
+    // Let the system reclaim completed cache files; only orphaned partials are disposable here.
+    fun cleanupTemporaryFiles() {
         synchronized(partialFilesLock) {
             File(cacheDirectory, UPDATE_DIRECTORY).listFiles()
                 ?.filter {
-                    (it.name.endsWith(".part") && it.absolutePath !in activePartialFiles) ||
-                        (removeDownloadedApks && it.name.endsWith(".apk"))
+                    it.name.endsWith(".part") && it.absolutePath !in activePartialFiles
                 }
                 ?.forEach(File::delete)
         }
@@ -220,13 +235,13 @@ internal class ReleaseClient(
                 }
                 if (!response.isSuccessful) {
                     if (response.code == 404 && url == apiUrl) return@executeTrusted ByteArray(0)
-                    if (response.code == 403 || response.code == 429) {
-                        val source = if (url == apiUrl || url == releasesUrl) "API do GitHub" else "arquivo da release"
-                        val limited = response.header("X-RateLimit-Remaining") == "0"
-                        val detail = if (limited) "limite de consultas atingido" else "acesso temporariamente recusado"
-                        throw IOException("$source: $detail (HTTP ${response.code}). Tente novamente mais tarde.")
+                    val source = when {
+                        url == apiUrl || url == releasesUrl -> "API do GitHub"
+                        url.encodedPath.endsWith("release-metadata.json") -> "metadados da release"
+                        url.encodedPath.endsWith(".sha256") -> "checksum da release"
+                        else -> "arquivo da release"
                     }
-                    throw IOException("Verificação falhou (HTTP ${response.code})")
+                    throw httpFailure(response, source, "Verificação")
                 }
                 val body = response.body ?: throw IOException("Resposta sem conteúdo")
                 if (body.contentLength() > limit) throw IOException("Resposta excede o tamanho permitido")
@@ -245,6 +260,28 @@ internal class ReleaseClient(
                 }
                 output.toByteArray()
             }
+    }
+
+    private fun httpFailure(response: Response, source: String, operation: String): IOException {
+        if (response.code != 403 && response.code != 429) {
+            return IOException("$operation falhou: $source (HTTP ${response.code}).")
+        }
+        val exhausted = response.header("X-RateLimit-Remaining") == "0"
+        val nowSeconds = System.currentTimeMillis() / 1000L
+        val retryAfter = response.header("Retry-After")?.let { value ->
+            value.toLongOrNull()?.takeIf { it > 0 } ?: runCatching {
+                ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() - nowSeconds
+            }.getOrNull()
+        }
+        val resetAfter = if (exhausted) response.header("X-RateLimit-Reset")
+            ?.toLongOrNull()?.takeIf { it > nowSeconds }?.minus(nowSeconds) else null
+        // Treat server headers as advisory, never log redirect URLs or credentials.
+        val wait = listOfNotNull(retryAfter, resetAfter).filter { it in 1..86400 }.maxOrNull()
+        val limited = exhausted || response.code == 429 || wait != null
+        val detail = if (limited) "limite de consultas atingido" else "acesso temporariamente recusado"
+        val guidance = if (wait != null) "Tente novamente em cerca de ${(wait + 59) / 60} min."
+            else "Tente novamente mais tarde."
+        return IOException("$source: $detail (HTTP ${response.code}). $guidance")
     }
 
     /** Never follow an intermediate redirect before validating its destination. */

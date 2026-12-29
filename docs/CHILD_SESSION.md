@@ -16,7 +16,7 @@ Também é possível iniciar diretamente um perfil salvo com PIN parental. Antes
 - Modos contínuo e uso efetivo para sessões de 1 minuto a 24 horas; extensões de 5, 15, 30 e 60 minutos, limitadas a 24 horas restantes. A sessão sem limite não exibe contagem nem extensão de tempo e exige autenticação para encerrar.
 - Avisos aos 15, 5 e 1 minutos. Ao atravessar vários limiares de uma vez, emitir apenas o mais urgente; os demais não são repetidos.
 - A expiração preserva o estado de tempo encerrado. Somente uma ação parental autenticada poderá encerrá-lo ou estendê-lo.
-- Durante a sessão, o responsável pode editar os aplicativos permitidos com PIN parental. A alteração revalida a sessão e os aplicativos, preserva o relógio e invalida confirmações antigas. Uma sessão expirada continua restringindo os aplicativos até receber tempo ou ser encerrada.
+- Durante uma sessão não expirada, o responsável pode editar os aplicativos permitidos com PIN parental. A alteração revalida a sessão e os aplicativos, preserva o relógio e invalida confirmações antigas. Se o tempo terminar enquanto o PIN é solicitado, a alteração é rejeitada. Uma sessão expirada continua restringindo os aplicativos até receber tempo ou ser encerrada.
 - Relógio monotônico durante o mesmo boot. No reinício, recuperar pelo relógio de parede quando consistente. Se houver regressão suspeita do relógio entre boots, expirar de forma conservadora em vez de conceder tempo indevido. Sem fonte temporal externa confiável, não há garantia contra manipulação arbitrária do relógio.
 - No modo de uso efetivo, registrar transições de tela interativa e desbloqueada. Após intervalo não observado (processo recriado ou reboot), cobrar o intervalo de forma conservadora; isso pode reduzir o tempo em caso de reinicialização ou suspensão.
 - Persistência local em um único registro versionado. Falha de gravação ou dados corrompidos retornam erro explícito; não devem ser tratados como sessão encerrada.
@@ -69,3 +69,7 @@ Chamadas, configurações de recuperação e o launcher padrão do sistema preci
 - Testes de migração v1/v2/v3, código de uso único, alteração/revogação, limitação de tentativas, falha na gravação final, perda de chave e preservação de sessão expirada; teste instrumentado de recuperação com Android KeyStore e preferências reais.
 - Testes da política biométrica com chaves simuladas: configuração autenticada, falha de persistência, cancelamento, callback obsoleto, repetição, expiração, revogação e operação criptográfica vinculada. No Android, testar chave ausente e, quando houver biometria forte cadastrada, negativa de uso sem autenticação. Aprovação de digital real, cancelamento do prompt e invalidação por novo cadastro ainda exigem homologação física.
 - Não publicar a função como bloqueio integral do dispositivo.
+
+## Validação da versão em desenvolvimento
+
+Os recursos acima descrevem o código desta branch, não necessariamente a release pública instalada. Avisos de tempo dependem da permissão de notificações, do estado do app, do canal Tempo do modo criança e de seu grupo. A interface sinaliza bloqueios e atualiza o estado ao voltar dos Ajustes. Sessões sem limite não emitem avisos de contagem.

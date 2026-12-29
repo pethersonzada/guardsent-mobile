@@ -94,9 +94,35 @@ class ParentSessionControllerTest {
         val ticket = controller.read().session().ticket
         now = now.copy(elapsedMillis = now.elapsedMillis + 2 * minute, wallMillis = now.wallMillis + 2 * minute)
         val changed = controller.updateAllowed(ticket, "123456".toCharArray(), setOf("app.b"))
-        val updated = (changed as ParentSessionActionResult.Session).result.session()
+        assertEquals(ParentSessionActionResult.Session(ChildSessionResult.InvalidRequest), changed)
+        val updated = controller.checkpoint().session()
         assertTrue(updated.expired)
+        assertEquals(setOf("app.a"), updated.allowedPackages)
         assertEquals(setOf("app.a", "app.b"), childRestrictedPackages(ChildSessionResult.Running(updated), setOf("app.a", "app.b")))
+    }
+
+    @Test fun homeChangeRequiresParentalPinAndCurrentSessionWithoutEndingIt() {
+        val controller = controller()
+        controller.start("123456".toCharArray(), ChildTimeMode.CONTINUOUS, setOf("app.a"), 30)
+        val original = controller.read().session()
+        assertTrue(controller.authorizeHomeChange(original.ticket, "111111".toCharArray()) is ParentPinResult.Rejected)
+        assertEquals(ParentPinResult.Unavailable,
+            controller.authorizeHomeChange(original.ticket.copy(revision = 99), "123456".toCharArray()))
+        assertEquals(ParentPinResult.Accepted, controller.authorizeHomeChange(original.ticket, "123456".toCharArray()))
+        assertEquals(original, controller.read().session())
+    }
+
+    @Test fun changingAppsInUnlimitedSessionKeepsSessionUnlimited() {
+        val controller = controller()
+        controller.start("123456".toCharArray(), ChildTimeMode.ACTIVE_USE, setOf("app.a"), null)
+        val initial = controller.read().session()
+        val changed = controller.updateAllowed(initial.ticket, "123456".toCharArray(), setOf("app.b"))
+        val updated = (changed as ParentSessionActionResult.Session).result.session()
+        assertTrue(updated.unlimited)
+        assertEquals(initial.id, updated.id)
+        assertEquals(initial.revision + 1, updated.revision)
+        assertEquals(0L, updated.remainingMillis)
+        assertEquals(setOf("app.b"), updated.allowedPackages)
     }
 
     @Test fun changingAppsRechecksEligibilityAfterPin() {

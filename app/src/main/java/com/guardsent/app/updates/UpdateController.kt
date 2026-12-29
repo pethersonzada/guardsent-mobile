@@ -8,19 +8,19 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
-import androidx.lifecycle.ViewModel
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -100,16 +100,19 @@ internal class UpdateController(context: Context) {
 
     private suspend fun recoverDownloadedApk(release: ReleaseInfo?): File? = withContext(Dispatchers.IO) {
         if (release == null || !UpdateSecurity.isOfficialAsset(release)) return@withContext null
-        val file = File(File(appContext.cacheDir, ReleaseClient.UPDATE_DIRECTORY), "${release.versionName}.apk")
-        if (!file.isFile) return@withContext null
-        try {
-            if (UpdateSecurity.validateApk(appContext, file, release)) return@withContext file
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            Log.w(TAG, "Cached APK validation failed", failure)
+        // Retain compatibility with APKs downloaded before checksum-addressed caching.
+        val candidates = listOf(client.cachedApk(release),
+            File(File(appContext.cacheDir, ReleaseClient.UPDATE_DIRECTORY), "${release.versionName}.apk"))
+        for (file in candidates) {
+            if (!file.isFile) continue
+            try {
+                if (UpdateSecurity.validateApk(appContext, file, release)) return@withContext file
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(TAG, "Cached APK validation failed", failure)
+            }
         }
-        file.delete()
         null
     }
 
@@ -117,14 +120,13 @@ internal class UpdateController(context: Context) {
         val installed = installedVersion()
         val old = _state.value
         val completedInstall = installed.second > old.installedVersionCode
-        if (completedInstall) {
-            File(appContext.cacheDir, ReleaseClient.UPDATE_DIRECTORY)
-                .listFiles()?.filter { it.extension == "apk" }?.forEach(File::delete)
-        }
         _state.value = old.copy(
             installedVersionName = installed.first,
             installedVersionCode = installed.second,
-            downloadedFile = if (completedInstall) null else old.downloadedFile,
+            available = old.available?.takeIf { it.versionCode > installed.second },
+            downloadedFile = old.downloadedFile.takeIf { !completedInstall && old.available?.versionCode?.toLong()?.let { it > installed.second } == true },
+            error = if (completedInstall) null else old.error,
+            errorStage = if (completedInstall) null else old.errorStage,
             canInstallUnknownApps = appContext.packageManager.canRequestPackageInstalls()
         )
     }
@@ -145,10 +147,9 @@ internal class UpdateController(context: Context) {
                 val downloadedFile = if (previous.available == release) {
                     oldFile
                 } else {
-                    oldFile?.delete()
                     recoverDownloadedApk(release)
                 }
-                if (store.selection() != selection || store.readRelease(previous.installedVersionCode) != release) {
+                if (store.selection() != selection || store.readRelease(_state.value.installedVersionCode) != release) {
                     _state.value = _state.value.copy(checking = false)
                     return@launch
                 }
@@ -177,7 +178,7 @@ internal class UpdateController(context: Context) {
         if (checkJob?.isActive == true || downloadJob?.isActive == true || installJob?.isActive == true) return
         if (store.selection().channel == channel) return
         store.setChannel(channel)
-        client.cleanupTemporaryFiles(removeDownloadedApks = true)
+        client.cleanupTemporaryFiles()
         _state.value = _state.value.copy(
             channel = channel, available = null, downloadedFile = null,
             downloadedBytes = 0L, totalBytes = 0L, lastCheckedAt = 0L,
@@ -188,7 +189,8 @@ internal class UpdateController(context: Context) {
 
     fun startDownload() {
         val release = _state.value.available ?: return
-        if (!store.selection().channel.accepts(release.tagName)) return
+        if (release.versionCode <= _state.value.installedVersionCode ||
+            !store.selection().channel.accepts(release.tagName)) return
         if (downloadJob?.isActive == true || checkJob?.isActive == true || installJob?.isActive == true) return
         downloadJob = scope.launch {
             _state.value = _state.value.copy(
@@ -196,43 +198,40 @@ internal class UpdateController(context: Context) {
                 downloadedBytes = 0L,
                 totalBytes = 0L,
                 downloadedFile = null,
-                error = null
+                error = null,
+                errorStage = null
             )
             try {
                 val apk = client.download(release) { downloaded, total ->
-                    _state.value = _state.value.copy(
-                        downloadedBytes = downloaded,
-                        totalBytes = total
-                    )
-                }
-                try {
-                    if (_state.value.available != release) {
-                        throw IOException("A versão disponível mudou durante o download")
+                    _state.update { current ->
+                        if (current.downloading) current.copy(downloadedBytes = downloaded, totalBytes = total)
+                        else current
                     }
-                    withContext(Dispatchers.IO) {
-                        if (!UpdateSecurity.validateApk(appContext, apk, release)) {
-                            throw IOException("O APK não passou na validação de segurança")
-                        }
-                    }
-                } catch (failure: Throwable) {
-                    apk.delete()
-                    throw failure
                 }
                 if (_state.value.available != release) {
-                    apk.delete()
+                    throw IOException("A versão disponível mudou durante o download")
+                }
+                withContext(Dispatchers.IO) {
+                    if (!UpdateSecurity.validateApk(appContext, apk, release)) {
+                        throw IOException("O APK não passou na validação de segurança")
+                    }
+                }
+                if (_state.value.available != release) {
                     throw IOException("A versão disponível mudou durante a validação")
                 }
                 _state.value = _state.value.copy(
                     downloading = false,
                     downloadedFile = apk,
-                    error = null
+                    error = null,
+                    errorStage = null
                 )
             } catch (cancelled: CancellationException) {
                 _state.value = _state.value.copy(
                     downloading = false,
                     downloadedBytes = 0L,
                     totalBytes = 0L,
-                    error = null
+                    error = null,
+                    errorStage = null
                 )
                 throw cancelled
             } catch (failure: Exception) {
@@ -270,7 +269,8 @@ internal class UpdateController(context: Context) {
         if (checkJob?.isActive == true || downloadJob?.isActive == true || installJob?.isActive == true) return
         val file = _state.value.downloadedFile ?: return
         val release = _state.value.available ?: return
-        if (!store.selection().channel.accepts(release.tagName)) return
+        if (release.versionCode <= _state.value.installedVersionCode ||
+            !store.selection().channel.accepts(release.tagName)) return
         if (!activity.packageManager.canRequestPackageInstalls()) {
             try {
                 activity.startActivity(
@@ -289,50 +289,43 @@ internal class UpdateController(context: Context) {
             }
             return
         }
+        val activityReference = WeakReference(activity)
         installJob = scope.launch {
             _state.value = _state.value.copy(preparingInstall = true, error = null, errorStage = null)
+            var validated = false
             try {
                 withContext(Dispatchers.IO) {
-                    try {
-                        if (!UpdateSecurity.validateApk(appContext, file, release)) {
-                            throw IOException("O APK não passou na validação de segurança")
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        file.delete()
-                        throw failure
+                    if (!UpdateSecurity.validateApk(appContext, file, release)) {
+                        throw IOException("O APK não passou na validação de segurança")
                     }
                 }
+                validated = true
                 if (_state.value.available != release || _state.value.downloadedFile != file) {
                     throw IOException("A versão disponível mudou durante a validação")
                 }
+                val target = activityReference.get()?.takeUnless { it.isDestroyed || it.isFinishing }
+                    ?: throw IOException("Abra novamente Atualizações para instalar o APK.")
                 val contentUri = FileProvider.getUriForFile(
-                    activity,
-                    "${activity.packageName}.updates",
+                    target,
+                    "${target.packageName}.updates",
                     file
                 )
                 val intent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(contentUri, APK_MIME_TYPE)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                activity.startActivity(intent)
+                target.startActivity(intent)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: ActivityNotFoundException) {
                 _state.value = _state.value.copy(error = "Instalador do Android indisponível", errorStage = "install")
             } catch (failure: Exception) {
                 Log.w(TAG, "Could not start Android package installer", failure)
-                _state.value = _state.value.copy(downloadedFile = file.takeIf { it.isFile && _state.value.available == release }, error = failure.message ?: "Não foi possível instalar", errorStage = "install")
+                _state.value = _state.value.copy(downloadedFile = file.takeIf { validated && it.isFile && _state.value.available == release }, error = failure.message ?: "Não foi possível instalar", errorStage = "install")
             } finally {
                 _state.value = _state.value.copy(preparingInstall = false)
             }
         }
-    }
-
-    fun close() {
-        store.stopObserving(storeListener)
-        scope.cancel()
     }
 
     private fun createInitialState(): UpdateScreenState {
@@ -363,6 +356,11 @@ internal class UpdateController(context: Context) {
     }
 
     companion object {
+        private val retained = ProcessInstance<UpdateController>()
+
+        fun get(context: Context): UpdateController =
+            retained.get { UpdateController(context.applicationContext) }
+
         private const val PREFERENCES = "guardsent_update_preferences"
         private const val KEY_AUTOMATIC_CHECKS = "automatic_checks"
         private const val KEY_INTERVAL_DAYS = "interval_days"
@@ -371,19 +369,10 @@ internal class UpdateController(context: Context) {
     }
 }
 
-/** Retains update jobs across Activity recreation without retaining an Activity. */
-internal class UpdateControllerHolder : ViewModel() {
-    private var instance: UpdateController? = null
-    val controller: UpdateController
-        get() = requireNotNull(instance) { "UpdateControllerHolder must be initialized first" }
+/** Process ownership prevents independent Activity instances from competing for downloads. */
+internal class ProcessInstance<T : Any> {
+    private var instance: T? = null
 
-    fun initialize(context: Context): UpdateController {
-        return instance ?: UpdateController(context.applicationContext).also { instance = it }
-    }
-
-    override fun onCleared() {
-        instance?.close()
-        instance = null
-        super.onCleared()
-    }
+    @Synchronized fun get(create: () -> T): T =
+        instance ?: create().also { instance = it }
 }

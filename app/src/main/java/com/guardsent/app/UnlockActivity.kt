@@ -202,7 +202,6 @@ class UnlockActivity : FragmentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || completed || isFinishing) return
         WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
-        if (screenReadyNotified) return
         val target = intent.getStringExtra(EXTRA_PACKAGE) ?: return
         if (GuardState.machine.blockedPackage() != target ||
             GuardState.machine.blockedSession() != expectedBlockSession
@@ -210,28 +209,29 @@ class UnlockActivity : FragmentActivity() {
             finish()
             return
         }
-        screenReadyNotified = true
-        // Keep the overlay until the authentication window has actually gained focus.
-        try {
-            startService(Intent(this, UsageGuardService::class.java).apply {
-                action = UsageGuardService.ACTION_AUTH_SCREEN_VISIBLE
-                putExtra(EXTRA_PACKAGE, target)
-                putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
-            })
-        } catch (_: IllegalStateException) {
-            // The foreground monitor may be stopped while this Activity gains focus.
-            // Do not authenticate without the service observing the lock window.
-            screenReadyNotified = false
-            finish()
-            return
-        } catch (_: SecurityException) {
-            screenReadyNotified = false
-            finish()
-            return
+        if (!screenReadyNotified) {
+            screenReadyNotified = true
+            // Keep the overlay until the authentication window has actually gained focus.
+            try {
+                startService(Intent(this, UsageGuardService::class.java).apply {
+                    action = UsageGuardService.ACTION_AUTH_SCREEN_VISIBLE
+                    putExtra(EXTRA_PACKAGE, target)
+                    putExtra(EXTRA_BLOCK_SESSION, expectedBlockSession)
+                })
+            } catch (_: IllegalStateException) {
+                screenReadyNotified = false
+                finish()
+                return
+            } catch (_: SecurityException) {
+                screenReadyNotified = false
+                finish()
+                return
+            }
         }
         if (authenticationAvailable && !autoPromptAttempted) {
-            autoPromptAttempted = true
             window.decorView.post {
+                if (!hasWindowFocus() || autoPromptAttempted || isFinishing || isDestroyed) return@post
+                autoPromptAttempted = true
                 if (intent.getBooleanExtra(EXTRA_USE_DEVICE_CREDENTIAL, false)) {
                     showPrompt(BiometricManager.Authenticators.DEVICE_CREDENTIAL)
                 } else {
@@ -255,6 +255,10 @@ class UnlockActivity : FragmentActivity() {
             finish()
             return
         }
+        if (BiometricManager.from(this).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+            promptStatus.text = "Método indisponível. Tente outro método de autenticação."
+            return
+        }
         promptActive = true
         val prompt = BiometricPrompt(
             this,
@@ -262,7 +266,13 @@ class UnlockActivity : FragmentActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     promptActive = false
-                    if (completed) return
+                    if (completed || isFinishing || isDestroyed) return
+                    // Permissions may change before the monitor's next poll. Never
+                    // release a session if monitoring is no longer available.
+                    if (!GuardState.connected.value || !monitoringPermissionsAvailable(this@UnlockActivity)) {
+                        finish()
+                        return
+                    }
                     // The countdown may expire between a service poll and this callback.
                     val parentalRestricted = GuardState.machine.isParentalRestricted(target) ||
                         (target !in recoveryPackages(this@UnlockActivity) &&

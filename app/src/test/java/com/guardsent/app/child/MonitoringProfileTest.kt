@@ -30,6 +30,15 @@ class MonitoringProfileTest {
         assertFalse(MonitoringProfilePolicy.matchesStored(saved.copy(name = ""), listOf(saved.copy(name = ""))))
     }
 
+    @Test fun quickStartRequiresExactProfileAndAllAppsIncludingUnlimited() {
+        val saved = profile(duration = null)
+        assertTrue(MonitoringProfilePolicy.canStart(saved, listOf(saved), saved.allowedPackages))
+        assertFalse(MonitoringProfilePolicy.canStart(saved, listOf(saved), emptySet()))
+        assertFalse(MonitoringProfilePolicy.canStart(saved, listOf(saved.copy(durationMinutes = 30)), saved.allowedPackages))
+        val empty = saved.copy(allowedPackages = emptySet())
+        assertFalse(MonitoringProfilePolicy.canStart(empty, listOf(empty), emptySet()))
+    }
+
     @Test fun acceptsUnlimitedTemplateButDoesNotInventTimer() {
         val unlimited = profile(duration = null)
         assertTrue(MonitoringProfilePolicy.valid(unlimited))
@@ -56,6 +65,16 @@ class MonitoringProfileTest {
         assertTrue(MonitoringProfilePolicy.canSave(listOf(first, second), first.copy(name = "Ana")))
         assertFalse(MonitoringProfilePolicy.canSave(listOf(first, second), first.copy(name = "PEDRO")))
         assertFalse(MonitoringProfilePolicy.canSave(listOf(first), first.copy(id = "profile-new")))
+    }
+
+    @Test fun editingRequiresTheOriginalProfileSnapshot() {
+        val original = profile()
+        val draft = original.copy(name = "Ana")
+        assertTrue(MonitoringProfilePolicy.matchesEditSnapshot(draft, original, listOf(original)))
+        assertFalse(MonitoringProfilePolicy.matchesEditSnapshot(draft, original, emptyList()))
+        assertFalse(MonitoringProfilePolicy.matchesEditSnapshot(draft, original, listOf(original.copy(durationMinutes = 60))))
+        assertFalse(MonitoringProfilePolicy.matchesEditSnapshot(draft, null, listOf(original)))
+        assertTrue(MonitoringProfilePolicy.matchesEditSnapshot(draft.copy(id = "new"), null, listOf(original)))
     }
 
     @Test fun preservesSavedPoliciesAcrossSerialization() {
