@@ -151,7 +151,7 @@ class MainActivity : FragmentActivity() {
         childNotificationsAllowed.value = notificationsAvailable(this, ChildRuntime.CHANNEL)
         GuardState.initialize(this)
         childRuntime = ChildRuntime.get(this)
-        updateController = androidx.lifecycle.ViewModelProvider(this)[com.guardsent.app.updates.UpdateControllerHolder::class.java].initialize(this)
+        updateController = UpdateController.get(this)
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         authenticationAvailable.value = BiometricManager.from(this).canAuthenticate(allowed) == BiometricManager.BIOMETRIC_SUCCESS
