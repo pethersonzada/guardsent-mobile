@@ -124,7 +124,7 @@ internal fun PermissionsScreen(modifier: Modifier, usageGranted: Boolean, overla
                     verticalArrangement = Arrangement.spacedBy(GuardsentDesign.sectionGap)
                 ) {
                     Text("Segurança e permissões", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                    Text("Permissões", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    Text("Acesso essencial", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     val grantedCount = listOf(usageGranted, overlayGranted).count { it }
                     Text("$grantedCount de 2 permissões essenciais concedidas",
                         style = MaterialTheme.typography.bodyMedium,
