@@ -162,24 +162,41 @@ internal fun PermissionsScreen(modifier: Modifier, usageGranted: Boolean, overla
                             openPermissionSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + context.packageName)))
                         }
                     )
+                    Text("Notificações opcionais", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        Text("Notificações opcionais", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                         PermissionActionRow(
-                            title = "Avisos de monitoramento",
-                            subtitle = "Avisos sobre o monitoramento. Confira também os canais de notificação.",
-                            granted = notificationGranted,
-                            grantedLabel = "Ativos",
-                            pendingLabel = "Desativados",
+                            title = "Permissão de notificações",
+                            subtitle = "Autoriza o aplicativo a publicar avisos",
+                            granted = appNotificationsGranted,
                             onClick = { openNotificationSettings() }
                         )
-                        PermissionActionRow(
-                            title = "Avisos do modo criança",
-                            subtitle = "Avisos sobre o tempo da sessão. Confira o canal Tempo do modo criança.",
-                            granted = childNotificationsAllowed,
-                            grantedLabel = "Ativos",
-                            pendingLabel = "Desativados",
-                            onClick = { openNotificationSettings() }
-                        )
+                    }
+                    val monitoringHealth = readNotificationHealth(context, UsageGuardService.CHANNEL)
+                    val childHealth = readNotificationHealth(context, ChildRuntime.CHANNEL)
+                    fun statusLabel(health: NotificationHealth): String = when (health) {
+                        NotificationHealth.AVAILABLE -> "Ativos"
+                        NotificationHealth.APP_BLOCKED -> "App bloqueado"
+                        NotificationHealth.CHANNEL_BLOCKED -> "Canal bloqueado"
+                        NotificationHealth.GROUP_BLOCKED -> "Grupo bloqueado"
+                        NotificationHealth.UNAVAILABLE -> "Não verificado"
+                    }
+                    PermissionActionRow(
+                        title = "Avisos de monitoramento",
+                        subtitle = "Canal de avisos sobre a proteção",
+                        granted = monitoringHealth.available,
+                        grantedLabel = "Ativos",
+                        pendingLabel = statusLabel(monitoringHealth),
+                        onClick = { openNotificationSettings() }
+                    )
+                    PermissionActionRow(
+                        title = "Avisos do modo criança",
+                        subtitle = "Canal de lembretes de tempo",
+                        granted = childHealth.available,
+                        grantedLabel = "Ativos",
+                        pendingLabel = statusLabel(childHealth),
+                        onClick = { openNotificationSettings() }
+                    )
+                    run {
                         if (notificationSettingsError) {
                             StateNotice("Não foi possível abrir as notificações diretamente. Tente os detalhes do aplicativo.", error = true)
                             Button(onClick = {
