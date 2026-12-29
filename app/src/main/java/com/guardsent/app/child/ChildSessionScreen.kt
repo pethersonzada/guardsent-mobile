@@ -334,6 +334,9 @@ internal fun ChildSessionSetupScreen(
     }
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
     val editorVisible = showSessionEditor && canConfigure
+    androidx.activity.compose.BackHandler(enabled = editorVisible) {
+        if (editorStep > 0) editorStep-- else showSessionEditor = false
+    }
     BackHandler(enabled = busy) { }
 
     if (changePin) ChangeParentPinDialog(runtime = runtime, onDismiss = { changePin = false })
