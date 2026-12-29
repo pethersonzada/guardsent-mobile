@@ -502,6 +502,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     listOf(
                         Triple("inicio", "Início", Icons.Outlined.Home),
                         Triple("aplicativos", "Apps", Icons.Outlined.Apps),
+                        Triple("crianca", "Criança", Icons.Outlined.Timer),
                         Triple("configuracoes", "Ajustes", Icons.Outlined.Settings)
                     ).forEach { (destination, label, icon) ->
                         NavigationBarItem(
