@@ -11,7 +11,7 @@ O projeto usa `minSdk 34` (Android 14) e `targetSdk 36` (Android 16). A instala�
 - `UsageGuardService.kt`: serviço em primeiro plano iniciado pelo usuário; observa eventos de uso via `UsageStatsManager` e apresenta janela `TYPE_APPLICATION_OVERLAY`.
 - `UnlockActivity.kt`: tela imersiva com `BiometricPrompt` nativo, biometria forte ou credencial do dispositivo. Só libera o pacote se a sessão bloqueada ainda corresponder.
 - `updates/`: consulta GitHub Releases, verificação de metadados, download, validação do APK e encaminhamento ao instalador do Android.
-- `child/`: sessões temporárias, perfis locais, credencial parental e controle de ações autenticadas.
+- `child/`: sessões temporárias ou ilimitadas, perfis locais, credencial parental e controle de ações autenticadas.
 - `GuardHomeActivity.kt`: launcher opcional, com filtragem própria de apps. Não altera launchers de terceiros.
 - `GuardsentDeviceAdminReceiver.kt`: administrador opcional ativado pelo diálogo do Android, sem provisionamento Device Owner.
 

@@ -21,3 +21,7 @@ Não envie PIN, senhas, APKs modificados com dados pessoais ou informações ban
 ## Testes recomendados
 
 Troca rápida de apps, rotação, revogação de permissões, reinício do serviço, cancelamento de biometria, instalação de APK alterado, download interrompido, HTTP 403 e diferentes versões de Android.
+
+## Aplicativos recentes
+
+A Guardsent desativa as prévias de suas Activities principais e do launcher e usa `FLAG_SECURE` nas janelas de bloqueio, autenticação e diagnóstico. Ela não controla snapshots de tarefas de outros aplicativos: conteúdo protegido pode aparecer na visão de recentes, mesmo quando o retorno ao app exige nova autenticação. A homologação física deve verificar a troca de tarefas, cancelamento e retorno a aplicativos protegidos. Essas medidas não equivalem ao gerenciamento integral do dispositivo.

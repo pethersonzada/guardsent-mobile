@@ -11,7 +11,7 @@ The latest published stable release is [v0.3.14](https://github.com/pethersonzad
 ## Features in this branch
 
 - User-selected apps protected with an overlay and Android BiometricPrompt, using a strong biometric or device credential.
-- An experimental child session with a time limit, allowed apps, a separate parental PIN and local profiles.
+- Experimental child sessions with optional time limits, allowed apps, a separate parental PIN and local profiles. A parent can start a saved profile directly or edit allowed apps during an unexpired session.
 - Optional Guardsent Home, which can hide apps in its own list. It does not hide apps from third-party launchers.
 - Optional Android device administrator, enabled through the system dialog, adding a step before removal. The device owner may disable it; uninstall protection is not absolute.
 - Stable and experimental update channels with APK origin, integrity, package, version and certificate checks.
@@ -35,3 +35,5 @@ CI cannot replace testing on physical devices. See the [architecture](docs/ARCHI
 ## License
 
 [MIT](LICENSE).
+
+Features described here reflect the development branch; check installed version and release notes for availability.
