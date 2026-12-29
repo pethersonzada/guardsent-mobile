@@ -124,8 +124,6 @@ internal fun SettingsScreen(modifier: Modifier, ready: Boolean, degraded: Boolea
                     verticalArrangement = Arrangement.spacedBy(GuardsentDesign.sectionGap)
                 ) {
                     Text("Ajustes", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                    Text("Gerencie o bloqueio, o modo criança e as preferências do aplicativo.",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     StateNotice(when {
                         !ready -> "Proteção aguardando permissões essenciais."
                         degraded -> "Monitoramento com falha. Verifique Segurança e permissões."
