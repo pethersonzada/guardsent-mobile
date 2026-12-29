@@ -19,6 +19,8 @@ import androidx.activity.ComponentActivity
 class LockActivityDiagnostic : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        setRecentsScreenshotEnabled(false)
         window.setBackgroundDrawableResource(android.R.color.black)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {

@@ -535,7 +535,8 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(GuardsentDesign.dialogGap)) {
                         Text(app.label, style = MaterialTheme.typography.titleMedium)
                         Text("Ao sair, o aplicativo volta a ser protegido.", style = MaterialTheme.typography.bodyMedium)
-                        listOf(0 to "Até sair do aplicativo", 1 to "Após 1 minuto", 5 to "Após 5 minutos", 15 to "Após 15 minutos").forEach { (value, label) ->
+                        (listOf(0) + RelockRulesStore.allowedMinutes.sorted()).forEach { value ->
+                            val label = relockRuleLabel(value)
                             Row(Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight)
                                 .background(if (draft == value) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, MaterialTheme.shapes.medium)
                                 .selectable(selected = draft == value, onClick = { draft = value; failed = false }, role = Role.RadioButton)
@@ -1100,6 +1101,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                                    if (app.packageName in selected && app.packageName in pendingApps) {
+                                        Text(relockRuleLabel(relockMinutes[app.packageName] ?: 0),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                                 Checkbox(checked = app.packageName in pendingApps, onCheckedChange = null)
                                 }
