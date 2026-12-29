@@ -238,13 +238,22 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
         }
     }
     var appSearch by rememberSaveable { mutableStateOf("") }
-    val filteredApps = remember(apps, appSearch) {
-        val term = appSearch.trim()
-        apps.filter { term.isEmpty() || it.label.contains(term, ignoreCase = true) || it.packageName.contains(term, ignoreCase = true) }
-    }
     var pendingApps by rememberSaveable(stateSaver = listSaver<Set<String>, String>(
         save = { it.toList() }, restore = { it.toSet() }
     )) { mutableStateOf(selected) }
+    var appFilter by rememberSaveable { mutableStateOf("all") }
+    val filteredApps = remember(apps, appSearch, appFilter, pendingApps) {
+        val term = appSearch.trim()
+        apps.filter {
+            val matchesSearch = term.isEmpty() || it.label.contains(term, ignoreCase = true) || it.packageName.contains(term, ignoreCase = true)
+            val matchesFilter = when (appFilter) {
+                "protected" -> it.packageName in pendingApps
+                "other" -> it.packageName !in pendingApps
+                else -> true
+            }
+            matchesSearch && matchesFilter
+        }
+    }
     var selectionError by rememberSaveable { mutableStateOf(false) }
     var configuredApp by remember { mutableStateOf<LaunchableApp?>(null) }
     var hidden by remember { mutableStateOf(HiddenAppsStore.read(context)) }
@@ -629,6 +638,11 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                     }
                     Spacer(Modifier.height(12.dp))
                     AppSearchField(value = appSearch, onValueChange = { appSearch = it })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("all" to "Todos", "protected" to "Protegidos", "other" to "Outros").forEach { (value, label) ->
+                            androidx.compose.material3.FilterChip(selected = appFilter == value, onClick = { appFilter = value }, label = { Text(label) })
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     if (catalogLoading || catalogFailed) {
                         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
@@ -643,7 +657,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         }
                     }
                     if (!catalogLoading && !catalogFailed && filteredApps.isEmpty()) {
-                        StateNotice(if (appSearch.isBlank()) "Nenhum aplicativo disponível para proteção."
+                        StateNotice(if (appFilter != "all" && appSearch.isBlank()) "Nenhum aplicativo nesta seleção." else if (appSearch.isBlank()) "Nenhum aplicativo disponível para proteção."
                             else "Nenhum aplicativo encontrado. Tente outra busca.", modifier = Modifier.padding(vertical = 8.dp))
                     }
                         }
