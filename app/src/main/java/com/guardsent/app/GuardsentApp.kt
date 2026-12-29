@@ -744,16 +744,16 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         contentPadding = PaddingValues(horizontal = GuardsentDesign.pageHorizontal, vertical = GuardsentDesign.pageVertical)
                     ) {
                         item {
-                            Text("Visão geral", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                            Text("Proteção", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                             Spacer(Modifier.height(16.dp))
                             val statusColor = when {
                                 !ready || degraded -> MaterialTheme.colorScheme.errorContainer
-                                protectionActive -> MaterialTheme.colorScheme.primaryContainer
+                                protectionActive -> MaterialTheme.colorScheme.surfaceContainer
                                 else -> MaterialTheme.colorScheme.surfaceContainer
                             }
                             val statusContentColor = when {
                                 !ready || degraded -> MaterialTheme.colorScheme.onErrorContainer
-                                protectionActive -> MaterialTheme.colorScheme.onPrimaryContainer
+                                protectionActive -> MaterialTheme.colorScheme.onSurface
                                 else -> MaterialTheme.colorScheme.onSurface
                             }
                             Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
@@ -817,7 +817,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 Triple("seguranca", "Permissões", if (ready) "Essenciais concedidas" else "Revisão necessária"),
                                 Triple("atualizacoes", "Atualizações", if (newRelease != null) "Nova versão disponível" else "Verificar versões")
                             )
-                            GuardsentCard {
+                            Column {
                                 shortcuts.forEachIndexed { index, (destination, title, description) ->
                                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = GuardsentDesign.rowHorizontal))
                                     val icon = when (destination) {
@@ -853,7 +853,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             }
                         }
                         items(visibleApps, key = { it.packageName }) { app ->
-                            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+                            Surface(color = Color.Transparent) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.selectionHeight).padding(vertical = 10.dp, horizontal = GuardsentDesign.rowHorizontal),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -876,7 +876,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                                 Text(app.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                             }
                             }
-                            Spacer(Modifier.height(4.dp))
+                            HorizontalDivider()
                         }
                         if (!catalogLoading && !catalogFailed && selected.size > visibleApps.size) {
                             item {
