@@ -58,6 +58,16 @@ class MonitoringProfileTest {
         assertFalse(MonitoringProfilePolicy.canSave(listOf(first), first.copy(id = "profile-new")))
     }
 
+    @Test fun editingRequiresTheOriginalProfileSnapshot() {
+        val original = profile()
+        val draft = original.copy(name = "Ana")
+        assertTrue(MonitoringProfilePolicy.matchesEditSnapshot(draft, original, listOf(original)))
+        assertFalse(MonitoringProfilePolicy.matchesEditSnapshot(draft, original, emptyList()))
+        assertFalse(MonitoringProfilePolicy.matchesEditSnapshot(draft, original, listOf(original.copy(durationMinutes = 60))))
+        assertFalse(MonitoringProfilePolicy.matchesEditSnapshot(draft, null, listOf(original)))
+        assertTrue(MonitoringProfilePolicy.matchesEditSnapshot(draft.copy(id = "new"), null, listOf(original)))
+    }
+
     @Test fun preservesSavedPoliciesAcrossSerialization() {
         val original = listOf(profile(), profile("Miguel", 120).copy(id = "profile-2"))
         assertEquals(original, MonitoringProfileCodec.decode(MonitoringProfileCodec.encode(original)))

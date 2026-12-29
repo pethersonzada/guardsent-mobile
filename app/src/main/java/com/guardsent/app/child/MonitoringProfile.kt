@@ -70,6 +70,10 @@ internal object MonitoringProfilePolicy {
     fun unavailablePackages(profile: MonitoringProfile, available: Set<String>): Set<String> =
         profile.allowedPackages - available
 
+    /** A draft must not recreate a deleted profile or overwrite an intervening edit. */
+    fun matchesEditSnapshot(draft: MonitoringProfile, expected: MonitoringProfile?, stored: List<MonitoringProfile>): Boolean =
+        (expected == null || expected.id == draft.id) && stored.firstOrNull { it.id == draft.id } == expected
+
     fun matchesStored(profile: MonitoringProfile, stored: List<MonitoringProfile>): Boolean =
         valid(profile) && stored.firstOrNull { it.id == profile.id } == profile
 }

@@ -311,6 +311,7 @@ internal fun ChildSessionSetupScreen(
     var minimumAge by rememberSaveable { mutableStateOf("6") }
     var maximumAge by rememberSaveable { mutableStateOf("12") }
     var profileToSave by remember { mutableStateOf<MonitoringProfile?>(null) }
+    var expectedProfileToSave by remember { mutableStateOf<MonitoringProfile?>(null) }
     var profileToDelete by remember { mutableStateOf<MonitoringProfile?>(null) }
     var profileToStart by remember { mutableStateOf<MonitoringProfile?>(null) }
     suspend fun reloadProfiles() {
@@ -348,7 +349,7 @@ internal fun ChildSessionSetupScreen(
         durationMinutes = if (unlimitedDuration) null else minutes,
         timeMode = mode
     )
-    val canSaveDraft = profilesReady && catalogReady && !missingEditedProfile &&
+    val canSaveDraft = profilesReady && catalogReady && !missingEditedProfile && !nameConflict &&
         validDuration && unavailableProfileApps.isEmpty() && selected.isNotEmpty() &&
         MonitoringProfilePolicy.canSave(savedProfiles, draft)
 
@@ -397,7 +398,7 @@ internal fun ChildSessionSetupScreen(
             action = { entered ->
                 if (!profilesReady || !catalogReady || unavailableProfileApps.isNotEmpty() ||
                     !canSaveDraft) return@CredentialDialog "Revise o perfil antes de salvar."
-                val result = runtime.saveProfile(entered, profile)
+                val result = runtime.saveProfile(entered, profile, expectedProfileToSave)
                 if (result == ParentPinResult.Accepted) {
                     reloadProfiles()
                     editingProfileId = profile.id
@@ -685,7 +686,10 @@ internal fun ChildSessionSetupScreen(
                         }
                         Button(
                             onClick = {
-                                if (canSaveDraft) profileToSave = draft.copy(id = editingProfileId ?: newChildSessionId())
+                                if (canSaveDraft) {
+                                    expectedProfileToSave = savedProfiles.firstOrNull { it.id == editingProfileId }
+                                    profileToSave = draft.copy(id = editingProfileId ?: newChildSessionId())
+                                }
                             },
                             enabled = canSaveDraft,
                             modifier = Modifier.fillMaxWidth().heightIn(min = GuardsentDesign.actionHeight)

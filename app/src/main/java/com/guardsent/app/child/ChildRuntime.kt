@@ -225,12 +225,20 @@ internal class ChildRuntime private constructor(private val context: Context) {
     }
 
     /** Changing a saved policy requires the parental PIN and an idle session. */
-    suspend fun saveProfile(pin: CharArray, profile: MonitoringProfile): ParentPinResult = try {
+    suspend fun saveProfile(pin: CharArray, profile: MonitoringProfile, expected: MonitoringProfile?): ParentPinResult = try {
         withContext(Dispatchers.IO) {
             gate.withLock {
-                if (!MonitoringProfilePolicy.valid(profile)) return@withLock ParentPinResult.Unavailable
+                fun eligible(): Boolean = try {
+                    val stored = profiles.read()
+                    val visible = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName } -
+                        HiddenAppsStore.effectiveHidden(context)
+                    MonitoringProfilePolicy.canSave(stored, profile) &&
+                        MonitoringProfilePolicy.matchesEditSnapshot(profile, expected, stored) &&
+                        profile.allowedPackages.isNotEmpty() && profile.allowedPackages.all { it in visible }
+                } catch (_: Exception) { false }
+                if (!eligible()) return@withLock ParentPinResult.Unavailable
                 mutateProfileWhenAuthorized(controller.read(), { pins.verify(pin, clock()) }) {
-                    profiles.save(profile)
+                    eligible() && profiles.save(profile)
                 }
             }
         }
