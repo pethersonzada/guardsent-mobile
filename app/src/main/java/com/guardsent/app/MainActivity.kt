@@ -323,6 +323,11 @@ internal fun notificationSettingsDestinations(packageName: String): List<Intent>
 internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificationsAllowed: Boolean, childNotificationsAllowed: Boolean, permissionRevision: Int = 0) {
     val context = LocalContext.current
     val notificationGranted = notificationsAllowed
+    val appNotificationsGranted = remember(permissionRevision) {
+        try { androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() }
+        catch (_: SecurityException) { false }
+        catch (_: IllegalStateException) { false }
+    }
     var notificationSettingsError by rememberSaveable { mutableStateOf(false) }
     var permissionSettingsError by rememberSaveable { mutableStateOf(false) }
     fun openNotificationSettings() {
@@ -645,7 +650,9 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                         Text(when (guideStep) {
                             PermissionGuideStep.USAGE -> "Permite identificar quando um aplicativo protegido é aberto."
                             PermissionGuideStep.OVERLAY -> "Permite mostrar a proteção sobre o aplicativo aberto."
-                            PermissionGuideStep.NOTIFICATIONS -> "Ative notificações para receber avisos. O bloqueio funciona sem elas."
+                            PermissionGuideStep.NOTIFICATIONS -> if (appNotificationsGranted)
+                                "As notificações do aplicativo já estão autorizadas. Confira se o canal Monitoramento Guardsent está ativo. O bloqueio funciona sem esses avisos."
+                            else "Ative notificações para receber avisos. O bloqueio funciona sem elas."
                             PermissionGuideStep.COMPLETE -> "As permissões estão configuradas."
                         }, style = MaterialTheme.typography.bodyMedium)
                         Text("Ao voltar dos ajustes do Android, confira a próxima etapa aqui.",
@@ -799,7 +806,7 @@ internal fun GuardsentApp(enabled: Boolean, updates: UpdateController, notificat
                             onClick = { navigate("seguranca") })
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsEntry(Icons.Outlined.Info, "Avisos do monitoramento",
-                            if (notificationGranted) "Disponíveis" else "Indisponíveis. Revise as notificações.",
+                            if (notificationGranted) "Disponíveis" else if (appNotificationsGranted) "Notificações autorizadas. Revise o canal Monitoramento Guardsent." else "Indisponíveis. Revise as notificações.",
                             onClick = { navigate("seguranca") })
                     }
                     Text("Proteção de conteúdo", modifier = Modifier.semantics { heading() },
