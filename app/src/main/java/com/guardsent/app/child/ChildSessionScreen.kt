@@ -353,6 +353,12 @@ internal fun ChildSessionSetupScreen(
         validDuration && unavailableProfileApps.isEmpty() && selected.isNotEmpty() &&
         MonitoringProfilePolicy.canSave(savedProfiles, draft)
 
+    LaunchedEffect(monitoring) {
+        if (monitoring && notice.startsWith("Iniciando monitoramento")) {
+            notice = "Monitoramento ativo. A sessão pode ser configurada."
+            message = ""
+        }
+    }
     val canConfigure = pinStatus == ParentPinStatus.CONFIGURED && roleHeld && ready && monitoring
     val editorVisible = showSessionEditor || (!loadingProfiles && !profileLoadFailed && savedProfiles.isEmpty())
     BackHandler(enabled = busy) { }
