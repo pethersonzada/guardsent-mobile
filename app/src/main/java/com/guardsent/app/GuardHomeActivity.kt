@@ -302,7 +302,7 @@ internal fun GuardHomeScreen(
             // Header, search and child status scroll with the apps on compact screens.
             // The authenticated recovery action remains reachable at the bottom.
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 96.dp),
+                columns = GridCells.Adaptive(minSize = 80.dp),
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -347,20 +347,19 @@ internal fun GuardHomeScreen(
                     StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.")
                 }
                 items(visible, key = { it.packageName }) { app ->
-                    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainer) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp)
-                                .clickable(role = Role.Button) { launchError = !openApp(app.packageName) }
-                                .padding(vertical = 12.dp, horizontal = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            HomeAppIcon(app.packageName, 48)
-                            Text(app.label, textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        }
+                    // Keep the launcher visually lightweight: the icon and label are
+                    // the tap target, without a dashboard-style card around every app.
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                            .clickable(role = Role.Button) { launchError = !openApp(app.packageName) }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HomeAppIcon(app.packageName, 52)
+                        Text(app.label, textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
