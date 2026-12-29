@@ -149,6 +149,7 @@ internal class ChildSessionRepository(
         if (allowed.isEmpty() || !ChildSessionEngine.validPackages(allowed) || current.session.revision == Long.MAX_VALUE)
             return ChildSessionResult.InvalidRequest
         val tick = ChildSessionEngine.tick(current.session, now, interactiveUnlocked, observedSessionId != current.session.id)
+        if (tick.session.expired) return ChildSessionResult.InvalidRequest
         val next = tick.session.copy(allowedPackages = allowed.toSet(), revision = tick.session.revision + 1)
         val persisted = persist(next)
         return if (persisted is ChildSessionResult.Running)

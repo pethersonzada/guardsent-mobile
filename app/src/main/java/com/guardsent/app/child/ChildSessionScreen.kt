@@ -122,7 +122,7 @@ private fun actionMessage(result: ParentSessionActionResult): String = when (res
     is ParentSessionActionResult.Session -> when (result.result) {
         ChildSessionResult.Idle, is ChildSessionResult.Running -> ""
         ChildSessionResult.Conflict -> "A sessão mudou. Feche esta confirmação e tente novamente."
-        ChildSessionResult.InvalidRequest -> "Verifique a duração, a tela inicial e o monitoramento."
+        ChildSessionResult.InvalidRequest -> "A ação não está mais disponível. Verifique a sessão, os aplicativos e as permissões."
         ChildSessionResult.PersistenceFailed -> "Não foi possível salvar a sessão. Tente novamente."
         ChildSessionResult.Corrupt -> "O registro da sessão está indisponível."
     }
@@ -1163,7 +1163,7 @@ internal fun ChildSessionActiveScreen(
     BackHandler { onHome() }
     if (recoverPin) RecoverParentPinDialog(runtime, onDismiss = { recoverPin = false },
         onRecovered = { recoverPin = false; recoveryNotice = "PIN atualizado. Use o novo PIN para gerenciar a sessão." })
-    if (editingApps && session != null) {
+    if (editingApps && session != null && !session.expired) {
         val available = editApps.mapTo(mutableSetOf()) { it.packageName }
         val unavailable = pendingAllowed - available
         val shown = editApps.filter { editSearch.isBlank() || it.label.contains(editSearch.trim(), true) || it.packageName.contains(editSearch.trim(), true) }
@@ -1283,7 +1283,7 @@ internal fun ChildSessionActiveScreen(
                 }
                 Text("Ações do responsável", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 if (session.expired) Text("O tempo terminou. Os aplicativos continuam restritos até adicionar tempo ou encerrar a sessão.")
-                OutlinedButton(onClick = {
+                if (!session.expired) OutlinedButton(onClick = {
                     pendingAllowed = session.allowedPackages.toSet()
                     editTicket = session.ticket
                     editSearch = ""
