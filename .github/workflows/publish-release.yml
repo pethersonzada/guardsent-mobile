@@ -1,4 +1,4 @@
-name: Publish signed Android release
+name: Publicar Android
 
 on:
   workflow_dispatch:
@@ -22,6 +22,10 @@ on:
         description: 'VersionCode crescente'
         required: true
         type: string
+      approved_sha:
+        description: 'SHA completo do commit aprovado'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -41,6 +45,14 @@ jobs:
       INPUT_VERSION_NAME: ${{ inputs.version_name }}
       INPUT_VERSION_CODE: ${{ inputs.version_code }}
     steps:
+      - name: Confirmar revisão e proprietário
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          [[ "$APPROVED_SHA" =~ ^[[:xdigit:]]{40}$ && "$APPROVED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_ACTOR" == pethersonzada && "$TRIGGERING_ACTOR" == pethersonzada ]]
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
