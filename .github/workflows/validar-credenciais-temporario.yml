@@ -1,0 +1,50 @@
+name: Homologação de credenciais padronizadas (temporário)
+on:
+  push:
+    branches: ['recuperacao/cofre-credenciais-20261230']
+    paths: ['.github/workflows/validar-credenciais-temporario.yml']
+permissions: {}
+jobs:
+  validate:
+    if: github.repository == 'pethersonzada/guardsent-mobile' && github.actor == 'pethersonzada' && github.triggering_actor == 'pethersonzada' && github.ref == 'refs/heads/recuperacao/cofre-credenciais-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validar igualdade das credenciais sem exibir valores
+        env:
+          OLD0: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          NEW0: ${{ secrets.GUARDSENT_ANDROID_KEYSTORE_BASE64 }}
+          OLD1: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          NEW1: ${{ secrets.GUARDSENT_ANDROID_KEYSTORE_PASSWORD }}
+          OLD2: ${{ secrets.SIGNING_KEY_ALIAS }}
+          NEW2: ${{ secrets.GUARDSENT_ANDROID_KEY_ALIAS }}
+          OLD3: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          NEW3: ${{ secrets.GUARDSENT_ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64, hashlib, hmac, os, pathlib, subprocess, tempfile
+          names = ["GUARDSENT_ANDROID_KEYSTORE_BASE64","GUARDSENT_ANDROID_KEYSTORE_PASSWORD","GUARDSENT_ANDROID_KEY_ALIAS","GUARDSENT_ANDROID_KEY_PASSWORD"]
+          for i,name in enumerate(names):
+              a=os.environ.get("OLD"+str(i),"").encode()
+              b=os.environ.get("NEW"+str(i),"").encode()
+              if not a or not b or not hmac.compare_digest(a,b):
+                  raise SystemExit("Valor ausente ou divergente: "+name)
+              print("Igualdade confirmada: "+name)
+          with tempfile.TemporaryDirectory() as t:
+              p=pathlib.Path(t)
+              key=p/"release.keystore"
+              key.write_bytes(base64.b64decode(os.environ["NEW0"].strip(),validate=True))
+              alias=os.environ["NEW2"]
+              store="NEW1"
+              password="NEW3"
+              def run(args):
+                  subprocess.run(args,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              run(["keytool","-exportcert","-keystore",str(key),"-storepass:env",store,"-alias",alias,"-file",str(p/"cert.der")])
+              run(["keytool","-certreq","-keystore",str(key),"-storepass:env",store,"-keypass:env",password,"-alias",alias,"-file",str(p/"proof.csr")])
+              if hashlib.sha256((p/"cert.der").read_bytes()).hexdigest() != "594660f32686c3dba2642e1bd5ab20bbc2e1ef9b3466892a8f2c9d0945da826b":
+                  raise SystemExit("Certificado Android divergente")
+              print("Certificado original e posse da chave privada comprovados.")
+          PY
