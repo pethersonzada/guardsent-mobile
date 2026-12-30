@@ -75,7 +75,7 @@ Os recursos descritos refletem o código em desenvolvimento; consulte a versão 
 
 1. Abra [Actions > Publicar Android](https://github.com/pethersonzada/guardsent-mobile/actions/workflows/publish-release.yml) na branch `main` e escolha **Run workflow**.
 2. Preencha `confirmation=PUBLICAR`, `channel=experimental`, `version_name` (ex.: `0.3.15-beta.3`) e `version_code` inteiro maior que o de todas as versões anteriores. Informe também `approved_sha` (SHA completo da revisão aprovada). Verifique que o código candidato está aprovado antes de iniciar: este acionamento **publica** se as verificações passarem.
-3. Configure previamente os segredos `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD` e `GUARDSENT_RELEASE_TOKEN`. O token deve pertencer a `pethersonzada`. Não copiar chaves entre projetos nem imprimir segredos.
+3. Configure previamente os segredos `GUARDSENT_ANDROID_KEYSTORE_BASE64`, `GUARDSENT_ANDROID_KEYSTORE_PASSWORD`, `GUARDSENT_ANDROID_KEY_ALIAS`, `GUARDSENT_ANDROID_KEY_PASSWORD` e `GUARDSENT_RELEASE_TOKEN`. O token deve pertencer a `pethersonzada`. Não copiar chaves entre projetos nem imprimir segredos.
 4. O workflow valida contexto e histórico, executa testes e lint, compila e assina o APK, confere pacote/certificado, gera SHA-256, changelog e metadados, publica a pré-release e baixa os arquivos para confirmar integridade.
 5. Confirme na aba [Releases](https://github.com/pethersonzada/guardsent-mobile/releases) que a tag `v<version_name>` é inédita, está marcada **Pre-release**, contém APK, checksum e metadados. Instale em aparelho de teste e confira atualização sobre a versão anterior sem trocar a assinatura.
 
@@ -89,3 +89,7 @@ Os recursos descritos refletem o código em desenvolvimento; consulte a versão 
 O cofre privado deve guardar o keystore Guardsent original, alias, senhas e SHA-256 do certificado. O procedimento antigo de bootstrap em `docs/assinatura-sem-termux.md` é histórico; não reexecutar nem substituir os secrets atuais para recuperar uma chave. O artifact antigo de backup expira; confirmar sua disponibilidade e restaurabilidade antes de revogar qualquer credencial. O token `GUARDSENT_RELEASE_TOKEN` é reemitível pelo proprietário; guardar em gerenciador de senhas e cadastrar somente pelo GitHub. Não enviar credenciais para logs, repositórios ou tickets. Usar `keytool -list -v` e confrontar com `apksigner verify --print-certs` de APK oficial.
 
 Comando único (publicação real): `gh workflow run publish-release.yml --ref main -f confirmation=PUBLICAR -f channel=experimental -f version_name=<versao> -f version_code=<codigo> -f approved_sha=<sha-completo>`. Preencher os marcadores, validar o gate e respeitar a política de pré-releases.
+
+## Credenciais e continuidade de publicação
+
+Consulte [o procedimento de credenciais e recuperação](docs/credenciais-e-publicacao.md) e [AGENTS.md](AGENTS.md) antes de publicar ou migrar nomes de Secrets/Variables. Referências legadas permanecem compatíveis durante a transição. Nenhuma troca de chave ou remoção de credenciais faz parte da padronização de nomes.
