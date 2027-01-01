@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +76,7 @@ internal fun GuardHomeScreen(
             }
             Column(Modifier.fillMaxSize().padding(top = 12.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!compact) {
+                if (!compact && search.isBlank()) {
                     LauncherClock()
                     if (childActive) ChildSessionIndicator(childState, monitoring)
                     if (!roleHeld) LauncherMessage("A Guardsent Home não está definida como tela inicial padrão.")
@@ -205,7 +206,7 @@ private fun LauncherSearchBar(search: String, onSearch: (String) -> Unit, openGu
             Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             BasicTextField(
-                value = search, onValueChange = onSearch, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                value = search, onValueChange = onSearch, modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = "Buscar aplicativos" },
                 singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
                 cursorBrush = SolidColor(Color.White),
