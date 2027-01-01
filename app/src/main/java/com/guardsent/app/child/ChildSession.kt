@@ -24,10 +24,18 @@ internal data class ChildSession(
     val wallFloorMillis: Long,
     val counting: Boolean,
     val deliveredWarnings: Set<Int> = emptySet(),
-    val unlimited: Boolean = false
+    val unlimited: Boolean = false,
+    // Presentation only; never used to calculate expiry or grant time.
+    val progressBudgetMillis: Long? = null
 ) {
     val expired: Boolean get() = !unlimited && remainingMillis == 0L
     val ticket: ChildSessionTicket get() = ChildSessionTicket(id, revision)
+    val remainingFraction: Float? get() = when {
+        unlimited -> null
+        expired -> 0f
+        else -> progressBudgetMillis?.takeIf { it >= remainingMillis && it > 0L }
+            ?.let { remainingMillis.toFloat() / it }
+    }
 }
 
 internal data class ChildSessionTick(
@@ -61,7 +69,8 @@ internal object ChildSessionEngine {
             remainingMillis = (durationMinutes ?: 0) * MINUTE_MILLIS, anchor = now,
             wallFloorMillis = now.wallMillis,
             counting = durationMinutes != null && (mode == ChildTimeMode.CONTINUOUS || interactiveUnlocked),
-            unlimited = durationMinutes == null
+            unlimited = durationMinutes == null,
+            progressBudgetMillis = durationMinutes?.times(MINUTE_MILLIS)
         )
     }
 
@@ -118,6 +127,7 @@ internal object ChildSessionEngine {
         val remaining = session.remainingMillis + extra
         return session.copy(
             revision = session.revision + 1L, remainingMillis = remaining, anchor = now,
+            progressBudgetMillis = maxOf(session.progressBudgetMillis ?: remaining, remaining),
             wallFloorMillis = maxOf(now.wallMillis, session.wallFloorMillis),
             counting = session.mode == ChildTimeMode.CONTINUOUS || interactiveUnlocked,
             deliveredWarnings = session.deliveredWarnings.filterTo(mutableSetOf()) { remaining <= it * MINUTE_MILLIS }
