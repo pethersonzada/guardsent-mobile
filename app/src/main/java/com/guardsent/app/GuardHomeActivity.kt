@@ -93,24 +93,23 @@ internal object HiddenAppsStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY, emptySet()).orEmpty().toSet()
 
     fun save(context: Context, packages: Set<String>): Boolean {
-        val allowed = queryHideableApps(context).mapTo(mutableSetOf()) { it.packageName }
+        val allowed = queryLauncherHideableApps(context).mapTo(mutableSetOf()) { it.packageName }
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putStringSet(KEY, packages.intersect(allowed)).commit()
     }
 
     fun effectiveHidden(context: Context): Set<String> =
-        hiddenForLauncher(read(context), recoveryPackages(context))
+        hiddenForLauncher(read(context), recoveryPackages(context, includeSettings = false), settingsPackage(context))
 }
 
 @Suppress("DEPRECATION")
-internal fun recoveryPackages(context: Context): Set<String> {
+internal fun recoveryPackages(context: Context, includeSettings: Boolean = true): Set<String> {
     val pm = context.packageManager
     val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-    val settings = Intent(Settings.ACTION_SETTINGS)
     return buildSet {
         add(context.packageName)
         pm.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY).forEach { add(it.activityInfo.packageName) }
-        pm.resolveActivity(settings, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName?.let { add(it) }
+        if (includeSettings) settingsPackage(context)?.let { add(it) }
         try {
             context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage?.let { add(it) }
         } catch (_: SecurityException) {
@@ -119,8 +118,24 @@ internal fun recoveryPackages(context: Context): Set<String> {
     }
 }
 
-internal fun hiddenForLauncher(stored: Set<String>, recovery: Set<String>): Set<String> =
-    stored.filterTo(mutableSetOf()) { GuardState.isSelectablePackage(it) && it !in recovery }
+@Suppress("DEPRECATION")
+internal fun settingsPackage(context: Context): String? =
+    context.packageManager.resolveActivity(Intent(Settings.ACTION_SETTINGS), PackageManager.MATCH_DEFAULT_ONLY)
+        ?.activityInfo?.packageName?.takeUnless { it == "android" || it == "com.android.systemui" }
+
+internal fun hiddenForLauncher(
+    stored: Set<String>, recovery: Set<String>, settings: String? = null
+): Set<String> = stored.filterTo(mutableSetOf()) {
+    it !in recovery && (GuardState.isSelectablePackage(it) || it == settings)
+}
+
+/** The Settings exception is for icon visibility only; child/service eligibility is unchanged. */
+internal fun queryLauncherHideableApps(context: Context): List<LaunchableApp> {
+    val apps = queryHomeApps(context)
+    val candidates = hiddenForLauncher(apps.mapTo(mutableSetOf()) { it.packageName },
+        recoveryPackages(context, includeSettings = false), settingsPackage(context))
+    return apps.filter { it.packageName in candidates }
+}
 
 internal fun queryHideableApps(context: Context): List<LaunchableApp> {
     val recovery = recoveryPackages(context)
@@ -466,7 +481,14 @@ internal fun HiddenAppsScreen(
     val requestRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         roleHeld = homeRoleHeld()
     }
-    val apps = remember(context) { queryHideableApps(context) }
+    var apps by remember(context) { mutableStateOf(queryLauncherHideableApps(context)) }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) apps = queryLauncherHideableApps(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var search by rememberSaveable { mutableStateOf("") }
     val filtered = remember(apps, search) {
         apps.filter { search.isBlank() || it.label.contains(search.trim(), ignoreCase = true) || it.packageName.contains(search.trim(), ignoreCase = true) }
@@ -476,7 +498,7 @@ internal fun HiddenAppsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text("Ocultar aplicativos", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-                Text("Os ícones selecionados ficam ocultos apenas na Guardsent Home.",
+                Text("Os ícones selecionados, inclusive Configurações do Android, ficam ocultos na tela inicial e na busca da Guardsent Home. Isso não bloqueia o acesso pelo sistema.",
                     modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 GuardsentCard() {
