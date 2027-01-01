@@ -10,15 +10,11 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.telecom.TelecomManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,22 +25,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,13 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.collectAsState
@@ -80,8 +65,6 @@ import com.guardsent.app.child.ParentPinResult
 import com.guardsent.app.child.CredentialDialog
 import com.guardsent.app.child.pinMessage
 import com.guardsent.app.child.childRestrictedPackages
-import com.guardsent.app.child.childSessionNeedsManagement
-import com.guardsent.app.child.childTimeText
 import com.guardsent.app.child.isGuardsentHome
 
 /** A presentation preference for Guardsent Home, never a system package restriction. */
@@ -175,7 +158,11 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setRecentsScreenshotEnabled(false)
+        // The system composes the original static or live wallpaper behind this window.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.isNavigationBarContrastEnforced = false
+        window.isStatusBarContrastEnforced = false
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         setContent {
             val childState by childRuntime.state.collectAsState()
@@ -187,7 +174,7 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
             }
             val restrictions = remember(projected, eligible) { childRestrictedPackages(projected, eligible) }
             key(revision) {
-                GuardsentSavedAppearance {
+                GuardsentSavedAppearance(systemBarsDark = true) {
                     val roleHeld by childRuntime.homeRoleHeld.collectAsState()
                     GuardHomeScreen(
                         apps = apps,
@@ -325,107 +312,6 @@ class GuardHomeActivity : androidx.fragment.app.FragmentActivity() {
             false
         } catch (_: SecurityException) {
             false
-        }
-    }
-}
-
-@Composable
-internal fun GuardHomeScreen(
-    apps: List<LaunchableApp>,
-    hidden: Set<String>,
-    childState: ChildSessionResult,
-    monitoring: Boolean,
-    openApp: (String) -> Boolean,
-    openGuardsent: () -> Unit,
-    changeHome: () -> Unit,
-    roleHeld: Boolean = true
-) {
-    var search by remember { mutableStateOf("") }
-    var launchError by remember { mutableStateOf(false) }
-    val visible = remember(apps, hidden, search) { filterHomeApps(apps, hidden, search) }
-    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = GuardsentDesign.pageHorizontal, vertical = GuardsentDesign.pageVertical),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Header, search and child status scroll with the apps on compact screens.
-            // The authenticated recovery action remains reachable at the bottom.
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 80.dp),
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainer) {
-                        Row(Modifier.padding(horizontal = GuardsentDesign.rowHorizontal, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Aplicativos", modifier = Modifier.weight(1f).semantics { heading() },
-                                style = MaterialTheme.typography.headlineSmall)
-                            TextButton(onClick = openGuardsent) {
-                                Text(if (childSessionNeedsManagement(childState)) "Gerenciar sessão" else "Guardsent")
-                            }
-                        }
-                    }
-                }
-                if (!roleHeld) item(span = { GridItemSpan(maxLineSpan) }) {
-                    StateNotice("A Guardsent Home não está definida como tela inicial padrão.", error = true)
-                }
-                if (childSessionNeedsManagement(childState)) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large) {
-                        Column(Modifier.fillMaxWidth().padding(GuardsentDesign.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Modo criança", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            Text(
-                                if (childState is ChildSessionResult.Running) {
-                                    if (childState.session.unlimited) "Sessão sem limite de tempo"
-                                    else if (childState.session.expired) "Tempo encerrado" else "Tempo restante: " + childTimeText(childState.session.remainingMillis)
-                                } else "Sessão indisponível. Peça ajuda ao responsável.",
-                                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            if (!monitoring) Text("Monitoramento externo interrompido", style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    AppSearchField(value = search, onValueChange = { search = it; launchError = false })
-                }
-                if (launchError) item(span = { GridItemSpan(maxLineSpan) }) {
-                    StateNotice("Não foi possível abrir o aplicativo. Tente novamente.", error = true)
-                }
-                if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                    StateNotice(if (search.isBlank()) "Nenhum aplicativo disponível." else "Nenhum aplicativo encontrado. Tente outra busca.")
-                }
-                items(visible, key = { it.packageName }) { app ->
-                    // Keep the launcher visually lightweight: the icon and label are
-                    // the tap target, without a dashboard-style card around every app.
-                    Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp)
-                            .clickable(role = Role.Button) { launchError = !openApp(app.packageName) }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        HomeAppIcon(app.packageName, 52)
-                        Text(app.label, textAlign = TextAlign.Center,
-                            modifier = Modifier.background(Color.Black.copy(alpha = 0.68f), MaterialTheme.shapes.small)
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            if (childState == ChildSessionResult.Idle || childState is ChildSessionResult.Running) {
-                Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainer) {
-                    OutlinedButton(onClick = changeHome,
-                        modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = GuardsentDesign.actionHeight)) {
-                        Text(if (childState is ChildSessionResult.Running) "Trocar tela inicial com PIN" else "Trocar tela inicial")
-                    }
-                }
-            }
         }
     }
 }
