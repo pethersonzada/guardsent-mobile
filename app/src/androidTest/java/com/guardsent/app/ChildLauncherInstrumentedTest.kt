@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
@@ -56,7 +57,7 @@ class ChildLauncherInstrumentedTest {
             compose.onNodeWithText("Jogo permitido").assertDoesNotExist()
             compose.onNodeWithText("Banco restrito").assertDoesNotExist()
             compose.onNodeWithText("Telefone").assertIsDisplayed()
-            compose.onNodeWithText("Gerenciar sessão").performClick()
+            compose.onNodeWithContentDescription("Gerenciar sessão").performClick()
             compose.runOnIdle { assertEquals(1, managementClicks); state.value = ChildSessionResult.Idle }
             compose.onNodeWithText("Jogo permitido").assertIsDisplayed()
             compose.onNodeWithText("Banco restrito").assertIsDisplayed()

@@ -43,9 +43,16 @@ A página Aparência apresenta modos e paletas em grupos de seleção única, am
 - Validar início/parada do monitoramento, revogação de permissões, biometria e salvar/descartar da seleção, inclusive com monitoramento ativo.
 - Executar CI no commit candidato e instalar APK de release assinado com a chave persistente antes de considerar a interface homologada.
 
+## Guardsent Home
+
+- O Android fornece o wallpaper original, incluindo wallpapers animados. A janela transparente usa apenas uma camada escura translúcida para preservar o contraste, com barras nativas claras.
+- Relógio e data usam formato local do sistema, indicador de sessão infantil usa o tempo persistido (sem progresso inventado em sessões antigas), aplicativos em grade responsiva com ícones instalados e rótulos, busca inferior e acesso ao painel protegido pelo ícone de escudo.
+- A troca voluntária de launcher mantém a autenticação existente. A tela de bloqueio não faz parte deste redesenho.
+- Homologação: wallpaper claro/escuro/animado, busca com teclado e fonte grande, retrato/paisagem, sessão limitada/ilimitada/expirada, ocultar e restaurar Configurações, reiniciar o telefone e acesso de recuperação.
+
 ## Ocultação de aplicativos
 
-Bloquear a abertura e ocultar o ícone do launcher são operações distintas. A Guardsent não deve apresentar um interruptor de ocultação do sistema sem um mecanismo efetivo e reversível. A investigação da ocultação real está nas issues #15 e #24. Ocultar exclusivamente dentro de uma lista interna é uma preferência de apresentação, não uma garantia de privacidade no Android.
+Bloquear a abertura e ocultar o ícone do launcher são operações distintas. A Guardsent não deve apresentar um interruptor de ocultação do sistema sem um mecanismo efetivo e reversível. A investigação da ocultação real está nas issues #15 e #24. A seleção na Guardsent Home inclui o aplicativo Configurações resolvido pelo Android, retirando seu ícone da grade e da busca sem alterar a política de bloqueio ou impedir rotas externas e de recuperação. A ocultação é uma preferência de apresentação exclusiva do launcher, não uma garantia de privacidade no Android.
 
 ## Rastreabilidade
 

@@ -93,7 +93,7 @@ internal fun GuardHomeScreen(
                     if (compact && childActive) item(span = { GridItemSpan(maxLineSpan) }) {
                         ChildSessionIndicator(childState, monitoring)
                     }
-                    if (compact && !roleHeld) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (compact && !roleHeld && search.isBlank()) item(span = { GridItemSpan(maxLineSpan) }) {
                         LauncherMessage("A Guardsent Home não está definida como tela inicial padrão.")
                     }
                     if (launchError) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -205,12 +205,12 @@ private fun LauncherSearchBar(search: String, onSearch: (String) -> Unit, openGu
             Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
             BasicTextField(
-                value = search, onValueChange = onSearch, modifier = Modifier.weight(1f),
+                value = search, onValueChange = onSearch, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
                 cursorBrush = SolidColor(Color.White),
                 decorationBox = { inner ->
-                    Box {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                         if (search.isEmpty()) Text("Buscar apps", color = LauncherSecondary,
                             style = MaterialTheme.typography.bodyLarge)
                         inner()
