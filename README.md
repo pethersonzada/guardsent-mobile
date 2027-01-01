@@ -21,7 +21,7 @@ A Guardsent permite escolher aplicativos que exigirão biometria forte ou creden
 
 As alterações de perfis e proteção administrativa desta branch aguardam validação em dispositivos físicos e publicação. As releases podem ter recursos e comportamentos diferentes.
 
-**Limitações:** a ocultação implementada se aplica à Guardsent Home, quando escolhida como launcher; não oculta apps universalmente em launchers de terceiros. Filtragem de conteúdo adulto e Device Owner estão em estudo.
+**Limitações:** a ocultação implementada se aplica à Guardsent Home, quando escolhida como launcher; não oculta apps universalmente em launchers de terceiros. Configurações do Android pode ser ocultado da grade e da busca da Guardsent Home sem bloquear as rotas de acesso do sistema. Filtragem de conteúdo adulto e Device Owner estão em estudo.
 
 ## Instalar e atualizar
 

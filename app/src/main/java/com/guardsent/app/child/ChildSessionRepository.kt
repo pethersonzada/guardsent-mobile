@@ -38,6 +38,7 @@ internal object ChildSessionCodec {
         .put("boot", session.anchor.bootCount ?: JSONObject.NULL)
         .put("wallFloor", session.wallFloorMillis).put("counting", session.counting)
         .put("unlimited", session.unlimited)
+        .put("progressBudget", session.progressBudgetMillis ?: JSONObject.NULL)
         .put("warnings", JSONArray(session.deliveredWarnings.sorted()))
         .toString()
 
@@ -73,8 +74,12 @@ internal object ChildSessionCodec {
         } else false
         require(remaining > 0L || !counting)
         require(!unlimited || (remaining == 0L && !counting && warnings.isEmpty()))
+        // Older records do not know the original budget. Omit the progress bar
+        // rather than reconstructing a misleading duration; expiry is unchanged.
+        val progressBudget = json.optLong("progressBudget", -1L)
+            .takeIf { !unlimited && it > 0L && it in remaining..ChildSessionEngine.MAX_DURATION_MILLIS }
         return ChildSession(id, revision, ChildTimeMode.valueOf(json.getString("mode")), allowed, remaining,
-            anchor, wallFloor, counting, warnings, unlimited)
+            anchor, wallFloor, counting, warnings, unlimited, progressBudget)
     }
 }
 

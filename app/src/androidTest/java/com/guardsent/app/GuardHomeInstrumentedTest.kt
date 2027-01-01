@@ -40,13 +40,32 @@ class GuardHomeInstrumentedTest {
 
     @Test fun launcherShowsRecoveryActionsAndSearchEmptyState() {
         ActivityScenario.launch(GuardHomeActivity::class.java).use {
-            compose.onNodeWithText("Aplicativos").assertIsDisplayed()
-            compose.onNodeWithText("Guardsent").assertIsDisplayed()
+            compose.onNodeWithText("Buscar apps").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Guardsent").assertIsDisplayed()
             compose.onNodeWithText("Trocar tela inicial").assertIsDisplayed()
             compose.onNode(hasSetTextAction()).performTextInput("gu4rd-test-no-match-913c")
             compose.onNodeWithText("Nenhum aplicativo encontrado. Tente outra busca.").assertIsDisplayed()
             compose.onNodeWithContentDescription("Limpar pesquisa").performClick()
             compose.onNodeWithText("Nenhum aplicativo encontrado. Tente outra busca.").assertDoesNotExist()
+        }
+    }
+
+    @Test fun settingsIconCanBeHiddenAndRestoredWithoutBlockingSystemSettings() {
+        val prefs = context.getSharedPreferences("guardsent_home", Context.MODE_PRIVATE)
+        val original = HiddenAppsStore.read(context)
+        val settings = settingsPackage(context)
+        assumeTrue("Settings has a launcher entry", settings != null &&
+            queryLauncherHideableApps(context).any { it.packageName == settings })
+        val pkg = checkNotNull(settings)
+        try {
+            assertTrue(HiddenAppsStore.save(context, original + pkg))
+            assertTrue(pkg in HiddenAppsStore.effectiveHidden(context))
+            assertTrue(queryHideableApps(context).none { it.packageName == pkg })
+            assertTrue(context.packageManager.resolveActivity(Intent(android.provider.Settings.ACTION_SETTINGS), 0) != null)
+            assertTrue(HiddenAppsStore.save(context, original - pkg))
+            assertTrue(pkg !in HiddenAppsStore.effectiveHidden(context))
+        } finally {
+            assertTrue(prefs.edit().putStringSet("hidden_packages", original).commit())
         }
     }
 

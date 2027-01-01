@@ -172,12 +172,12 @@ internal fun guardsentColors(dark: Boolean, accent: Color): ColorScheme {
 }
 
 @Composable
-internal fun GuardsentSavedAppearance(content: @Composable () -> Unit) {
+internal fun GuardsentSavedAppearance(systemBarsDark: Boolean? = null, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE)
     val dark = appearanceDark(prefs.getString("theme", "system"), isSystemInDarkTheme())
     val palette = appearancePalette(prefs.getString("palette", "violeta"))
-    ApplySystemBarContrast(dark)
+    ApplySystemBarContrast(systemBarsDark ?: dark)
     MaterialTheme(colorScheme = guardsentColors(dark, palette.accent), content = content)
 }
 

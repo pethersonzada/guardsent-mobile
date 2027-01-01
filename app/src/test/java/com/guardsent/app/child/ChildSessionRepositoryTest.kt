@@ -135,6 +135,20 @@ class ChildSessionRepositoryTest {
         assertTrue(ChildSessionCodec.decode(oldReaderRecord.toString()).expired)
     }
 
+    @Test fun launcherProgressSurvivesRestartAndOldRecordsDoNotInventBudget() {
+        val storage = MemoryStorage()
+        val repo = ChildSessionRepository(storage)
+        repo.start(ChildTimeMode.CONTINUOUS, setOf("app.a"), 60, now, true)
+        val resumed = ChildSessionRepository(storage).checkpoint(later(23), true).session()
+        assertEquals(37f / 60f, checkNotNull(resumed.remainingFraction), 0.0001f)
+        val legacy = org.json.JSONObject(ChildSessionCodec.encode(resumed)).apply { remove("progressBudget") }
+        val restored = ChildSessionCodec.decode(legacy.toString())
+        assertEquals(resumed.remainingMillis, restored.remainingMillis)
+        assertEquals(null, restored.remainingFraction)
+        val extended = ChildSessionEngine.extend(resumed, 30, later(23), true)!!
+        assertEquals(1f, checkNotNull(extended.remainingFraction), 0.0001f)
+    }
+
     @Test fun malformedUnlimitedRecordsAreRejected() {
         val unlimited = ChildSessionEngine.start("unlimited", ChildTimeMode.CONTINUOUS, setOf("app.a"), null,
             ChildClock(10, 100, 1), true)
